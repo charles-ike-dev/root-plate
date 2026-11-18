@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Analysis, NameFix } from "@/lib/schema";
+import type { Analysis, NameFix, Nutrients } from "@/lib/schema";
 import { Disclaimer } from "./Disclaimer";
 import {
   CheckIcon,
@@ -72,6 +72,58 @@ function ScoreRing({ score }: { score: number }) {
   );
 }
 
+/** Portion multipliers the user can step through. */
+const STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+
+const NUTRIENT_KEYS = ["protein", "carbs", "fat", "saturatedFat", "fiber", "sugar", "sodium"] as const;
+
+function NutrientSummary({ n }: { n: Nutrients }) {
+  // Share of energy from each macro (4 kcal/g protein and carbs, 9 kcal/g fat).
+  const macros = [
+    { label: "Protein", grams: n.protein, kcal: n.protein * 4, color: "var(--brand)" },
+    { label: "Carbs", grams: n.carbs, kcal: n.carbs * 4, color: "var(--info)" },
+    { label: "Fat", grams: n.fat, kcal: n.fat * 9, color: "var(--warn)" },
+  ];
+  const energy = macros.reduce((s, m) => s + m.kcal, 0) || 1;
+  const minor = [
+    { label: "Fiber", value: `${Math.round(n.fiber)} g` },
+    { label: "Sugar", value: `${Math.round(n.sugar)} g` },
+    { label: "Saturated fat", value: `${Math.round(n.saturatedFat)} g` },
+    { label: "Sodium", value: `${Math.round(n.sodium)} mg` },
+  ];
+  return (
+    <div className="space-y-3">
+      <div className="flex h-2.5 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
+        {macros.map((m) => (
+          <div key={m.label} style={{ width: `${(m.kcal / energy) * 100}%`, background: m.color }} />
+        ))}
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {macros.map((m) => (
+          <div key={m.label}>
+            <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
+              <span className="size-2 rounded-full" style={{ background: m.color }} />
+              {m.label}
+            </p>
+            <p className="text-lg font-bold tabular-nums">
+              {Math.round(m.grams)}
+              <span className="text-sm font-medium text-muted"> g</span>
+            </p>
+          </div>
+        ))}
+      </div>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-line pt-3 text-sm sm:grid-cols-4">
+        {minor.map((m) => (
+          <div key={m.label} className="flex justify-between gap-2 sm:block">
+            <dt className="text-muted">{m.label}</dt>
+            <dd className="font-semibold tabular-nums">{m.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 function SectionTitle({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
     <h3 className="mb-4 flex items-center gap-2 text-lg font-bold tracking-tight">
@@ -94,6 +146,7 @@ export function ResultCard({
 }) {
   const [edits, setEdits] = useState<Record<number, string>>({});
   const [editing, setEditing] = useState<Record<number, boolean>>({});
+  const [scales, setScales] = useState<Record<number, number>>({});
 
   if (analysis.notFood) {
     return (
@@ -115,6 +168,23 @@ export function ResultCard({
   });
   const score = Math.max(1, Math.min(10, Math.round(analysis.health.score)));
   const tone = scoreTone(score);
+
+  // Portion changes rescale calories and nutrients locally, without a new AI call.
+  const scale = (i: number) => scales[i] ?? 1;
+  const resized = analysis.foods.some((_, i) => scale(i) !== 1);
+  const step = (i: number, dir: 1 | -1) => {
+    const at = STEPS.indexOf(scale(i));
+    const next = STEPS[Math.max(0, Math.min(STEPS.length - 1, at + dir))];
+    setScales({ ...scales, [i]: next });
+  };
+  const total = {
+    low: Math.max(0, analysis.totalKcal.low + analysis.foods.reduce((s, f, i) => s + f.kcal.low * (scale(i) - 1), 0)),
+    high: Math.max(0, analysis.totalKcal.high + analysis.foods.reduce((s, f, i) => s + f.kcal.high * (scale(i) - 1), 0)),
+  };
+  const nutrients = Object.fromEntries(
+    NUTRIENT_KEYS.map((k) => [k, analysis.foods.reduce((s, f, i) => s + (f.nutrients?.[k] ?? 0) * scale(i), 0)]),
+  ) as Nutrients;
+  const hasNutrients = analysis.foods.every((f) => f.nutrients);
 
   return (
     <div className="animate-rise space-y-4">
@@ -138,7 +208,7 @@ export function ResultCard({
                 Calories
               </p>
               <p className="mt-2">
-                <span className="text-2xl font-bold tabular-nums sm:text-3xl">{kcal(analysis.totalKcal)}</span>{" "}
+                <span className="text-2xl font-bold tabular-nums sm:text-3xl">{kcal(total)}</span>{" "}
                 <span className="text-sm font-medium text-muted">kcal</span>
               </p>
             </div>
@@ -153,6 +223,17 @@ export function ResultCard({
             </div>
           </div>
           <p className="leading-relaxed">{analysis.health.verdict}</p>
+          {hasNutrients && <NutrientSummary n={nutrients} />}
+          {resized && (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-surface-2 px-3 py-2 text-xs text-muted">
+              <span className="flex-1">
+                Calories and nutrients are adjusted for your portions. The health score is for the original estimate.
+              </span>
+              <button type="button" onClick={() => setScales({})} className="font-semibold text-info hover:underline">
+                Reset portions
+              </button>
+            </p>
+          )}
         </div>
       </Card>
 
@@ -186,8 +267,7 @@ export function ResultCard({
                       </p>
                     )}
                     <p className="mt-1 text-sm text-muted">
-                      {food.portion.description} · about {Math.round(food.portion.grams)} g ·{" "}
-                      <span className="font-medium text-ink">{kcal(food.kcal)} kcal</span>
+                      Estimated: {food.portion.description} · about {Math.round(food.portion.grams)} g
                     </p>
                   </div>
                   <button
@@ -200,13 +280,50 @@ export function ResultCard({
                   </button>
                 </div>
 
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <div className="inline-flex items-center rounded-xl border border-line bg-surface-2 p-1">
+                    <button
+                      type="button"
+                      onClick={() => step(i, -1)}
+                      disabled={scale(i) === STEPS[0]}
+                      aria-label={`Smaller portion of ${food.name}`}
+                      className="grid size-8 place-items-center rounded-lg text-ink transition hover:bg-surface disabled:opacity-30"
+                    >
+                      <MinusIcon className="size-4" />
+                    </button>
+                    <span className="min-w-24 px-2 text-center text-sm" aria-live="polite">
+                      <span className="font-semibold tabular-nums">
+                        {Math.round(food.portion.grams * scale(i))} g
+                      </span>
+                      {scale(i) !== 1 && <span className="text-muted"> · ×{scale(i)}</span>}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => step(i, 1)}
+                      disabled={scale(i) === STEPS[STEPS.length - 1]}
+                      aria-label={`Larger portion of ${food.name}`}
+                      className="grid size-8 place-items-center rounded-lg text-ink transition hover:bg-surface disabled:opacity-30"
+                    >
+                      <PlusIcon className="size-4" />
+                    </button>
+                  </div>
+                  <span className="text-sm font-semibold tabular-nums">
+                    {kcal({ low: food.kcal.low * scale(i), high: food.kcal.high * scale(i) })} kcal
+                  </span>
+                  {scale(i) === 1 && <span className="text-xs text-muted">Ate more or less? Adjust here.</span>}
+                </div>
+
                 <ul className="mt-4 space-y-2.5">
                   {food.ingredients.map((ing, j) => (
                     <li key={j} className="text-sm">
                       <div className="flex items-baseline gap-3">
                         <span className="min-w-0 flex-1 truncate">{ing.name}</span>
-                        <span className="w-14 text-right tabular-nums text-muted">{Math.round(ing.grams)} g</span>
-                        <span className="w-16 text-right font-medium tabular-nums">{Math.round(ing.kcal)} kcal</span>
+                        <span className="w-14 text-right tabular-nums text-muted">
+                          {Math.round(ing.grams * scale(i))} g
+                        </span>
+                        <span className="w-16 text-right font-medium tabular-nums">
+                          {Math.round(ing.kcal * scale(i))} kcal
+                        </span>
                       </div>
                       <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-2">
                         <div
@@ -225,7 +342,7 @@ export function ResultCard({
         {fixes.length > 0 && (
           <div className="mt-4 flex animate-rise flex-col gap-3 rounded-2xl bg-info-soft p-4 text-sm sm:flex-row sm:items-center">
             <p className="flex-1 leading-relaxed">
-              Your corrections will be saved so the app recognizes these foods for everyone next time.
+              We&apos;ll use your names for this meal right away, and send them for review so the app can learn these foods.
             </p>
             <button
               type="button"

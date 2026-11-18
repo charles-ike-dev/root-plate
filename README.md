@@ -42,6 +42,7 @@ Edit the questions in `src/lib/questions.ts`.
 - Photos are shrunk in the browser to at most 1568 px before upload, which keeps them under the 5 MB limit and lowers cost.
 - Claude (`claude-opus-5-5` by default, change with `ANTHROPIC_MODEL`) returns JSON validated against a Zod schema, so the page never parses free text.
 - Calories are shown as ranges, and every result carries a health disclaimer.
+- Each food also gets protein, carbs, fat, saturated fat, fiber, sugar and sodium. Users can make each portion smaller or larger on the result; calories and nutrients rescale in the browser without a new AI call.
 
 ## How user corrections "teach" the AI
 
@@ -51,7 +52,11 @@ Claude can't be retrained by an app. Instead:
 2. On every photo detection and analysis, the most relevant saved corrections (matching words first, then most frequent and most recent, up to 25) are added to the prompt as known facts.
 3. The analysis is re-run with the user's names, so ingredients and calories match the real dish.
 
-Review and delete bad corrections at `/corrections`.
+New corrections are saved as **pending** and are not shown to Claude until you approve them at `/corrections`, so one bad or malicious correction cannot mislead everyone. The user's own re-analysis uses their names right away. The page asks for the `ADMIN_TOKEN` you set in `.env.local`; without one, it is open in development only.
+
+## Abuse protection
+
+Each visitor is limited per hour (30 photo checks, 20 analyses, 20 correction submissions), and all visitors together are limited to 500 Claude calls a day. Change these in `.env.local` (see `.env.example`). The counts are kept in server memory, so they reset on restart and are per instance on serverless hosts.
 
 **Current limitation:** corrections are saved to `data/corrections.json` on the server's disk. That works on your computer, but hosts like Vercel do not keep files, so phase 2 moves corrections (and history) to Postgres.
 

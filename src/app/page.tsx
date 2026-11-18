@@ -347,7 +347,7 @@ export default function Home() {
                   )}
                   <p className="leading-relaxed">
                     Sorry we got that wrong. Answer a few questions so we can describe your meal correctly.
-                    Your answers also teach the app for next time.
+                    After review, your answers also help the app recognize this dish next time.
                   </p>
                 </div>
               ) : undefined
