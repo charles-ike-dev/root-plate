@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+/* Design tokens. Components use the Tailwind names from @theme below
+   (bg-surface, text-muted, border-line, bg-brand …), so dark mode is handled here. */
+:root {
+  --bg: #f6f5ef;
+  --surface: #ffffff;
+  --surface-2: #f1f0e8;
+  --line: #e4e2d8;
+  --line-strong: #cfccbf;
+  --ink: #1b2420;
+  --muted: #68716c;
+  --brand: #12855b;
+  --brand-strong: #0c6b48;
+  --brand-soft: #e3f3ea;
+  --brand-ink: #ffffff;
+  --good: #12855b;
+  --good-soft: #e3f3ea;
+  --warn: #b45f06;
+  --warn-soft: #fcf0dc;
+  --bad: #c2410c;
+  --bad-soft: #fde8de;
+  --info: #2563eb;
+  --info-soft: #e5edfd;
+  --shadow: 0 1px 2px rgb(27 36 32 / 0.04), 0 8px 24px -8px rgb(27 36 32 / 0.1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1412;
+    --surface: #171d1a;
+    --surface-2: #1e2622;
+    --line: #2a332e;
+    --line-strong: #3a4540;
+    --ink: #e8ede9;
+    --muted: #94a09a;
+    --brand: #3ccf8e;
+    --brand-strong: #5fdca3;
+    --brand-soft: #173326;
+    --brand-ink: #06140d;
+    --good: #3ccf8e;
+    --good-soft: #173326;
+    --warn: #f5b042;
+    --warn-soft: #3a2a10;
+    --bad: #fb8a5c;
+    --bad-soft: #3d1d12;
+    --info: #7aa7ff;
+    --info-soft: #18243d;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -8px rgb(0 0 0 / 0.5);
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --shadow-card: var(--shadow);
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --animate-rise: rise 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+::selection {
+  background: var(--brand-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

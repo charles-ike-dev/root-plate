@@ -1,0 +1,70 @@
+import { z } from "zod";
+
+const KcalRange = z.object({
+  low: z.number().describe("Lower estimate in kcal"),
+  high: z.number().describe("Upper estimate in kcal"),
+});
+
+export const IngredientSchema = z.object({
+  name: z.string(),
+  grams: z.number().describe("Estimated weight in grams"),
+  kcal: z.number().describe("Estimated calories for this amount"),
+});
+
+export const FoodSchema = z.object({
+  name: z.string().describe("Common name of the dish or food item"),
+  confidence: z.enum(["high", "medium", "low"]),
+  portion: z.object({
+    description: z.string().describe("e.g. '1 medium bowl', '2 slices'"),
+    grams: z.number(),
+  }),
+  ingredients: z.array(IngredientSchema),
+  kcal: KcalRange,
+});
+
+export const AnalysisSchema = z.object({
+  notFood: z
+    .boolean()
+    .describe("True if the input does not show or describe any food"),
+  foods: z.array(FoodSchema),
+  totalKcal: KcalRange,
+  health: z.object({
+    score: z.number().describe("Integer from 1 (very unhealthy) to 10 (very healthy)"),
+    verdict: z.string().describe("One sentence summary"),
+    pros: z.array(z.string()),
+    cons: z.array(z.string()),
+  }),
+  compatibility: z.object({
+    verdict: z.enum(["good", "mixed", "poor"]),
+    notes: z.array(z.string()),
+  }),
+  pairings: z.object({
+    compatible: z.array(z.object({ item: z.string(), reason: z.string() })),
+    incompatible: z.array(z.object({ item: z.string(), reason: z.string() })),
+  }),
+});
+
+export type Analysis = z.infer<typeof AnalysisSchema>;
+export type Food = z.infer<typeof FoodSchema>;
+
+export const NameFixSchema = z.object({
+  original: z.string().min(1).max(120),
+  corrected: z.string().min(1).max(120),
+});
+export type NameFix = z.infer<typeof NameFixSchema>;
+
+export const DetectionSchema = z.object({
+  isFood: z.boolean().describe("False if the image shows no food or drink"),
+  foods: z.array(
+    z.object({
+      name: z.string(),
+      confidence: z.enum(["high", "medium", "low"]),
+    }),
+  ),
+  description: z
+    .string()
+    .describe(
+      "One or two plain sentences describing the meal: dishes, visible ingredients, cooking method and portion size",
+    ),
+});
+export type Detection = z.infer<typeof DetectionSchema>;

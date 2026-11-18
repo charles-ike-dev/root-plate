@@ -1,0 +1,59 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { analyzeFood } from "@/lib/analyze";
+import { NameFixSchema } from "@/lib/schema";
+import { errorResponse, missingKeyResponse, readImage } from "@/lib/api-helpers";
+
+export const maxDuration = 120;
+
+const MAX_TEXT = 2000;
+
+/**
+ * Full analysis. `text` is the meal description the user confirmed,
+ * either a confirmed photo detection or one built from the questionnaire.
+ */
+export async function POST(req: Request) {
+  const noKey = missingKeyResponse();
+  if (noKey) return noKey;
+
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
+
+  const text = String(form.get("text") ?? "").slice(0, MAX_TEXT);
+  const img = await readImage(form);
+  if (!img.ok) return img.response;
+
+  if (!text.trim() && !img.image) {
+    return NextResponse.json(
+      { error: "Add a photo or answer the questions about your meal." },
+      { status: 400 },
+    );
+  }
+
+  let nameFixes;
+  const rawFixes = form.get("nameFixes");
+  if (rawFixes) {
+    let json: unknown;
+    try {
+      json = JSON.parse(String(rawFixes));
+    } catch {
+      json = null;
+    }
+    const parsed = z.array(NameFixSchema).max(20).safeParse(json);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid corrections." }, { status: 400 });
+    }
+    nameFixes = parsed.data;
+  }
+
+  try {
+    const analysis = await analyzeFood({ text, image: img.image ?? undefined, nameFixes });
+    return NextResponse.json({ analysis });
+  } catch (err) {
+    return errorResponse(err);
+  }
+}
