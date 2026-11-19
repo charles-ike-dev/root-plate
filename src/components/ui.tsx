@@ -31,7 +31,7 @@ export function Card({
 export function SiteHeader({ onHome }: { onHome?: () => void }) {
   const logo = (
     <>
-      <Logo className="size-9 text-brand" />
+      <Logo className="size-11 text-brand" />
       <span className="text-lg font-bold tracking-tight">Rootplate</span>
     </>
   );
