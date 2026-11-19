@@ -59,13 +59,14 @@ function TomatoO() {
 
 function ForkT() {
   return (
-    <svg viewBox="0 6 20 56" className={`${glyph} w-[0.424em]`} aria-hidden="true">
+    <svg viewBox="0 6 22 56" className={`${glyph} w-[0.467em]`} aria-hidden="true">
       <g stroke={INK} strokeLinecap="round" fill="none">
-        {/* tines rise above the crossbar */}
-        <path d="M5.5 13.5V20M10 12V20M14.5 13.5V20" strokeWidth="2.8" />
+        {/* four tines rise above the crossbar */}
+        <path d="M4.3 12.5V20.5M8.1 11V20.5M11.9 11V20.5M15.7 12.5V20.5" strokeWidth="2.6" />
         {/* the t's crossbar is the base of the tines */}
-        <path d="M4.5 21H15.5" strokeWidth="5" />
-        <path d="M10 23V40.5" strokeWidth="7" />
+        <path d="M3 22H17" strokeWidth="5.5" />
+        {/* stem with the curved foot of the font's t */}
+        <path d="M10 24V35Q10 40.5 15.5 40.5" strokeWidth="7" />
       </g>
     </svg>
   );
