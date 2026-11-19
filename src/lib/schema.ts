@@ -11,6 +11,16 @@ export const IngredientSchema = z.object({
   kcal: z.number().describe("Estimated calories for this amount"),
 });
 
+export const NutrientsSchema = z.object({
+  protein: z.number().describe("Grams of protein in the whole portion"),
+  carbs: z.number().describe("Grams of carbohydrate in the whole portion"),
+  fat: z.number().describe("Grams of fat in the whole portion"),
+  saturatedFat: z.number().describe("Grams of saturated fat in the whole portion"),
+  fiber: z.number().describe("Grams of fiber in the whole portion"),
+  sugar: z.number().describe("Grams of sugar in the whole portion"),
+  sodium: z.number().describe("Milligrams of sodium in the whole portion"),
+});
+
 export const FoodSchema = z.object({
   name: z.string().describe("Common name of the dish or food item"),
   confidence: z.enum(["high", "medium", "low"]),
@@ -20,6 +30,7 @@ export const FoodSchema = z.object({
   }),
   ingredients: z.array(IngredientSchema),
   kcal: KcalRange,
+  nutrients: NutrientsSchema,
 });
 
 export const AnalysisSchema = z.object({
@@ -46,6 +57,7 @@ export const AnalysisSchema = z.object({
 
 export type Analysis = z.infer<typeof AnalysisSchema>;
 export type Food = z.infer<typeof FoodSchema>;
+export type Nutrients = z.infer<typeof NutrientsSchema>;
 
 export const NameFixSchema = z.object({
   original: z.string().min(1).max(120),

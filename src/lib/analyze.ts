@@ -40,6 +40,7 @@ The user sends a photo of a meal, a text description, or both. Identify every di
 Guidelines:
 - Estimate realistic portions from visual cues (plate size, utensils, hands) or the description. Include hidden ingredients that are usually present, such as cooking oil, butter, sugar and sauces, and count their calories.
 - Calories per ingredient are point estimates; per-food and total calories are ranges that reflect real uncertainty (photo estimates are typically within 20 to 40 percent).
+- For each food, estimate nutrients for the whole portion: protein, carbohydrate, fat, saturated fat, fiber and sugar in grams, and sodium in milligrams. Keep them consistent with the ingredients and calories.
 - Use confidence "low" when you cannot tell what a food is; give your best guess as the name so the user can correct it.
 - Health score is for an average healthy adult: weigh protein, fiber, vegetables, added sugar, saturated fat, sodium, processing and portion size. Keep pros and cons short and concrete.
 - Compatibility and pairings must be grounded in nutrition science (for example vitamin C improving iron absorption, calcium or tea reducing iron absorption, known food and drug interactions such as grapefruit). If a pairing rule comes from tradition rather than evidence, say so in the reason. Give 3 to 5 compatible and 2 to 4 incompatible items.

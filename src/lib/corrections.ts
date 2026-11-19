@@ -5,45 +5,72 @@ import path from "path";
  * MVP correction store: a JSON file on local disk.
  * Phase 2 replaces this with a Postgres `corrections` table.
  * Note: serverless hosts (e.g. Vercel) do not keep files between requests.
+ *
+ * New corrections start as "pending" and are only shown to Claude once an admin
+ * approves them, so one bad or malicious correction cannot mislead everyone.
  */
+export type CorrectionStatus = "pending" | "approved";
+
 export type Correction = {
   id: string;
   original: string;
   corrected: string;
   context: string; // the user's description, if any
   createdAt: string;
+  status: CorrectionStatus;
 };
 
 const FILE = path.join(process.cwd(), "data", "corrections.json");
 
+/** Stop accepting new corrections when this many are waiting for review. */
+const MAX_PENDING = 500;
+
 export async function listCorrections(): Promise<Correction[]> {
   try {
-    return JSON.parse(await fs.readFile(FILE, "utf8")) as Correction[];
+    const raw = JSON.parse(await fs.readFile(FILE, "utf8")) as Correction[];
+    // Corrections saved before the review step existed were the owner's own: keep them live.
+    return raw.map((c) => ({ ...c, status: c.status ?? "approved" }));
   } catch {
     return [];
   }
 }
 
+async function save(all: Correction[]) {
+  await fs.mkdir(path.dirname(FILE), { recursive: true });
+  await fs.writeFile(FILE, JSON.stringify(all, null, 2));
+}
+
+/** Saves a correction for review. Returns null when the review queue is full. */
 export async function addCorrection(
-  c: Omit<Correction, "id" | "createdAt">,
-): Promise<Correction> {
+  c: Pick<Correction, "original" | "corrected" | "context">,
+): Promise<Correction | null> {
   const all = await listCorrections();
+  if (all.filter((x) => x.status === "pending").length >= MAX_PENDING) return null;
   const entry: Correction = {
     ...c,
     id: crypto.randomUUID(),
     createdAt: new Date().toISOString(),
+    status: "pending",
   };
   all.push(entry);
-  await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(all, null, 2));
+  await save(all);
   return entry;
+}
+
+export async function setCorrectionStatus(id: string, status: CorrectionStatus): Promise<boolean> {
+  const all = await listCorrections();
+  const c = all.find((x) => x.id === id);
+  if (!c) return false;
+  c.status = status;
+  await save(all);
+  return true;
 }
 
 export async function deleteCorrection(id: string): Promise<boolean> {
   const all = await listCorrections();
   const next = all.filter((c) => c.id !== id);
   if (next.length === all.length) return false;
-  await fs.writeFile(FILE, JSON.stringify(next, null, 2));
+  await save(next);
   return true;
 }
 
@@ -51,12 +78,12 @@ const words = (s: string) =>
   new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2));
 
 /**
- * Pick the corrections most likely to help with this request:
- * keyword overlap with the description first, then the most recent.
+ * Pick the approved corrections most likely to help with this request:
+ * keyword overlap with the description first, then the most frequent, then the most recent.
  * Duplicate original -> corrected pairs are collapsed.
  */
 export async function relevantCorrections(text: string, limit = 25) {
-  const all = await listCorrections();
+  const all = (await listCorrections()).filter((c) => c.status === "approved");
   const seen = new Map<string, Correction & { count: number }>();
   for (const c of all) {
     const key = `${c.original.toLowerCase()}=>${c.corrected.toLowerCase()}`;

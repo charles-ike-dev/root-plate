@@ -3,6 +3,7 @@ import { z } from "zod";
 import { analyzeFood } from "@/lib/analyze";
 import { NameFixSchema } from "@/lib/schema";
 import { errorResponse, missingKeyResponse, readImage } from "@/lib/api-helpers";
+import { rateLimit } from "@/lib/rate-limit";
 
 export const maxDuration = 120;
 
@@ -13,6 +14,8 @@ const MAX_TEXT = 2000;
  * either a confirmed photo detection or one built from the questionnaire.
  */
 export async function POST(req: Request) {
+  const limited = rateLimit(req, "analyze");
+  if (limited) return limited;
   const noKey = missingKeyResponse();
   if (noKey) return noKey;
 
