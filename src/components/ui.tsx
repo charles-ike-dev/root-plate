@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { AlertIcon, BookIcon, LeafIcon, XIcon } from "./icons";
+import { AlertIcon, BookIcon, XIcon } from "./icons";
+import { Logo } from "./Logo";
 
 const base =
   "inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-[15px] font-semibold transition " +
@@ -30,9 +31,7 @@ export function Card({
 export function SiteHeader({ onHome }: { onHome?: () => void }) {
   const logo = (
     <>
-      <span className="grid size-9 place-items-center rounded-xl bg-brand text-brand-ink shadow-sm">
-        <LeafIcon className="size-5" />
-      </span>
+      <Logo className="size-9 rounded-[10px] shadow-sm" />
       <span className="text-lg font-bold tracking-tight">Food Health</span>
     </>
   );
