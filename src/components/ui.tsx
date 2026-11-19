@@ -29,7 +29,7 @@ export function Card({
 }
 
 export function SiteHeader({ onHome }: { onHome?: () => void }) {
-  const logo = <Wordmark className="text-[26px] text-brand" />;
+  const logo = <Wordmark variant="quiet" className="text-[26px] text-brand" />;
   return (
     <header className="sticky top-0 z-10 border-b border-line/70 bg-bg/80 backdrop-blur">
       <div className="mx-auto flex h-16 w-full max-w-2xl items-center justify-between px-4">

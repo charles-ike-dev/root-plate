@@ -8,6 +8,7 @@ import { ResultCard } from "@/components/ResultCard";
 import { Disclaimer } from "@/components/Disclaimer";
 import { Questionnaire } from "@/components/Questionnaire";
 import { Card, ErrorBanner, SiteHeader, btn } from "@/components/ui";
+import { Wordmark } from "@/components/Wordmark";
 import {
   ArrowRightIcon,
   CameraIcon,
@@ -171,8 +172,9 @@ export default function Home() {
 
         {step === "start" && (
           <div className="animate-rise space-y-6">
-            <div className="space-y-2 text-center">
-              <h1 className="text-balance text-3xl font-extrabold tracking-tight sm:text-4xl">
+            <div className="space-y-3 text-center">
+              <Wordmark className="text-[clamp(36px,11vw,56px)] text-brand" />
+              <h1 className="text-balance text-2xl font-bold tracking-tight sm:text-3xl">
                 Good health starts on your plate.
               </h1>
               <p className="text-balance text-muted sm:text-lg">

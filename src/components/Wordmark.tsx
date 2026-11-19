@@ -8,7 +8,7 @@
  *   l  a knife
  *   t  (in plate) a sprout whose leaves form the crossbar
  * The first o, a and e stay typed so the word still reads at a glance.
- * Everything scales with font-size: set it on the parent. Letters take the
+ * The quiet variant draws only the R and the P. Everything scales with font-size: set it on the parent. Letters take the
  * current text colour; the cutlery uses the page's ink colour so it flips
  * correctly in dark mode.
  */
@@ -105,7 +105,19 @@ function SproutT() {
   );
 }
 
-export function Wordmark({ className = "" }: { className?: string }) {
+/**
+ * `expressive` draws six letters and uses all the accent colours: for the
+ * start screen, marketing and anywhere the mark is shown large.
+ * `quiet` draws only the R and the P in one colour (plus the saffron leaf):
+ * for the header and other small placements, where it stays legible.
+ */
+export function Wordmark({
+  variant = "expressive",
+  className = "",
+}: {
+  variant?: "expressive" | "quiet";
+  className?: string;
+}) {
   return (
     <span
       role="img"
@@ -113,14 +125,24 @@ export function Wordmark({ className = "" }: { className?: string }) {
       className={`inline-flex items-baseline font-extrabold leading-none tracking-tight ${className}`}
     >
       <RootR />
-      <span aria-hidden="true">o</span>
-      <TomatoO />
-      <ForkT />
-      <PlateP />
-      <KnifeL />
-      <span aria-hidden="true">a</span>
-      <SproutT />
-      <span aria-hidden="true">e</span>
+      {variant === "quiet" ? (
+        <>
+          <span aria-hidden="true">oot</span>
+          <PlateP />
+          <span aria-hidden="true">late</span>
+        </>
+      ) : (
+        <>
+          <span aria-hidden="true">o</span>
+          <TomatoO />
+          <ForkT />
+          <PlateP />
+          <KnifeL />
+          <span aria-hidden="true">a</span>
+          <SproutT />
+          <span aria-hidden="true">e</span>
+        </>
+      )}
     </span>
   );
 }
