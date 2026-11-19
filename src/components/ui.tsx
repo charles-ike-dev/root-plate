@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AlertIcon, BookIcon, XIcon } from "./icons";
-import { Logo } from "./Logo";
+import { Wordmark } from "./Wordmark";
 
 const base =
   "inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-[15px] font-semibold transition " +
@@ -29,21 +29,16 @@ export function Card({
 }
 
 export function SiteHeader({ onHome }: { onHome?: () => void }) {
-  const logo = (
-    <>
-      <Logo className="size-11 text-brand" />
-      <span className="text-lg font-bold tracking-tight">Rootplate</span>
-    </>
-  );
+  const logo = <Wordmark className="text-[26px] text-brand" />;
   return (
     <header className="sticky top-0 z-10 border-b border-line/70 bg-bg/80 backdrop-blur">
       <div className="mx-auto flex h-16 w-full max-w-2xl items-center justify-between px-4">
         {onHome ? (
-          <button type="button" onClick={onHome} className="flex items-center gap-2.5 rounded-xl">
+          <button type="button" onClick={onHome} className="flex items-center rounded-xl">
             {logo}
           </button>
         ) : (
-          <Link href="/" className="flex items-center gap-2.5 rounded-xl">
+          <Link href="/" className="flex items-center rounded-xl">
             {logo}
           </Link>
         )}
