@@ -6,7 +6,7 @@ import type { Correction, CorrectionStatus } from "@/lib/corrections";
 import { Card, ErrorBanner, SiteHeader, btn } from "@/components/ui";
 import { ArrowLeftIcon, ArrowRightIcon, BookIcon, CheckIcon, TrashIcon } from "@/components/icons";
 
-const KEY_STORAGE = "food-health-admin-key";
+const KEY_STORAGE = "rootplate-admin-key";
 
 function readKey(): string {
   try {

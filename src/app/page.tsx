@@ -173,7 +173,7 @@ export default function Home() {
           <div className="animate-rise space-y-6">
             <div className="space-y-2 text-center">
               <h1 className="text-balance text-3xl font-extrabold tracking-tight sm:text-4xl">
-                What&apos;s on your plate?
+                Good health starts on your plate.
               </h1>
               <p className="text-balance text-muted sm:text-lg">
                 Snap a photo and get ingredients, calories and a health score in seconds.

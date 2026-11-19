@@ -3,10 +3,10 @@ import type { MetadataRoute } from "next";
 /** Lets phones add the app to the home screen with the right name and icon. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Food Health",
-    short_name: "Food Health",
+    name: "Rootplate",
+    short_name: "Rootplate",
     description:
-      "Analyze meals from a photo or description: ingredients, calories, health score and pairings.",
+      "Good health starts on your plate. Analyze meals from a photo or description: ingredients, calories, health score and pairings.",
     start_url: "/",
     display: "standalone",
     background_color: "#f6f5ef",

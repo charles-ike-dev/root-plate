@@ -1,4 +1,6 @@
-# Food Health
+# Rootplate
+
+**Good health starts on your plate.**
 
 Upload a photo of a meal or answer a few questions about it, and get back each food's name, its ingredients with grams and calories, the total calories, a health score, whether the ingredients go well together, and foods that pair well or badly with it.
 

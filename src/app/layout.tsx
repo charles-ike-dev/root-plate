@@ -8,8 +8,13 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Food Health",
-  description: "Analyze meals from a photo or description: ingredients, calories, health score and pairings.",
+  title: {
+    default: "Rootplate · Good health starts on your plate",
+    template: "%s · Rootplate",
+  },
+  applicationName: "Rootplate",
+  description:
+    "Good health starts on your plate. Snap a photo of a meal and get its ingredients, calories, nutrients, health score and pairings.",
 };
 
 export const viewport: Viewport = {
