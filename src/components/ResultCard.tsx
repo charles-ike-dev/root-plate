@@ -67,9 +67,9 @@ function ScoreRing({ score }: { score: number }) {
         />
       </svg>
       <div className="absolute inset-0 grid place-items-center">
-        <p className="text-2xl font-bold leading-none tabular-nums">
+        <p className="text-h2 font-bold leading-none tabular-nums">
           {score}
-          <span className="text-sm font-medium text-muted">/10</span>
+          <span className="text-small font-medium text-muted">/10</span>
         </p>
       </div>
     </div>
@@ -116,18 +116,18 @@ function NutrientSummary({ n }: { n: Nutrients }) {
       <div className="grid grid-cols-3 gap-2">
         {macros.map((m) => (
           <div key={m.label}>
-            <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
+            <p className="flex items-center gap-1.5 text-caption font-medium text-muted">
               <span className="size-2 rounded-full" style={{ background: m.color }} />
               {m.label}
             </p>
-            <p className="text-lg font-bold tabular-nums">
+            <p className="text-h3 font-bold tabular-nums">
               {Math.round(m.grams)}
-              <span className="text-sm font-medium text-muted"> g</span>
+              <span className="text-small font-medium text-muted"> g</span>
             </p>
           </div>
         ))}
       </div>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-line pt-3 text-sm sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-line pt-3 text-small sm:grid-cols-4">
         {minor.map((m) => (
           <div key={m.label} className="flex justify-between gap-2 sm:block">
             <dt className="text-muted">{m.label}</dt>
@@ -141,7 +141,7 @@ function NutrientSummary({ n }: { n: Nutrients }) {
 
 function SectionTitle({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <h3 className="mb-4 flex items-center gap-2 text-lg font-bold tracking-tight">
+    <h3 className="mb-4 flex items-center gap-2 text-h3 font-bold tracking-tight">
       <span className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand">
         {icon}
       </span>
@@ -171,8 +171,8 @@ export function ResultCard({
         <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-surface-2 text-muted">
           <SearchFoodIcon className="size-6" />
         </span>
-        <p className="text-lg font-semibold">No food found</p>
-        <p className="mt-1 text-sm text-muted">Try another photo or describe what you ate.</p>
+        <p className="text-h3 font-semibold">No food found</p>
+        <p className="mt-1 text-small text-muted">Try another photo or describe what you ate.</p>
       </Card>
     );
   }
@@ -224,26 +224,26 @@ export function ResultCard({
         )}
         <div className="space-y-5 p-5 sm:p-7">
           <div>
-            <p className="text-sm font-medium text-muted">Your meal</p>
-            <h2 className="text-2xl font-bold tracking-tight">
+            <p className="text-small font-medium text-muted">Your meal</p>
+            <h2 className="text-h2 font-bold tracking-tight">
               {analysis.foods.map((f, i) => edits[i]?.trim() || f.name).join(", ")}
             </h2>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col justify-between rounded-2xl bg-surface-2 p-4">
-              <p className="flex items-center gap-1.5 text-sm font-medium text-muted">
+              <p className="flex items-center gap-1.5 text-small font-medium text-muted">
                 <FlameIcon className="size-4 text-warn" />
                 Calories
               </p>
               <p className="mt-2">
-                <span className="text-2xl font-bold tabular-nums sm:text-3xl">{kcal(total)}</span>{" "}
-                <span className="text-sm font-medium text-muted">kcal</span>
+                <span className="text-h2 font-bold tabular-nums sm:text-h1">{kcal(total)}</span>{" "}
+                <span className="text-small font-medium text-muted">kcal</span>
               </p>
             </div>
             <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-4">
               <ScoreRing score={score} />
               <div className="hidden min-w-0 sm:block">
-                <p className="text-sm font-medium text-muted">Health score</p>
+                <p className="text-small font-medium text-muted">Health score</p>
                 <p className="font-semibold" style={{ color: tone.color }}>
                   {tone.label}
                 </p>
@@ -253,7 +253,7 @@ export function ResultCard({
           <p className="leading-relaxed">{analysis.health.verdict}</p>
           {hasNutrients && <NutrientSummary n={nutrients} />}
           {resized && (
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-surface-2 px-3 py-2 text-xs text-muted">
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-surface-2 px-3 py-2 text-caption text-muted">
               <span className="flex-1">
                 Calories and nutrients are adjusted for your portions. The health score is for the
                 original estimate.
@@ -293,24 +293,24 @@ export function ResultCard({
                       />
                     ) : (
                       <p className="flex flex-wrap items-center gap-2">
-                        <span className="text-lg font-semibold">
+                        <span className="text-h3 font-semibold">
                           {edits[i]?.trim() || food.name}
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${confidenceStyle[food.confidence]}`}
+                          className={`rounded-full px-2 py-0.5 text-caption font-semibold ${confidenceStyle[food.confidence]}`}
                         >
                           {food.confidence} confidence
                         </span>
                       </p>
                     )}
-                    <p className="mt-1 text-sm text-muted">
+                    <p className="mt-1 text-small text-muted">
                       Estimated: {food.portion.description} · about {Math.round(food.portion.grams)}{" "}
                       g
                     </p>
                   </div>
                   <button
                     type="button"
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-medium text-info hover:bg-info-soft"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-small font-medium text-info hover:bg-info-soft"
                     onClick={() => setEditing({ ...editing, [i]: !editing[i] })}
                   >
                     {editing[i] ? (
@@ -333,7 +333,7 @@ export function ResultCard({
                     >
                       <MinusIcon className="size-4" />
                     </button>
-                    <span className="min-w-24 px-2 text-center text-sm" aria-live="polite">
+                    <span className="min-w-24 px-2 text-center text-small" aria-live="polite">
                       <span className="font-semibold tabular-nums">
                         {Math.round(food.portion.grams * scale(i))} g
                       </span>
@@ -349,17 +349,17 @@ export function ResultCard({
                       <PlusIcon className="size-4" />
                     </button>
                   </div>
-                  <span className="text-sm font-semibold tabular-nums">
+                  <span className="text-small font-semibold tabular-nums">
                     {kcal({ low: food.kcal.low * scale(i), high: food.kcal.high * scale(i) })} kcal
                   </span>
                   {scale(i) === 1 && (
-                    <span className="text-xs text-muted">Ate more or less? Adjust here.</span>
+                    <span className="text-caption text-muted">Ate more or less? Adjust here.</span>
                   )}
                 </div>
 
                 <ul className="mt-4 space-y-2.5">
                   {food.ingredients.map((ing, j) => (
-                    <li key={j} className="text-sm">
+                    <li key={j} className="text-small">
                       <div className="flex items-baseline gap-3">
                         <span className="min-w-0 flex-1 truncate">{ing.name}</span>
                         <span className="w-14 text-right tabular-nums text-muted">
@@ -384,7 +384,7 @@ export function ResultCard({
         </ul>
 
         {fixes.length > 0 && (
-          <div className="mt-4 flex animate-rise flex-col gap-3 rounded-2xl bg-info-soft p-4 text-sm sm:flex-row sm:items-center">
+          <div className="mt-4 flex animate-rise flex-col gap-3 rounded-2xl bg-info-soft p-4 text-small sm:flex-row sm:items-center">
             <p className="flex-1 leading-relaxed">
               We&apos;ll use your names for this meal right away, and send them for review so the
               app can learn these foods.
@@ -407,8 +407,8 @@ export function ResultCard({
         <SectionTitle icon={<HeartIcon className="size-4" />}>Health</SectionTitle>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-2xl bg-good-soft/60 p-4">
-            <p className="mb-2 text-sm font-semibold text-good">The good</p>
-            <ul className="space-y-2 text-sm">
+            <p className="mb-2 text-small font-semibold text-good">The good</p>
+            <ul className="space-y-2 text-small">
               {analysis.health.pros.map((p, i) => (
                 <li key={i} className="flex gap-2">
                   <PlusIcon className="mt-0.5 size-4 text-good" />
@@ -418,8 +418,8 @@ export function ResultCard({
             </ul>
           </div>
           <div className="rounded-2xl bg-bad-soft/60 p-4">
-            <p className="mb-2 text-sm font-semibold text-bad">Watch out for</p>
-            <ul className="space-y-2 text-sm">
+            <p className="mb-2 text-small font-semibold text-bad">Watch out for</p>
+            <ul className="space-y-2 text-small">
               {analysis.health.cons.map((c, i) => (
                 <li key={i} className="flex gap-2">
                   <MinusIcon className="mt-0.5 size-4 text-bad" />
@@ -437,11 +437,11 @@ export function ResultCard({
           Do the ingredients go well together?
         </SectionTitle>
         <span
-          className={`inline-block rounded-full px-3 py-1 text-sm font-semibold ${verdict[analysis.compatibility.verdict].style}`}
+          className={`inline-block rounded-full px-3 py-1 text-small font-semibold ${verdict[analysis.compatibility.verdict].style}`}
         >
           {verdict[analysis.compatibility.verdict].label}
         </span>
-        <ul className="mt-4 space-y-2 text-sm leading-relaxed">
+        <ul className="mt-4 space-y-2 text-small leading-relaxed">
           {analysis.compatibility.notes.map((n, i) => (
             <li key={i} className="flex gap-2">
               <span className="mt-2 size-1.5 shrink-0 rounded-full bg-line-strong" />
@@ -481,10 +481,10 @@ function PairingList({
   const Icon = tone === "good" ? CheckIcon : XIcon;
   return (
     <div>
-      <p className={`mb-3 text-sm font-semibold ${tone === "good" ? "text-good" : "text-bad"}`}>
+      <p className={`mb-3 text-small font-semibold ${tone === "good" ? "text-good" : "text-bad"}`}>
         {title}
       </p>
-      <ul className="space-y-3 text-sm">
+      <ul className="space-y-3 text-small">
         {items.map((p, i) => (
           <li key={i} className="flex gap-3">
             <span
