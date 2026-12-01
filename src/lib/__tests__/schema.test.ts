@@ -104,6 +104,11 @@ describe("NameFixSchema", () => {
   it("accepts 1 to 120 characters on both sides", () => {
     expect(NameFixSchema.safeParse({ original: "Soup", corrected: "Harira" }).success).toBe(true);
     expect(NameFixSchema.safeParse({ original: "", corrected: "Harira" }).success).toBe(false);
+    expect(NameFixSchema.safeParse({ original: "Soup", corrected: "   " }).success).toBe(false);
+    expect(NameFixSchema.parse({ original: " Soup ", corrected: "Harira " })).toEqual({
+      original: "Soup",
+      corrected: "Harira",
+    });
     expect(NameFixSchema.safeParse({ original: "Soup", corrected: "x".repeat(121) }).success).toBe(
       false,
     );
