@@ -8,7 +8,7 @@ const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
 describe("icon set", () => {
   it("has a Figma SVG in public/icons for every icon name, and no extras", () => {
-    const files = readdirSync(path.join(process.cwd(), "public", "icons"))
+    const files = readdirSync(path.join(__dirname, "..", "..", "..", "public", "icons"))
       .filter((f) => f.endsWith(".svg"))
       .map((f) => f.replace(/\.svg$/, ""))
       .sort();

@@ -484,11 +484,8 @@ function PairingList({
       <ul className="space-y-3 text-small">
         {items.map((p, i) => (
           <li key={i} className="flex gap-3">
-            <StatusIcon
-              kind={tone === "good" ? "check" : "x"}
-              tone={tone}
-              label={tone === "good" ? "Goes well" : "Avoid"}
-            />
+            {/* Decorative: the list heading already says whether these go well. */}
+            <StatusIcon kind={tone === "good" ? "check" : "x"} tone={tone} />
             <span className="leading-relaxed">
               <span className="font-semibold">{p.item}</span>
               <span className="text-muted"> — {p.reason}</span>
