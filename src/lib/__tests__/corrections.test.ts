@@ -61,6 +61,36 @@ describe("corrections store", () => {
     expect(await fs.readFile(file(), "utf8")).toBe('[{"id":"1","original":"a","corr');
   });
 
+  it("treats an empty file as no corrections, and saves over it", async () => {
+    await fs.mkdir(path.dirname(file()), { recursive: true });
+    await fs.writeFile(file(), "  \n");
+    expect(await listCorrections()).toEqual([]);
+    expect(await addCorrection({ original: "a", corrected: "b", context: "" })).not.toBeNull();
+    expect(await listCorrections()).toHaveLength(1);
+  });
+
+  it("skips entries without an original and corrected name", async () => {
+    await writeAll([
+      null as unknown as Correction,
+      { id: "1" },
+      { id: "2", original: "a", corrected: "b", createdAt: "2026-01-01T00:00:00Z" },
+    ]);
+    const all = await listCorrections();
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ id: "2", context: "", status: "approved" });
+    expect(await relevantCorrections("anything")).toHaveLength(1);
+  });
+
+  it("removes the temporary file when the write itself fails", async () => {
+    vi.spyOn(fs, "writeFile").mockRejectedValue(
+      Object.assign(new Error("no space"), { code: "ENOSPC" }),
+    );
+    await expect(addCorrection({ original: "a", corrected: "b", context: "" })).rejects.toThrow(
+      "no space",
+    );
+    expect(await fs.readdir(path.dirname(file()))).toEqual([]);
+  });
+
   it("leaves no temporary files behind after saving", async () => {
     await addCorrection({ original: "a", corrected: "b", context: "" });
     await addCorrection({ original: "c", corrected: "d", context: "" });
