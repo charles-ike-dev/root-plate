@@ -26,20 +26,31 @@ const correctionsFile = () => path.join(process.cwd(), "data", "corrections.json
 /** Stop accepting new corrections when this many are waiting for review. */
 const MAX_PENDING = 500;
 
+/**
+ * Reads every correction. A missing file means there are none yet. Any other error,
+ * such as a damaged file, is thrown: returning [] would let the next save overwrite
+ * every saved correction.
+ */
 export async function listCorrections(): Promise<Correction[]> {
+  let text: string;
   try {
-    const raw = JSON.parse(await fs.readFile(correctionsFile(), "utf8")) as Correction[];
-    // Corrections saved before the review step existed were the owner's own: keep them live.
-    return raw.map((c) => ({ ...c, status: c.status ?? "approved" }));
-  } catch {
-    return [];
+    text = await fs.readFile(correctionsFile(), "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw err;
   }
+  const raw = JSON.parse(text) as Correction[];
+  // Corrections saved before the review step existed were the owner's own: keep them live.
+  return raw.map((c) => ({ ...c, status: c.status ?? "approved" }));
 }
 
+/** Writes a temporary file, then renames it, so a crash mid-write can't leave a cut-off file. */
 async function save(all: Correction[]) {
   const file = correctionsFile();
   await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, JSON.stringify(all, null, 2));
+  const tmp = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  await fs.writeFile(tmp, JSON.stringify(all, null, 2));
+  await fs.rename(tmp, file);
 }
 
 /** Saves a correction for review. Returns null when the review queue is full. */
@@ -90,7 +101,15 @@ const words = (s: string) =>
  * Duplicate original -> corrected pairs are collapsed.
  */
 export async function relevantCorrections(text: string, limit = 25) {
-  const all = (await listCorrections()).filter((c) => c.status === "approved");
+  let stored: Correction[];
+  try {
+    stored = await listCorrections();
+  } catch (err) {
+    // Read-only use: a damaged file must not break every analysis. Log it and go on without.
+    console.error("Could not read corrections; analysing without them.", err);
+    return [];
+  }
+  const all = stored.filter((c) => c.status === "approved");
   const seen = new Map<string, Correction & { count: number }>();
   for (const c of all) {
     const key = `${c.original.toLowerCase()}=>${c.corrected.toLowerCase()}`;

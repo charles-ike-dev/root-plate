@@ -21,6 +21,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   await fs.rm(dir, { recursive: true, force: true });
 });
 
@@ -50,6 +51,20 @@ describe("corrections store", () => {
     expect(c).toMatchObject({ original: "Soup", corrected: "Harira", status: "pending" });
     expect(c!.id).toBeTruthy();
     expect(await listCorrections()).toEqual([c]);
+  });
+
+  it("refuses to read a damaged file, and never overwrites it", async () => {
+    await fs.mkdir(path.dirname(file()), { recursive: true });
+    await fs.writeFile(file(), '[{"id":"1","original":"a","corr');
+    await expect(listCorrections()).rejects.toThrow();
+    await expect(addCorrection({ original: "x", corrected: "y", context: "" })).rejects.toThrow();
+    expect(await fs.readFile(file(), "utf8")).toBe('[{"id":"1","original":"a","corr');
+  });
+
+  it("leaves no temporary files behind after saving", async () => {
+    await addCorrection({ original: "a", corrected: "b", context: "" });
+    await addCorrection({ original: "c", corrected: "d", context: "" });
+    expect(await fs.readdir(path.dirname(file()))).toEqual(["corrections.json"]);
   });
 
   it("treats corrections saved before the review step as approved", async () => {
@@ -147,6 +162,14 @@ describe("relevantCorrections", () => {
     vi.useRealTimers();
     const ranked = await relevantCorrections("an egg");
     expect(ranked.map((c) => c.corrected)).toEqual(["Omelette", "Tagine"]);
+  });
+
+  it("returns nothing, without throwing, when the file is damaged", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await fs.mkdir(path.dirname(file()), { recursive: true });
+    await fs.writeFile(file(), "not json");
+    expect(await relevantCorrections("soup")).toEqual([]);
+    expect(log).toHaveBeenCalled();
   });
 
   it("returns at most the limit", async () => {
