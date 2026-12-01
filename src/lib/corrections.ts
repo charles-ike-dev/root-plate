@@ -20,58 +20,118 @@ export type Correction = {
   status: CorrectionStatus;
 };
 
-const FILE = path.join(process.cwd(), "data", "corrections.json");
+/** Resolved on every call, not at import, so tests can point it at a temporary folder. */
+const correctionsFile = () => path.join(process.cwd(), "data", "corrections.json");
 
 /** Stop accepting new corrections when this many are waiting for review. */
 const MAX_PENDING = 500;
 
+/**
+ * Reads every correction. A missing or empty file means there are none yet. A file
+ * with content that isn't a JSON list is an error and is thrown: returning [] would
+ * let the next save overwrite every saved correction.
+ */
 export async function listCorrections(): Promise<Correction[]> {
+  let text: string;
   try {
-    const raw = JSON.parse(await fs.readFile(FILE, "utf8")) as Correction[];
-    // Corrections saved before the review step existed were the owner's own: keep them live.
-    return raw.map((c) => ({ ...c, status: c.status ?? "approved" }));
-  } catch {
-    return [];
+    text = await fs.readFile(correctionsFile(), "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw err;
+  }
+  // Some Windows tools save files with a byte-order mark, which JSON.parse rejects.
+  text = text.replace(/^\uFEFF/, "");
+  if (!text.trim()) return [];
+  const raw: unknown = JSON.parse(text);
+  if (!Array.isArray(raw)) throw new Error("corrections.json does not hold a list.");
+  // Corrections saved before the review step existed were the owner's own: keep them live.
+  return (raw as Correction[]).map((c) => ({ ...c, status: c.status ?? "approved" }));
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Writes a temporary file, then renames it, so a crash mid-write can't leave a cut-off
+ * file. On Windows the rename can fail for a moment while antivirus or the indexer
+ * holds a file, so it is retried, and the temporary file is removed if it still fails.
+ * If the process is killed between the write and the rename, a *.tmp file is left in
+ * data/; it is harmless and can be deleted. (The database move in ROO-22 ends this.)
+ */
+async function save(all: Correction[]) {
+  const file = correctionsFile();
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(tmp, JSON.stringify(all, null, 2));
+  } catch (err) {
+    await fs.rm(tmp, { force: true }).catch(() => {});
+    throw err;
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.rename(tmp, file);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      const windowsLock =
+        process.platform === "win32" && (code === "EPERM" || code === "EACCES" || code === "EBUSY");
+      if (attempt < 5 && windowsLock) {
+        await sleep(20 * 2 ** attempt);
+        continue;
+      }
+      await fs.rm(tmp, { force: true }).catch(() => {});
+      throw err;
+    }
   }
 }
 
-async function save(all: Correction[]) {
-  await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(all, null, 2));
+/**
+ * Every change reads the whole file and writes it back, so changes run one at a time.
+ * Otherwise two requests at once could each save their own copy and lose the other's.
+ * (One server process only; the database move in ROO-22 replaces this.)
+ */
+let queue: Promise<unknown> = Promise.resolve();
+function update<T>(change: (all: Correction[]) => Promise<T>): Promise<T> {
+  const run = queue.then(async () => change(await listCorrections()));
+  queue = run.catch(() => {});
+  return run;
 }
 
 /** Saves a correction for review. Returns null when the review queue is full. */
-export async function addCorrection(
+export function addCorrection(
   c: Pick<Correction, "original" | "corrected" | "context">,
 ): Promise<Correction | null> {
-  const all = await listCorrections();
-  if (all.filter((x) => x.status === "pending").length >= MAX_PENDING) return null;
-  const entry: Correction = {
-    ...c,
-    id: crypto.randomUUID(),
-    createdAt: new Date().toISOString(),
-    status: "pending",
-  };
-  all.push(entry);
-  await save(all);
-  return entry;
+  return update(async (all) => {
+    if (all.filter((x) => x.status === "pending").length >= MAX_PENDING) return null;
+    const entry: Correction = {
+      ...c,
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+      status: "pending",
+    };
+    all.push(entry);
+    await save(all);
+    return entry;
+  });
 }
 
-export async function setCorrectionStatus(id: string, status: CorrectionStatus): Promise<boolean> {
-  const all = await listCorrections();
-  const c = all.find((x) => x.id === id);
-  if (!c) return false;
-  c.status = status;
-  await save(all);
-  return true;
+export function setCorrectionStatus(id: string, status: CorrectionStatus): Promise<boolean> {
+  return update(async (all) => {
+    const c = all.find((x) => x.id === id);
+    if (!c) return false;
+    c.status = status;
+    await save(all);
+    return true;
+  });
 }
 
-export async function deleteCorrection(id: string): Promise<boolean> {
-  const all = await listCorrections();
-  const next = all.filter((c) => c.id !== id);
-  if (next.length === all.length) return false;
-  await save(next);
-  return true;
+export function deleteCorrection(id: string): Promise<boolean> {
+  return update(async (all) => {
+    const next = all.filter((c) => c.id !== id);
+    if (next.length === all.length) return false;
+    await save(next);
+    return true;
+  });
 }
 
 const words = (s: string) =>
@@ -88,7 +148,18 @@ const words = (s: string) =>
  * Duplicate original -> corrected pairs are collapsed.
  */
 export async function relevantCorrections(text: string, limit = 25) {
-  const all = (await listCorrections()).filter((c) => c.status === "approved");
+  try {
+    return rank(await listCorrections(), text, limit);
+  } catch (err) {
+    // Read-only use: a damaged file or entry must not break every analysis.
+    // Log it and go on without corrections.
+    console.error("Could not read corrections; analysing without them.", err);
+    return [];
+  }
+}
+
+function rank(stored: Correction[], text: string, limit: number) {
+  const all = stored.filter((c) => c.status === "approved");
   const seen = new Map<string, Correction & { count: number }>();
   for (const c of all) {
     const key = `${c.original.toLowerCase()}=>${c.corrected.toLowerCase()}`;
