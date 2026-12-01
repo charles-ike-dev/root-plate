@@ -26,12 +26,7 @@ function effort(level: "low" | "medium") {
   return LEGACY_MODEL ? {} : { effort: level };
 }
 
-export const ALLOWED_IMAGE_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-] as const;
+export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 export type ImageType = (typeof ALLOWED_IMAGE_TYPES)[number];
 
 const SYSTEM = `You are a nutrition analyst inside a food analysis app.
@@ -103,7 +98,10 @@ export async function detectFood(image: {
             type: "image",
             source: { type: "base64", media_type: image.mediaType, data: image.data },
           },
-          { type: "text", text: [past, "What food is in this photo?"].filter(Boolean).join("\n\n") },
+          {
+            type: "text",
+            text: [past, "What food is in this photo?"].filter(Boolean).join("\n\n"),
+          },
         ],
       },
     ],
@@ -129,9 +127,7 @@ export async function analyzeFood(input: {
   if (input.nameFixes?.length) {
     parts.push(
       "<user_confirmed_names>\nThe user says these foods in this meal are named as follows. Use these names and re-estimate the ingredients and calories for them:\n" +
-        input.nameFixes
-          .map((f) => `- "${f.original}" is actually "${f.corrected}"`)
-          .join("\n") +
+        input.nameFixes.map((f) => `- "${f.original}" is actually "${f.corrected}"`).join("\n") +
         "\n</user_confirmed_names>",
     );
   }

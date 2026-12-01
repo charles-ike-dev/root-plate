@@ -24,7 +24,10 @@ export async function readImage(
   if (!ALLOWED_IMAGE_TYPES.includes(file.type as ImageType)) {
     return {
       ok: false,
-      response: NextResponse.json({ error: "Use a JPEG, PNG, WebP or GIF image." }, { status: 400 }),
+      response: NextResponse.json(
+        { error: "Use a JPEG, PNG, WebP or GIF image." },
+        { status: 400 },
+      ),
     };
   }
   if (file.size > MAX_IMAGE_BYTES) {

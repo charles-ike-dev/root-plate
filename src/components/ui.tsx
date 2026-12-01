@@ -22,7 +22,9 @@ export function Card({
   children: React.ReactNode;
 }) {
   return (
-    <div className={`rounded-3xl border border-line bg-surface p-5 shadow-card sm:p-7 ${className}`}>
+    <div
+      className={`rounded-3xl border border-line bg-surface p-5 shadow-card sm:p-7 ${className}`}
+    >
       {children}
     </div>
   );
