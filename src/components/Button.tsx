@@ -15,9 +15,9 @@ export type ButtonSize = "default" | "small";
 const base =
   "inline-flex items-center justify-center gap-2 rounded-xl transition select-none " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand " +
-  "disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:pointer-events-none aria-disabled:opacity-40 " +
+  "disabled:cursor-not-allowed disabled:opacity-40 " +
   // Loading is disabled too, but keeps full colour with a spinner, as in Figma.
-  "aria-busy:cursor-progress disabled:aria-busy:opacity-100 aria-disabled:aria-busy:opacity-100 " +
+  "aria-busy:cursor-progress disabled:aria-busy:opacity-100 " +
   "active:scale-[0.98] disabled:active:scale-100";
 
 // Padding, type and icon size per size. Default is 48px tall (14 + 20 + 14), small 40px.
@@ -28,6 +28,8 @@ const sizes: Record<ButtonSize, string> = {
 
 // Side padding is per variant (Ghost is narrower), so it isn't in `sizes` for default.
 const variants: Record<ButtonVariant, { classes: string; pad: string }> = {
+  // Pressed (0.88) is lighter than hover (0.82) on purpose: that's how the Figma states
+  // board draws it.
   // Hover and pressed darken the fill with a filter, not brand-strong: in Dark mode
   // brand-strong is a light mint meant for text, and white on it would be unreadable.
   primary: {
@@ -106,22 +108,24 @@ export function Button(props: ButtonProps) {
     </>
   );
 
-  if (rest.href !== undefined) {
+  // A loading link renders as a disabled button, so neither a click nor Enter can follow it.
+  if (rest.href !== undefined && !loading) {
     const { href, ...anchor } = rest as Omit<AsLink, keyof CommonProps>;
     return (
-      <Link
-        href={href}
-        className={classes}
-        aria-busy={loading || undefined}
-        aria-disabled={loading || undefined}
-        {...anchor}
-      >
+      <Link href={href} className={classes} {...anchor}>
         {content}
       </Link>
     );
   }
 
-  const { type = "button", disabled, ...button } = rest as Omit<AsButton, keyof CommonProps>;
+  const {
+    type = "button",
+    disabled,
+    ...button
+  } = rest as Omit<AsButton, keyof CommonProps> & {
+    href?: string;
+  };
+  delete button.href; // a loading link becomes a button without its href
   return (
     <button
       type={type}

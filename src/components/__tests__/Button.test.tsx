@@ -39,6 +39,18 @@ describe("Button", () => {
     expect(out).toContain("bg-brand-soft");
   });
 
+  it("renders a loading link as a disabled button that can't be followed", () => {
+    const out = html(
+      <Button href="/plans" loading>
+        See plans
+      </Button>,
+    );
+    expect(out).toMatch(/^<button /);
+    expect(out).not.toContain("href");
+    expect(out).toContain('disabled=""');
+    expect(out).toContain('aria-busy="true"');
+  });
+
   it("shows icons before and after the label", () => {
     const out = html(
       <Button icon={<svg data-testid="start" />} iconEnd={<svg data-testid="end" />}>
