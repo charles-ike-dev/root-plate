@@ -18,10 +18,10 @@ cp .env.example .env.local   # set ANTHROPIC_API_KEY
 npm run dev                  # http://localhost:3000
 npm run build
 npm run lint                 # ESLint 9 flat config (next core-web-vitals + typescript)
-npx tsc --noEmit             # type check
+npm run typecheck            # next typegen + tsc --noEmit (typegen creates the global LayoutProps/PageProps types)
 ```
 
-There is no test framework or test suite yet.
+There is no test framework or test suite yet. CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, tests if present, and build on every pull request and on pushes to `main` and `dev`, without an `ANTHROPIC_API_KEY`. Node is pinned in `.nvmrc`.
 
 Environment variables (see `.env.example`): `ANTHROPIC_API_KEY` (required), `ANTHROPIC_MODEL` (default `claude-opus-5-5`), `ADMIN_TOKEN` (required in production for `/corrections`), and `RATE_LIMIT_*_PER_HOUR` / `DAILY_AI_CALL_LIMIT`.
 
