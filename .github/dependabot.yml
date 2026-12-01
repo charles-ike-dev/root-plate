@@ -1,0 +1,27 @@
+# Version updates open PRs into dev. Note: Dependabot security updates always
+# open against the default branch (main) and ignore the groups below; merge
+# those into main and then bring main back into dev.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    target-branch: dev
+    open-pull-requests-limit: 5
+    ignore:
+      # Keep the Node types at the lowest supported Node (engines >=24).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    target-branch: dev
+    groups:
+      actions:
+        patterns: ["*"]

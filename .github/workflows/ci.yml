@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+
+# A newer push to a pull request cancels its older run. Runs on main and dev
+# always finish, so every merge commit gets a result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, type check and build (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The supported LTS lines (engines in package.json). .nvmrc pins 26 for development.
+        node: [24, 26]
+    timeout-minutes: 10
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Cache Next.js build
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-node${{ matrix.node }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'next.config.ts', 'tsconfig.json') }}
+          restore-keys: |
+            next-${{ runner.os }}-node${{ matrix.node }}-${{ hashFiles('package-lock.json') }}-
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test --if-present
+      # No ANTHROPIC_API_KEY here on purpose: the build must not need one.
+      - run: npm run build
+
+  # One stable check for branch protection to require, whatever the Node matrix is.
+  ci-result:
+    name: CI result
+    if: always()
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every matrix job passed
+        # A run cancelled by a newer push is not a failure.
+        if: needs.checks.result != 'success' && needs.checks.result != 'cancelled'
+        run: |
+          echo "checks finished with: ${{ needs.checks.result }}"
+          exit 1
+      - run: echo "All checks passed."
