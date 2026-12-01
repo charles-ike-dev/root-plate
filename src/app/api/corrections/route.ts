@@ -6,7 +6,7 @@ import {
   listCorrections,
   setCorrectionStatus,
 } from "@/lib/corrections";
-import { NameFixSchema } from "@/lib/schema";
+import { NameFixSchema, type FixResult } from "@/lib/schema";
 import { adminOnly } from "@/lib/admin";
 import { rateLimit } from "@/lib/rate-limit";
 import { errorResponse } from "@/lib/api-helpers";
@@ -36,30 +36,38 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid correction." }, { status: 400 });
   }
-  let saved = 0;
-  let refused = 0;
-  try {
-    for (const f of parsed.data.fixes) {
-      if (f.original.trim().toLowerCase() === f.corrected.trim().toLowerCase()) continue;
+  // One result per fix, in order, so the app knows exactly which were saved.
+  const results: FixResult[] = [];
+  let firstError: unknown = null;
+  for (const f of parsed.data.fixes) {
+    if (f.original.trim().toLowerCase() === f.corrected.trim().toLowerCase()) {
+      results.push("same");
+      continue;
+    }
+    try {
       const entry = await addCorrection({
         original: f.original.trim(),
         corrected: f.corrected.trim(),
         context: parsed.data.context?.trim() ?? "",
       });
-      if (entry) saved++;
-      else refused++;
+      results.push(entry ? "saved" : "refused");
+    } catch (err) {
+      firstError ??= err;
+      results.push("failed");
     }
-  } catch (err) {
-    return errorResponse(err);
   }
+  const saved = results.filter((r) => r === "saved").length;
+  const notSaved = results.filter((r) => r === "refused" || r === "failed").length;
+  if (saved === 0 && results.includes("failed")) return errorResponse(firstError);
   // The review queue is full: say so, so the app never thanks anyone for a dropped correction.
-  if (refused > 0 && saved === 0) {
+  if (saved === 0 && notSaved > 0) {
     return NextResponse.json(
       { error: "We can't take more corrections right now, so yours wasn't saved.", saved },
       { status: 503 },
     );
   }
-  return NextResponse.json(refused > 0 ? { saved, refused } : { saved });
+  if (firstError) console.error("Some corrections could not be saved:", firstError);
+  return NextResponse.json({ saved, ...(notSaved > 0 && { refused: notSaved }), results });
 }
 
 const PatchBody = z.object({ status: z.enum(["pending", "approved"]) });

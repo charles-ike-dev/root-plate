@@ -196,3 +196,33 @@ test("a readable GIF is converted to JPEG in the browser and uploaded", async ({
   expect(sent).toContain('filename="meal.jpg"');
   expect(sent).toContain("Content-Type: image/jpeg");
 });
+
+test("a partial save says only some names were sent", async ({ page }) => {
+  await fakeApi(page, {
+    analyze: [
+      { json: { analysis: analysisFor(["Tomato soup", "Bread"]) } },
+      { json: { analysis: analysisFor(["Harira", "Msemen"]) } },
+    ],
+    corrections: [{ json: { saved: 1, refused: 1, results: ["saved", "refused"] } }],
+  });
+  await page.goto("/");
+  await uploadPhoto(page);
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expectResult(page, "Tomato soup");
+
+  await page.getByRole("button", { name: "Wrong name?" }).first().click();
+  await page.getByRole("textbox", { name: "Correct name for Tomato soup" }).fill("Harira");
+  await page.getByRole("button", { name: "Wrong name?" }).click();
+  await page.getByRole("textbox", { name: "Correct name for Bread" }).fill("Msemen");
+  await page.getByRole("button", { name: "Save and re-analyze" }).click();
+
+  await expect(page.getByRole("status")).toContainText("Some were sent for review");
+  await expectResult(page, "Harira");
+});
+
+test("the file picker offers any image, so other formats can be converted", async ({ page }) => {
+  await page.goto("/");
+  for (const input of await page.locator('input[type="file"]').all()) {
+    await expect(input).toHaveAttribute("accept", "image/*");
+  }
+});
