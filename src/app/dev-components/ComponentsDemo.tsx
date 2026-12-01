@@ -9,6 +9,7 @@ import { useToast } from "@/components/Toast";
 
 export function ComponentsDemo() {
   const [dialog, setDialog] = useState(false);
+  const [closes, setCloses] = useState(0);
   const [sheet, setSheet] = useState(false);
   const toast = useToast();
   return (
@@ -22,6 +23,7 @@ export function ComponentsDemo() {
           Show toast
         </Button>
       </div>
+      <p data-testid="closes">Dialog closed {closes} times</p>
       <TextField
         label="Email address"
         type="email"
@@ -39,7 +41,10 @@ export function ComponentsDemo() {
 
       <Dialog
         open={dialog}
-        onClose={() => setDialog(false)}
+        onClose={() => {
+          setDialog(false);
+          setCloses((n) => n + 1);
+        }}
         title="Share these results"
         description="Anyone with the link can see this meal breakdown."
       >

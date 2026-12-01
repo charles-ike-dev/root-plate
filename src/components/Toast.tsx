@@ -25,13 +25,17 @@ import { CheckIcon } from "./icons";
  */
 type Toast = { id: number; message: string };
 
-const ToastContext = createContext<{ show: (message: string) => void; toast: Toast | null }>({
-  show: () => {},
-  toast: null,
-});
+const ToastContext = createContext<{
+  show: (message: string) => void;
+  dismiss: () => void;
+  toast: Toast | null;
+}>({ show: () => {}, dismiss: () => {}, toast: null });
 
 /** Returns a function that shows a toast. */
 export const useToast = () => useContext(ToastContext).show;
+
+/** Returns a function that hides the current toast (Dialog uses it when opening). */
+export const useDismissToast = () => useContext(ToastContext).dismiss;
 
 /** How long a toast stays, in milliseconds. */
 export const TOAST_MS = 3000;
@@ -45,6 +49,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null);
   // A new id each time, so the same message twice is shown and announced twice.
   const show = useCallback((message: string) => setToast({ id: nextId++, message }), []);
+  const dismiss = useCallback(() => setToast(null), []);
   const popover = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -63,7 +68,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, [toast]);
 
   return (
-    <ToastContext.Provider value={{ show, toast }}>
+    <ToastContext.Provider value={{ show, dismiss, toast }}>
       {children}
       <ToastAnnouncer />
       {/* What people see. Hidden from screen readers, which hear the live region. */}
@@ -71,7 +76,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         ref={popover}
         popover="manual"
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-4 top-[68px] bottom-auto z-50 m-0 mx-auto w-auto max-w-sm border-0 bg-transparent p-0"
+        // overflow-visible: a popover is overflow:auto by default, which would clip the shadow.
+        className="pointer-events-none fixed inset-x-4 top-[68px] bottom-auto z-50 m-0 mx-auto w-auto max-w-sm overflow-visible border-0 bg-transparent p-0"
       >
         {toast && (
           <div
