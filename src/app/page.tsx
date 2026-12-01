@@ -227,10 +227,8 @@ export default function Home() {
           <div className="animate-rise space-y-6">
             <div className="space-y-3 text-center">
               <Wordmark className="text-wordmark-hero text-brand" />
-              <h1 className="text-balance text-h2 font-bold tracking-tight sm:text-h1">
-                Good health starts on your plate.
-              </h1>
-              <p className="text-balance text-muted sm:text-h3">
+              <h1 className="text-balance text-h2 sm:text-h1">Good health starts on your plate.</h1>
+              <p className="text-balance text-body text-muted">
                 Snap a photo and get ingredients, calories and a health score in seconds.
               </p>
             </div>
@@ -267,7 +265,7 @@ export default function Home() {
                     <CameraIcon className="size-8" />
                   </span>
                   <div>
-                    <p className="text-h3 font-semibold">Add a photo of your meal</p>
+                    <p className="text-h3">Add a photo of your meal</p>
                     <p className="mt-1 text-small text-muted">
                       <span className="hidden sm:inline">
                         Drag and drop here, or choose a file.{" "}
@@ -345,7 +343,7 @@ export default function Home() {
             )}
             <div className="flex flex-col items-center gap-3">
               <Spinner className="size-8 text-brand" />
-              <p className="text-h3 font-semibold">{busy}</p>
+              <p className="text-h3">{busy}</p>
               <p className="max-w-sm text-balance text-small text-muted">
                 Breaking it into ingredients and estimating portions. This usually takes 10 to 30
                 seconds.
@@ -440,7 +438,7 @@ export default function Home() {
         {step === "review" && !analyzing && (
           <Card className="animate-rise space-y-5">
             <div>
-              <h2 className="text-h2 font-bold tracking-tight">Here&apos;s what we understood</h2>
+              <h2 className="text-h2">Here&apos;s what we understood</h2>
               <p className="mt-1 text-small text-muted">Tap any answer to change it.</p>
             </div>
             <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line">

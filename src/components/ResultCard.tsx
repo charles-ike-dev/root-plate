@@ -67,7 +67,7 @@ function ScoreRing({ score }: { score: number }) {
         />
       </svg>
       <div className="absolute inset-0 grid place-items-center">
-        <p className="text-h2 font-bold leading-none tabular-nums">
+        <p className="text-num leading-none tabular-nums">
           {score}
           <span className="text-small font-medium text-muted">/10</span>
         </p>
@@ -120,7 +120,7 @@ function NutrientSummary({ n }: { n: Nutrients }) {
               <span className="size-2 rounded-full" style={{ background: m.color }} />
               {m.label}
             </p>
-            <p className="text-h3 font-bold tabular-nums">
+            <p className="text-h3 tabular-nums">
               {Math.round(m.grams)}
               <span className="text-small font-medium text-muted"> g</span>
             </p>
@@ -141,7 +141,7 @@ function NutrientSummary({ n }: { n: Nutrients }) {
 
 function SectionTitle({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <h3 className="mb-4 flex items-center gap-2 text-h3 font-bold tracking-tight">
+    <h3 className="mb-4 flex items-center gap-2 text-h3">
       <span className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand">
         {icon}
       </span>
@@ -171,7 +171,7 @@ export function ResultCard({
         <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-surface-2 text-muted">
           <SearchFoodIcon className="size-6" />
         </span>
-        <p className="text-h3 font-semibold">No food found</p>
+        <p className="text-h3">No food found</p>
         <p className="mt-1 text-small text-muted">Try another photo or describe what you ate.</p>
       </Card>
     );
@@ -225,7 +225,7 @@ export function ResultCard({
         <div className="space-y-5 p-5 sm:p-7">
           <div>
             <p className="text-small font-medium text-muted">Your meal</p>
-            <h2 className="text-h2 font-bold tracking-tight">
+            <h2 className="text-h2">
               {analysis.foods.map((f, i) => edits[i]?.trim() || f.name).join(", ")}
             </h2>
           </div>
@@ -236,7 +236,7 @@ export function ResultCard({
                 Calories
               </p>
               <p className="mt-2">
-                <span className="text-h2 font-bold tabular-nums sm:text-h1">{kcal(total)}</span>{" "}
+                <span className="text-num tabular-nums">{kcal(total)}</span>{" "}
                 <span className="text-small font-medium text-muted">kcal</span>
               </p>
             </div>
@@ -293,9 +293,7 @@ export function ResultCard({
                       />
                     ) : (
                       <p className="flex flex-wrap items-center gap-2">
-                        <span className="text-h3 font-semibold">
-                          {edits[i]?.trim() || food.name}
-                        </span>
+                        <span className="text-h3">{edits[i]?.trim() || food.name}</span>
                         <span
                           className={`rounded-full px-2 py-0.5 text-caption font-semibold ${confidenceStyle[food.confidence]}`}
                         >
@@ -393,7 +391,7 @@ export function ResultCard({
               type="button"
               disabled={busy}
               onClick={() => onCorrect(fixes)}
-              className={`${btn.base} bg-info py-2.5 text-white hover:brightness-110`}
+              className={`${btn.base} bg-info py-2.5 text-surface hover:brightness-110`}
             >
               {busy ? <Spinner className="size-4" /> : <RefreshIcon className="size-4" />}
               {busy ? "Re-analyzing…" : "Save and re-analyze"}

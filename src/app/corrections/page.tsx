@@ -83,7 +83,7 @@ export default function CorrectionsPage() {
           Back to analysis
         </Link>
         <div className="space-y-2">
-          <h1 className="text-h1 font-extrabold tracking-tight">Corrections</h1>
+          <h1 className="text-h1">Corrections</h1>
           <p className="leading-relaxed text-muted">
             Food names people have corrected. Approved corrections are shown to the AI on every
             analysis so it recognizes the dishes next time. New ones wait here until you approve
@@ -111,7 +111,7 @@ export default function CorrectionsPage() {
               }}
             >
               <div>
-                <p className="text-h3 font-semibold">Admin key required</p>
+                <p className="text-h3">Admin key required</p>
                 <p className="mt-1 text-small text-muted">
                   Only the app owner can review corrections. Enter the admin key set on the server
                   settings.
@@ -155,7 +155,7 @@ export default function CorrectionsPage() {
                 >
                   {t === "pending" ? "Waiting for review" : "Approved"}
                   {t === "pending" && pendingCount > 0 && (
-                    <span className="ml-2 rounded-full bg-warn-soft px-2 py-0.5 text-caption text-warn">
+                    <span className="ml-2 rounded-full bg-warn-soft px-2 py-0.5 text-caption font-semibold text-warn">
                       {pendingCount}
                     </span>
                   )}
@@ -168,7 +168,7 @@ export default function CorrectionsPage() {
                 <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-brand-soft text-brand">
                   <BookIcon className="size-6" />
                 </span>
-                <p className="text-h3 font-semibold">
+                <p className="text-h3">
                   {tab === "pending" ? "Nothing to review" : "No approved corrections yet"}
                 </p>
                 <p className="mx-auto mt-1 max-w-sm text-small text-muted">
