@@ -18,8 +18,9 @@
 // t top y≈15, l top y≈10. The viewBox runs from y=6 to y=62 to leave room for
 // the leaf above the R and the roots below it.
 const glyph = "inline-block h-[1.19em] translate-y-[0.383em]";
-const SAFFRON = "#f2b134";
-const TOMATO = "#e2553a";
+// Fallbacks keep the colours where the app's stylesheet isn't loaded (icons, emails).
+const SAFFRON = "var(--saffron, #f2b134)";
+const TOMATO = "var(--tomato, #e2553a)";
 const INK = "var(--ink)";
 
 function RootR() {
@@ -63,8 +64,8 @@ function TomatoO() {
         <path d="M15 21V16.5" />
         <path d="M15 21.5L10.5 19M15 21.5L19.5 19" />
       </g>
-      {/* highlight */}
-      <circle cx="10.5" cy="28" r="2" fill="#fff" fillOpacity=".55" />
+      {/* highlight: a white shine on the tomato in both modes (part of the drawing, not a token) */}
+      <circle cx="10.5" cy="28" r="2" fill="white" fillOpacity=".55" />
     </svg>
   );
 }

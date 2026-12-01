@@ -23,7 +23,10 @@ export function Logo({ className = "size-9", title }: { className?: string; titl
         <path d="M20 44V11H32A9.5 9.5 0 0 1 32 30H20" />
         <path d="M31 30L43 44" />
       </g>
-      <path d="M39.5 20.5C39.5 14 44 10 51.5 9.5C51.5 16.5 47 20.5 39.5 20.5Z" fill="#f2b134" />
+      <path
+        d="M39.5 20.5C39.5 14 44 10 51.5 9.5C51.5 16.5 47 20.5 39.5 20.5Z"
+        fill="var(--saffron, #f2b134)"
+      />
       <path
         d="M42 18L48 12.5"
         stroke="currentColor"

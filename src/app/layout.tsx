@@ -18,9 +18,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  // Browser chrome colour. It can't read CSS variables, so these copy --bg (Light and Dark)
+  // from globals.css; keep them in step.
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f6f5ef" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f1412" },
+    { media: "(prefers-color-scheme: dark)", color: "#111714" },
   ],
 };
 
