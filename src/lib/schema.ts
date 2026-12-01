@@ -34,9 +34,7 @@ export const FoodSchema = z.object({
 });
 
 export const AnalysisSchema = z.object({
-  notFood: z
-    .boolean()
-    .describe("True if the input does not show or describe any food"),
+  notFood: z.boolean().describe("True if the input does not show or describe any food"),
   foods: z.array(FoodSchema),
   totalKcal: KcalRange,
   health: z.object({

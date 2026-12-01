@@ -75,7 +75,12 @@ export async function deleteCorrection(id: string): Promise<boolean> {
 }
 
 const words = (s: string) =>
-  new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2));
+  new Set(
+    s
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((w) => w.length > 2),
+  );
 
 /**
  * Pick the approved corrections most likely to help with this request:
@@ -98,10 +103,7 @@ export async function relevantCorrections(text: string, limit = 25) {
   };
   return [...seen.values()]
     .sort(
-      (a, b) =>
-        score(b) - score(a) ||
-        b.count - a.count ||
-        b.createdAt.localeCompare(a.createdAt),
+      (a, b) => score(b) - score(a) || b.count - a.count || b.createdAt.localeCompare(a.createdAt),
     )
     .slice(0, limit);
 }

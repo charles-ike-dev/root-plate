@@ -57,9 +57,10 @@ export default function CorrectionsPage() {
         : (prev?.map((c) => (c.id === id ? { ...c, status: "approved" } : c)) ?? null),
     );
     const url = `/api/corrections?id=${encodeURIComponent(id)}`;
-    const res = await (action === "delete"
-      ? request(url, { method: "DELETE" })
-      : request(url, { method: "PATCH", body: JSON.stringify({ status: "approved" }) })
+    const res = await (
+      action === "delete"
+        ? request(url, { method: "DELETE" })
+        : request(url, { method: "PATCH", body: JSON.stringify({ status: "approved" }) })
     ).catch(() => null);
     if (!res?.ok) {
       setItems(before);
@@ -84,8 +85,9 @@ export default function CorrectionsPage() {
         <div className="space-y-2">
           <h1 className="text-3xl font-extrabold tracking-tight">Corrections</h1>
           <p className="leading-relaxed text-muted">
-            Food names people have corrected. Approved corrections are shown to the AI on every analysis
-            so it recognizes the dishes next time. New ones wait here until you approve them.
+            Food names people have corrected. Approved corrections are shown to the AI on every
+            analysis so it recognizes the dishes next time. New ones wait here until you approve
+            them.
           </p>
         </div>
 
@@ -103,14 +105,16 @@ export default function CorrectionsPage() {
                 setKeyInput("");
                 fetchCorrections().then((r) => {
                   apply(r);
-                  if (r.kind === "auth") setError("That key didn't work. Check ADMIN_TOKEN and try again.");
+                  if (r.kind === "auth")
+                    setError("That key didn't work. Check ADMIN_TOKEN and try again.");
                 });
               }}
             >
               <div>
                 <p className="text-lg font-semibold">Admin key required</p>
                 <p className="mt-1 text-sm text-muted">
-                  Only the app owner can review corrections. Enter the ADMIN_TOKEN from the server settings.
+                  Only the app owner can review corrections. Enter the ADMIN_TOKEN from the server
+                  settings.
                 </p>
               </div>
               <input
@@ -135,7 +139,10 @@ export default function CorrectionsPage() {
           </ul>
         ) : (
           <>
-            <div role="tablist" className="inline-flex rounded-xl bg-surface-2 p-1 text-sm font-semibold">
+            <div
+              role="tablist"
+              className="inline-flex rounded-xl bg-surface-2 p-1 text-sm font-semibold"
+            >
               {(["pending", "approved"] as const).map((t) => (
                 <button
                   key={t}
@@ -177,7 +184,9 @@ export default function CorrectionsPage() {
                   >
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-2">
-                        <span className="text-muted line-through decoration-bad/60">{c.original}</span>
+                        <span className="text-muted line-through decoration-bad/60">
+                          {c.original}
+                        </span>
                         <ArrowRightIcon className="size-4 text-muted" />
                         <span className="font-semibold">{c.corrected}</span>
                       </p>

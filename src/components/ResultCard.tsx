@@ -46,7 +46,11 @@ function ScoreRing({ score }: { score: number }) {
   const c = 2 * Math.PI * r;
   const tone = scoreTone(score);
   return (
-    <div className="relative size-24 shrink-0" role="img" aria-label={`Health score ${score} out of 10`}>
+    <div
+      className="relative size-24 shrink-0"
+      role="img"
+      aria-label={`Health score ${score} out of 10`}
+    >
       <svg viewBox="0 0 80 80" className="size-full -rotate-90">
         <circle cx="40" cy="40" r={r} fill="none" stroke="var(--surface-2)" strokeWidth="8" />
         <circle
@@ -75,7 +79,15 @@ function ScoreRing({ score }: { score: number }) {
 /** Portion multipliers the user can step through. */
 const STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
 
-const NUTRIENT_KEYS = ["protein", "carbs", "fat", "saturatedFat", "fiber", "sugar", "sodium"] as const;
+const NUTRIENT_KEYS = [
+  "protein",
+  "carbs",
+  "fat",
+  "saturatedFat",
+  "fiber",
+  "sugar",
+  "sodium",
+] as const;
 
 function NutrientSummary({ n }: { n: Nutrients }) {
   // Share of energy from each macro (4 kcal/g protein and carbs, 9 kcal/g fat).
@@ -95,7 +107,10 @@ function NutrientSummary({ n }: { n: Nutrients }) {
     <div className="space-y-3">
       <div className="flex h-2.5 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
         {macros.map((m) => (
-          <div key={m.label} style={{ width: `${(m.kcal / energy) * 100}%`, background: m.color }} />
+          <div
+            key={m.label}
+            style={{ width: `${(m.kcal / energy) * 100}%`, background: m.color }}
+          />
         ))}
       </div>
       <div className="grid grid-cols-3 gap-2">
@@ -127,7 +142,9 @@ function NutrientSummary({ n }: { n: Nutrients }) {
 function SectionTitle({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
     <h3 className="mb-4 flex items-center gap-2 text-lg font-bold tracking-tight">
-      <span className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand">{icon}</span>
+      <span className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand">
+        {icon}
+      </span>
       {children}
     </h3>
   );
@@ -178,11 +195,22 @@ export function ResultCard({
     setScales({ ...scales, [i]: next });
   };
   const total = {
-    low: Math.max(0, analysis.totalKcal.low + analysis.foods.reduce((s, f, i) => s + f.kcal.low * (scale(i) - 1), 0)),
-    high: Math.max(0, analysis.totalKcal.high + analysis.foods.reduce((s, f, i) => s + f.kcal.high * (scale(i) - 1), 0)),
+    low: Math.max(
+      0,
+      analysis.totalKcal.low +
+        analysis.foods.reduce((s, f, i) => s + f.kcal.low * (scale(i) - 1), 0),
+    ),
+    high: Math.max(
+      0,
+      analysis.totalKcal.high +
+        analysis.foods.reduce((s, f, i) => s + f.kcal.high * (scale(i) - 1), 0),
+    ),
   };
   const nutrients = Object.fromEntries(
-    NUTRIENT_KEYS.map((k) => [k, analysis.foods.reduce((s, f, i) => s + (f.nutrients?.[k] ?? 0) * scale(i), 0)]),
+    NUTRIENT_KEYS.map((k) => [
+      k,
+      analysis.foods.reduce((s, f, i) => s + (f.nutrients?.[k] ?? 0) * scale(i), 0),
+    ]),
   ) as Nutrients;
   const hasNutrients = analysis.foods.every((f) => f.nutrients);
 
@@ -227,9 +255,14 @@ export function ResultCard({
           {resized && (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-surface-2 px-3 py-2 text-xs text-muted">
               <span className="flex-1">
-                Calories and nutrients are adjusted for your portions. The health score is for the original estimate.
+                Calories and nutrients are adjusted for your portions. The health score is for the
+                original estimate.
               </span>
-              <button type="button" onClick={() => setScales({})} className="font-semibold text-info hover:underline">
+              <button
+                type="button"
+                onClick={() => setScales({})}
+                className="font-semibold text-info hover:underline"
+              >
                 Reset portions
               </button>
             </p>
@@ -253,12 +286,16 @@ export function ResultCard({
                         className="w-full rounded-lg border border-brand bg-surface px-3 py-1.5 font-semibold focus:outline-none focus:ring-4 focus:ring-brand/15"
                         value={edits[i] ?? food.name}
                         onChange={(e) => setEdits({ ...edits, [i]: e.target.value })}
-                        onKeyDown={(e) => e.key === "Enter" && setEditing({ ...editing, [i]: false })}
+                        onKeyDown={(e) =>
+                          e.key === "Enter" && setEditing({ ...editing, [i]: false })
+                        }
                         aria-label={`Correct name for ${food.name}`}
                       />
                     ) : (
                       <p className="flex flex-wrap items-center gap-2">
-                        <span className="text-lg font-semibold">{edits[i]?.trim() || food.name}</span>
+                        <span className="text-lg font-semibold">
+                          {edits[i]?.trim() || food.name}
+                        </span>
                         <span
                           className={`rounded-full px-2 py-0.5 text-xs font-semibold ${confidenceStyle[food.confidence]}`}
                         >
@@ -267,7 +304,8 @@ export function ResultCard({
                       </p>
                     )}
                     <p className="mt-1 text-sm text-muted">
-                      Estimated: {food.portion.description} · about {Math.round(food.portion.grams)} g
+                      Estimated: {food.portion.description} · about {Math.round(food.portion.grams)}{" "}
+                      g
                     </p>
                   </div>
                   <button
@@ -275,7 +313,11 @@ export function ResultCard({
                     className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-medium text-info hover:bg-info-soft"
                     onClick={() => setEditing({ ...editing, [i]: !editing[i] })}
                   >
-                    {editing[i] ? <CheckIcon className="size-4" /> : <PencilIcon className="size-4" />}
+                    {editing[i] ? (
+                      <CheckIcon className="size-4" />
+                    ) : (
+                      <PencilIcon className="size-4" />
+                    )}
                     {editing[i] ? "Done" : "Wrong name?"}
                   </button>
                 </div>
@@ -310,7 +352,9 @@ export function ResultCard({
                   <span className="text-sm font-semibold tabular-nums">
                     {kcal({ low: food.kcal.low * scale(i), high: food.kcal.high * scale(i) })} kcal
                   </span>
-                  {scale(i) === 1 && <span className="text-xs text-muted">Ate more or less? Adjust here.</span>}
+                  {scale(i) === 1 && (
+                    <span className="text-xs text-muted">Ate more or less? Adjust here.</span>
+                  )}
                 </div>
 
                 <ul className="mt-4 space-y-2.5">
@@ -342,7 +386,8 @@ export function ResultCard({
         {fixes.length > 0 && (
           <div className="mt-4 flex animate-rise flex-col gap-3 rounded-2xl bg-info-soft p-4 text-sm sm:flex-row sm:items-center">
             <p className="flex-1 leading-relaxed">
-              We&apos;ll use your names for this meal right away, and send them for review so the app can learn these foods.
+              We&apos;ll use your names for this meal right away, and send them for review so the
+              app can learn these foods.
             </p>
             <button
               type="button"
@@ -388,7 +433,9 @@ export function ResultCard({
 
       {/* Compatibility */}
       <Card>
-        <SectionTitle icon={<LinkIcon className="size-4" />}>Do the ingredients go well together?</SectionTitle>
+        <SectionTitle icon={<LinkIcon className="size-4" />}>
+          Do the ingredients go well together?
+        </SectionTitle>
         <span
           className={`inline-block rounded-full px-3 py-1 text-sm font-semibold ${verdict[analysis.compatibility.verdict].style}`}
         >
@@ -408,11 +455,7 @@ export function ResultCard({
       <Card>
         <SectionTitle icon={<PlusIcon className="size-4" />}>Pairings</SectionTitle>
         <div className="grid gap-5 sm:grid-cols-2">
-          <PairingList
-            title="Goes well with"
-            tone="good"
-            items={analysis.pairings.compatible}
-          />
+          <PairingList title="Goes well with" tone="good" items={analysis.pairings.compatible} />
           <PairingList
             title="Better not combined with"
             tone="bad"
@@ -438,7 +481,9 @@ function PairingList({
   const Icon = tone === "good" ? CheckIcon : XIcon;
   return (
     <div>
-      <p className={`mb-3 text-sm font-semibold ${tone === "good" ? "text-good" : "text-bad"}`}>{title}</p>
+      <p className={`mb-3 text-sm font-semibold ${tone === "good" ? "text-good" : "text-bad"}`}>
+        {title}
+      </p>
       <ul className="space-y-3 text-sm">
         {items.map((p, i) => (
           <li key={i} className="flex gap-3">

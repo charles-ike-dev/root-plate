@@ -98,7 +98,10 @@ export default function Home() {
       const { detection } = await post<{ detection: Detection }>("/api/describe", form);
       setDetection(detection);
       setStep(detection.isFood ? "confirm" : "start");
-      if (!detection.isFood) setError("We couldn't find any food in that photo. Try another one or answer our questions.");
+      if (!detection.isFood)
+        setError(
+          "We couldn't find any food in that photo. Try another one or answer our questions.",
+        );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
@@ -216,7 +219,9 @@ export default function Home() {
                   <div>
                     <p className="text-lg font-semibold">Add a photo of your meal</p>
                     <p className="mt-1 text-sm text-muted">
-                      <span className="hidden sm:inline">Drag and drop here, or choose a file. </span>
+                      <span className="hidden sm:inline">
+                        Drag and drop here, or choose a file.{" "}
+                      </span>
                       JPEG, PNG or WebP.
                     </p>
                   </div>
@@ -258,7 +263,9 @@ export default function Home() {
               </span>
               <span className="flex-1">
                 <span className="block font-semibold">No photo? Answer a few questions</span>
-                <span className="block text-sm text-muted">Tap through {QUESTIONS.length} quick questions, about a minute</span>
+                <span className="block text-sm text-muted">
+                  Tap through {QUESTIONS.length} quick questions, about a minute
+                </span>
               </span>
               <ArrowRightIcon className="size-5 text-muted transition group-hover:translate-x-0.5 group-hover:text-brand" />
             </button>
@@ -290,7 +297,8 @@ export default function Home() {
               <Spinner className="size-8 text-brand" />
               <p className="text-lg font-semibold">{busy}</p>
               <p className="max-w-sm text-balance text-sm text-muted">
-                Breaking it into ingredients and estimating portions. This usually takes 10 to 30 seconds.
+                Breaking it into ingredients and estimating portions. This usually takes 10 to 30
+                seconds.
               </p>
             </div>
           </Card>
@@ -300,13 +308,20 @@ export default function Home() {
           <Card className="animate-rise space-y-6">
             {preview && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={preview} alt="Your meal" className="max-h-80 w-full rounded-2xl object-cover" />
+              <img
+                src={preview}
+                alt="Your meal"
+                className="max-h-80 w-full rounded-2xl object-cover"
+              />
             )}
             <div className="space-y-3">
               <p className="text-sm font-medium text-muted">We think this is</p>
               <div className="flex flex-wrap gap-2">
                 {detection.foods.map((f, i) => (
-                  <span key={i} className="rounded-full bg-brand-soft px-3.5 py-1.5 font-semibold text-brand-strong">
+                  <span
+                    key={i}
+                    className="rounded-full bg-brand-soft px-3.5 py-1.5 font-semibold text-brand-strong"
+                  >
                     {f.name}
                   </span>
                 ))}
@@ -327,7 +342,11 @@ export default function Home() {
                   <CheckIcon />
                   Yes, analyze it
                 </button>
-                <button type="button" onClick={() => openQuestions()} className={`${btn.secondary} flex-1`}>
+                <button
+                  type="button"
+                  onClick={() => openQuestions()}
+                  className={`${btn.secondary} flex-1`}
+                >
                   No, it&apos;s something else
                 </button>
               </div>
@@ -345,11 +364,16 @@ export default function Home() {
                 <div className="flex items-center gap-4 rounded-2xl bg-surface-2 p-3 text-sm">
                   {preview && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={preview} alt="" className="size-14 shrink-0 rounded-xl object-cover" />
+                    <img
+                      src={preview}
+                      alt=""
+                      className="size-14 shrink-0 rounded-xl object-cover"
+                    />
                   )}
                   <p className="leading-relaxed">
-                    Sorry we got that wrong. Answer a few questions so we can describe your meal correctly.
-                    After review, your answers also help the app recognize this dish next time.
+                    Sorry we got that wrong. Answer a few questions so we can describe your meal
+                    correctly. After review, your answers also help the app recognize this dish next
+                    time.
                   </p>
                 </div>
               ) : undefined
@@ -381,7 +405,9 @@ export default function Home() {
                       className="group flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-surface-2"
                     >
                       <span className="w-32 shrink-0 text-sm text-muted sm:w-40">{q.label}</span>
-                      <span className="flex-1 text-sm font-medium first-letter:uppercase">{value}</span>
+                      <span className="flex-1 text-sm font-medium first-letter:uppercase">
+                        {value}
+                      </span>
                       <PencilIcon className="size-4 text-muted opacity-0 transition group-hover:opacity-100 max-sm:opacity-60" />
                     </button>
                   </li>
@@ -395,7 +421,9 @@ export default function Home() {
           </Card>
         )}
 
-        {step !== "start" && error && <ErrorBanner message={error} onClose={() => setError(null)} />}
+        {step !== "start" && error && (
+          <ErrorBanner message={error} onClose={() => setError(null)} />
+        )}
 
         {step === "result" && analysis && (
           <>
@@ -406,7 +434,12 @@ export default function Home() {
               busy={!!busy}
               onCorrect={(fixes) => analyze(description, fixes)}
             />
-            <button type="button" onClick={reset} disabled={!!busy} className={`${btn.secondary} w-full`}>
+            <button
+              type="button"
+              onClick={reset}
+              disabled={!!busy}
+              className={`${btn.secondary} w-full`}
+            >
               <CameraIcon />
               Analyze another meal
             </button>
