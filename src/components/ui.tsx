@@ -3,13 +3,15 @@ import { AlertIcon, BookIcon, XIcon } from "./icons";
 import { Wordmark } from "./Wordmark";
 
 const base =
-  "inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-label transition " +
+  "inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-label transition " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand " +
   "disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98]";
 
 export const btn = {
   base,
-  primary: `${base} bg-brand text-on-brand shadow-sm hover:bg-brand-strong`,
+  // Hover darkens the brand colour: Dark mode's brand-strong is a light mint meant for
+  // text, and white on it would be unreadable.
+  primary: `${base} bg-brand text-on-brand shadow-sm hover:brightness-90`,
   secondary: `${base} border border-line-strong bg-surface text-ink hover:border-ink/40 hover:bg-surface-2`,
   ghost: `${base} px-3 py-2 text-muted hover:bg-surface-2 hover:text-ink`,
 };

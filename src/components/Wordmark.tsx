@@ -63,8 +63,8 @@ function TomatoO() {
         <path d="M15 21V16.5" />
         <path d="M15 21.5L10.5 19M15 21.5L19.5 19" />
       </g>
-      {/* highlight */}
-      <circle cx="10.5" cy="28" r="2" fill="var(--on-brand)" fillOpacity=".55" />
+      {/* highlight: a white shine on the tomato in both modes (part of the drawing, not a token) */}
+      <circle cx="10.5" cy="28" r="2" fill="white" fillOpacity=".55" />
     </svg>
   );
 }
