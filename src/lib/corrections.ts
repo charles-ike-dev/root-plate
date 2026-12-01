@@ -20,14 +20,15 @@ export type Correction = {
   status: CorrectionStatus;
 };
 
-const FILE = path.join(process.cwd(), "data", "corrections.json");
+/** Resolved on every call, not at import, so tests can point it at a temporary folder. */
+const correctionsFile = () => path.join(process.cwd(), "data", "corrections.json");
 
 /** Stop accepting new corrections when this many are waiting for review. */
 const MAX_PENDING = 500;
 
 export async function listCorrections(): Promise<Correction[]> {
   try {
-    const raw = JSON.parse(await fs.readFile(FILE, "utf8")) as Correction[];
+    const raw = JSON.parse(await fs.readFile(correctionsFile(), "utf8")) as Correction[];
     // Corrections saved before the review step existed were the owner's own: keep them live.
     return raw.map((c) => ({ ...c, status: c.status ?? "approved" }));
   } catch {
@@ -36,8 +37,9 @@ export async function listCorrections(): Promise<Correction[]> {
 }
 
 async function save(all: Correction[]) {
-  await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(all, null, 2));
+  const file = correctionsFile();
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, JSON.stringify(all, null, 2));
 }
 
 /** Saves a correction for review. Returns null when the review queue is full. */
