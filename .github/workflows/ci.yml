@@ -57,17 +57,73 @@ jobs:
       - run: npm run format:check
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
 
-  # One stable check for branch protection to require, whatever the Node matrix is.
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Cache Next.js build
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: next-e2e-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'next.config.ts', 'tsconfig.json') }}
+          restore-keys: |
+            next-e2e-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+
+      - id: playwright
+        run: echo "version=$(npx playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.browsers.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
+      # Builds and starts the app (playwright.config.ts webServer), with the API faked.
+      - run: npm run test:e2e
+
+      - name: Keep the report, traces and screenshots of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  # One stable check for branch protection to require, whatever jobs run above it.
   ci-result:
     name: CI result
     if: always()
-    needs: checks
+    needs: [checks, e2e]
     runs-on: ubuntu-latest
     steps:
-      - name: Fail unless every matrix job passed
-        # A run cancelled by a newer push is not a failure.
-        if: needs.checks.result != 'success' && needs.checks.result != 'cancelled'
+      - name: Fail unless every job passed
+        # A whole run cancelled by a newer push is not a failure, but a job that was
+        # cancelled on its own (for example by its timeout) is.
+        if: >-
+          contains(needs.*.result, 'failure') ||
+          contains(needs.*.result, 'skipped') ||
+          (contains(needs.*.result, 'cancelled') && !cancelled())
         run: |
-          echo "checks finished with: ${{ needs.checks.result }}"
+          echo "checks: ${{ needs.checks.result }}, browser tests: ${{ needs.e2e.result }}"
           exit 1
       - run: echo "All checks passed."
