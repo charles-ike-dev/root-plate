@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   checks:
-    name: Lint, type check and build (Node ${{ matrix.node }})
+    name: Checks (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -43,12 +43,17 @@ jobs:
             next-${{ runner.os }}-node${{ matrix.node }}-${{ hashFiles('package-lock.json') }}-
 
       - run: npm ci
-      - run: npm run format:check
+      # Each check runs even if an earlier one failed, so one push shows every problem.
       - run: npm run lint
       - run: npm run typecheck
+        if: ${{ !cancelled() }}
       - run: npm test --if-present
+        if: ${{ !cancelled() }}
       # No ANTHROPIC_API_KEY here on purpose: the build must not need one.
       - run: npm run build
+        if: ${{ !cancelled() }}
+      - run: npm run format:check
+        if: ${{ !cancelled() }}
 
   # One stable check for branch protection to require, whatever the Node matrix is.
   ci-result:

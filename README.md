@@ -56,7 +56,8 @@ src/
     api/describe/      Quick look at a photo (what is this meal?)
     api/analyze/       Full nutrition analysis
     api/corrections/   Submit corrections (public) and review them (admin)
-  components/          UI: result card, questionnaire, shared primitives in ui.tsx, icons, logo
+  components/          UI: result card, questionnaire, shared primitives in ui.tsx, icons,
+                       logo, wordmark, health disclaimer
   lib/                 Server and shared logic
     analyze.ts         Claude calls and prompts
     schema.ts          Zod schemas for what Claude must return
@@ -65,6 +66,7 @@ src/
     rate-limit.ts      Per-visitor and daily limits
     admin.ts           Admin key check
     api-helpers.ts     Shared request validation and error responses
+    resize-image.ts    Shrinks photos in the browser before upload
 public/                App icons
 data/                  corrections.json, created at runtime (gitignored)
 ```
