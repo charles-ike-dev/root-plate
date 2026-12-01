@@ -13,7 +13,7 @@ import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from "./icons";
 import { Card, btn } from "./ui";
 
 const chip = (on: boolean) =>
-  `inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition active:scale-[0.97] ${
+  `inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-small font-medium transition active:scale-[0.97] ${
     on
       ? "border-brand bg-brand-soft text-brand-strong"
       : "border-line-strong bg-surface text-ink hover:border-brand/50 hover:bg-surface-2"
@@ -82,7 +82,7 @@ export function Questionnaire({
       {intro}
 
       <div className="space-y-3">
-        <div className="flex items-center justify-between text-sm">
+        <div className="flex items-center justify-between text-small">
           <span className="font-medium text-muted">
             Question <span className="text-ink">{step + 1}</span> of {QUESTIONS.length}
           </span>
@@ -110,8 +110,8 @@ export function Questionnaire({
 
       <div key={step} className="animate-rise space-y-5">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">{q.prompt}</h2>
-          <p className="mt-1 text-sm text-muted">
+          <h2 className="text-h2">{q.prompt}</h2>
+          <p className="mt-1 text-small text-muted">
             {q.kind === "multi"
               ? "Select all that apply."
               : q.kind === "single"
@@ -145,7 +145,7 @@ export function Questionnaire({
         {(q.kind === "text" || q.allowOther) && (
           <input
             autoFocus={q.kind === "text"}
-            className="w-full rounded-xl border border-line-strong bg-surface px-4 py-3 text-[15px] placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15"
+            className="w-full rounded-xl border border-line-strong bg-surface px-4 py-3 text-body placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15"
             value={a.other}
             maxLength={200}
             placeholder={q.placeholder ?? "Something else? Type it here"}
@@ -166,7 +166,7 @@ export function Questionnaire({
         )}
 
         {warn && (
-          <p role="alert" className="text-sm font-medium text-bad">
+          <p role="alert" className="text-small font-medium text-bad">
             {warn}
           </p>
         )}

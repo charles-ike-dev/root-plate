@@ -77,13 +77,13 @@ export default function CorrectionsPage() {
       <main className="mx-auto w-full max-w-2xl flex-1 animate-rise space-y-6 px-4 pb-16 pt-8 sm:pt-12">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"
+          className="inline-flex items-center gap-1.5 text-small font-medium text-muted hover:text-ink"
         >
           <ArrowLeftIcon className="size-4" />
           Back to analysis
         </Link>
         <div className="space-y-2">
-          <h1 className="text-3xl font-extrabold tracking-tight">Corrections</h1>
+          <h1 className="text-h1">Corrections</h1>
           <p className="leading-relaxed text-muted">
             Food names people have corrected. Approved corrections are shown to the AI on every
             analysis so it recognizes the dishes next time. New ones wait here until you approve
@@ -111,8 +111,8 @@ export default function CorrectionsPage() {
               }}
             >
               <div>
-                <p className="text-lg font-semibold">Admin key required</p>
-                <p className="mt-1 text-sm text-muted">
+                <p className="text-h3">Admin key required</p>
+                <p className="mt-1 text-small text-muted">
                   Only the app owner can review corrections. Enter the admin key set on the server
                   settings.
                 </p>
@@ -141,7 +141,7 @@ export default function CorrectionsPage() {
           <>
             <div
               role="tablist"
-              className="inline-flex rounded-xl bg-surface-2 p-1 text-sm font-semibold"
+              className="inline-flex rounded-xl bg-surface-2 p-1 text-small font-semibold"
             >
               {(["pending", "approved"] as const).map((t) => (
                 <button
@@ -155,7 +155,7 @@ export default function CorrectionsPage() {
                 >
                   {t === "pending" ? "Waiting for review" : "Approved"}
                   {t === "pending" && pendingCount > 0 && (
-                    <span className="ml-2 rounded-full bg-warn-soft px-2 py-0.5 text-xs text-warn">
+                    <span className="ml-2 rounded-full bg-warn-soft px-2 py-0.5 text-caption font-semibold text-warn">
                       {pendingCount}
                     </span>
                   )}
@@ -168,10 +168,10 @@ export default function CorrectionsPage() {
                 <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-brand-soft text-brand">
                   <BookIcon className="size-6" />
                 </span>
-                <p className="text-lg font-semibold">
+                <p className="text-h3">
                   {tab === "pending" ? "Nothing to review" : "No approved corrections yet"}
                 </p>
-                <p className="mx-auto mt-1 max-w-sm text-sm text-muted">
+                <p className="mx-auto mt-1 max-w-sm text-small text-muted">
                   When someone fixes a food name, it shows up here for you to approve.
                 </p>
               </Card>
@@ -190,7 +190,7 @@ export default function CorrectionsPage() {
                         <ArrowRightIcon className="size-4 text-muted" />
                         <span className="font-semibold">{c.corrected}</span>
                       </p>
-                      <p className="mt-1 truncate text-xs text-muted">
+                      <p className="mt-1 truncate text-caption text-muted">
                         {new Date(c.createdAt).toLocaleDateString(undefined, {
                           day: "numeric",
                           month: "short",
@@ -202,7 +202,7 @@ export default function CorrectionsPage() {
                     {c.status === "pending" && (
                       <button
                         onClick={() => update(c.id, "approve")}
-                        className="inline-flex items-center gap-1 rounded-lg bg-good-soft px-3 py-2 text-sm font-semibold text-good transition hover:brightness-95"
+                        className="inline-flex items-center gap-1 rounded-lg bg-good-soft px-3 py-2 text-small font-semibold text-good transition hover:brightness-95"
                       >
                         <CheckIcon className="size-4" />
                         Approve

@@ -1,7 +1,9 @@
 @import "tailwindcss";
 
-/* Design tokens. Components use the Tailwind names from @theme below
-   (bg-surface, text-muted, border-line, bg-brand …), so dark mode is handled here. */
+/* Design tokens, matching the "Rootplate colours" collection in Figma Foundations
+   (Light and Dark modes, same names). Components use the Tailwind names from @theme
+   below (bg-surface, text-muted, border-line, bg-brand …), so dark mode is handled here.
+   Check against Figma: get_variable_defs on node 1:312 (Light) and 29:7996 (Dark). */
 :root {
   --bg: #f6f5ef;
   --surface: #ffffff;
@@ -9,43 +11,47 @@
   --line: #e4e2d8;
   --line-strong: #cfccbf;
   --ink: #1b2420;
-  --muted: #68716c;
+  --muted: #5f6863;
   --brand: #12855b;
   --brand-strong: #0c6b48;
   --brand-soft: #e3f3ea;
-  --brand-ink: #ffffff;
-  --good: #12855b;
+  --on-brand: #ffffff;
+  --good: #0f7a53;
   --good-soft: #e3f3ea;
-  --warn: #b45f06;
+  --warn: #9a5205;
   --warn-soft: #fcf0dc;
-  --bad: #c2410c;
+  --bad: #b93c0a;
   --bad-soft: #fde8de;
   --info: #2563eb;
   --info-soft: #e5edfd;
+  --saffron: #f2b134;
+  --tomato: #e2553a;
   --shadow: 0 1px 2px rgb(27 36 32 / 0.04), 0 8px 24px -8px rgb(27 36 32 / 0.1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f1412;
-    --surface: #171d1a;
-    --surface-2: #1e2622;
-    --line: #2a332e;
-    --line-strong: #3a4540;
-    --ink: #e8ede9;
-    --muted: #94a09a;
-    --brand: #3ccf8e;
-    --brand-strong: #5fdca3;
-    --brand-soft: #173326;
-    --brand-ink: #06140d;
-    --good: #3ccf8e;
-    --good-soft: #173326;
-    --warn: #f5b042;
-    --warn-soft: #3a2a10;
-    --bad: #fb8a5c;
-    --bad-soft: #3d1d12;
-    --info: #7aa7ff;
-    --info-soft: #18243d;
+    --bg: #111714;
+    --surface: #19211d;
+    --surface-2: #222b26;
+    --line: #2d3832;
+    --line-strong: #465149;
+    --ink: #f1efe8;
+    --muted: #a3ada6;
+    --brand: #22976a;
+    --brand-strong: #63cfa0;
+    --brand-soft: #173b2c;
+    --on-brand: #ffffff;
+    --good: #63cfa0;
+    --good-soft: #163829;
+    --warn: #eba63f;
+    --warn-soft: #3b2d13;
+    --bad: #f2826d;
+    --bad-soft: #43201a;
+    --info: #82b4f2;
+    --info-soft: #1a2d46;
+    --saffron: #f2b134;
+    --tomato: #e2553a;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -8px rgb(0 0 0 / 0.5);
   }
 }
@@ -61,7 +67,7 @@
   --color-brand: var(--brand);
   --color-brand-strong: var(--brand-strong);
   --color-brand-soft: var(--brand-soft);
-  --color-brand-ink: var(--brand-ink);
+  --color-on-brand: var(--on-brand);
   --color-good: var(--good);
   --color-good-soft: var(--good-soft);
   --color-warn: var(--warn);
@@ -70,9 +76,59 @@
   --color-bad-soft: var(--bad-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
+  --color-saffron: var(--saffron);
+  --color-tomato: var(--tomato);
   --shadow-card: var(--shadow);
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --animate-rise: rise 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+/* Type scale: the 11 text styles in Figma Foundations, as text-* utilities
+   (text-display, text-h1 … text-num). Each sets size, line height, letter spacing
+   (Figma's percent as em) and weight. A font-* class next to it overrides the weight. */
+@theme {
+  --text-display: 52px;
+  --text-display--line-height: 60px;
+  --text-display--letter-spacing: -0.02em;
+  --text-display--font-weight: 800;
+  --text-h1: 30px;
+  --text-h1--line-height: 36px;
+  --text-h1--letter-spacing: -0.015em;
+  --text-h1--font-weight: 800;
+  --text-h2: 22px;
+  --text-h2--line-height: 28px;
+  --text-h2--letter-spacing: -0.01em;
+  --text-h2--font-weight: 700;
+  --text-h3: 18px;
+  --text-h3--line-height: 24px;
+  --text-h3--letter-spacing: -0.005em;
+  --text-h3--font-weight: 700;
+  --text-body: 16px;
+  --text-body--line-height: 24px;
+  --text-body--font-weight: 400;
+  --text-body-m: 15px;
+  --text-body-m--line-height: 22px;
+  --text-body-m--font-weight: 500;
+  --text-label: 15px;
+  --text-label--line-height: 20px;
+  --text-label--font-weight: 600;
+  --text-small: 13px;
+  --text-small--line-height: 20px;
+  --text-small--font-weight: 400;
+  --text-small-b: 13px;
+  --text-small-b--line-height: 20px;
+  --text-small-b--font-weight: 600;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-caption--font-weight: 500;
+  --text-num: 28px;
+  --text-num--line-height: 32px;
+  --text-num--letter-spacing: -0.015em;
+  --text-num--font-weight: 800;
+
+  /* Logo sizes (not text styles): the wordmark scales with font-size. */
+  --text-wordmark: 26px;
+  --text-wordmark-hero: clamp(36px, 11vw, 56px);
 }
 
 @keyframes rise {

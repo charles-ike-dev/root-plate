@@ -47,7 +47,8 @@ Environment variables (see `.env.example`): `ANTHROPIC_API_KEY` (required), `ANT
 
 ## UI conventions
 
-- Design tokens are CSS variables in `src/app/globals.css`, mapped to Tailwind names in `@theme inline` (`bg-surface`, `bg-surface-2`, `text-ink`, `text-muted`, `border-line`, `bg-brand`, `text-good`/`warn`/`bad`/`info` with `-soft` variants, `shadow-card`, `animate-rise`). Dark mode is handled only by redefining these variables, so use the token classes, not raw colors or `dark:` variants.
+- Design tokens are CSS variables in `src/app/globals.css` with the same names and Light/Dark values as the Figma "Rootplate colours" collection (21 variables), mapped to Tailwind names in `@theme inline`: `bg`, `surface`, `surface-2`, `line`, `line-strong`, `ink`, `muted`, `brand`, `brand-strong`, `brand-soft`, `on-brand`, `good`/`warn`/`bad`/`info` with `-soft` variants, `saffron`, `tomato`, plus `shadow-card` and `animate-rise`. Dark mode is handled only by redefining these variables, so use the token classes, not raw colours or `dark:` variants.
+- Type: use the Figma type scale utilities `text-display`, `text-h1`, `text-h2`, `text-h3`, `text-body`, `text-body-m`, `text-label`, `text-small`, `text-small-b`, `text-caption`, `text-num` (each sets size, line height, tracking and weight; a `font-*` class overrides the weight). No arbitrary `text-[..px]` or Tailwind default sizes. `text-wordmark`/`text-wordmark-hero` are logo sizes.
 - Shared primitives are in `src/components/ui.tsx`: `btn.primary`, `btn.secondary` and `btn.ghost` class strings, `Card`, `SiteHeader` and `ErrorBanner`. Icons are in `components/icons.tsx`. The font is Plus Jakarta Sans (`--font-jakarta`).
 - Every result shows the health disclaimer (`components/Disclaimer.tsx`), and calories are shown as ranges.
 - Import paths use the `@/*` alias for `src/*`.
