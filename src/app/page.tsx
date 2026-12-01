@@ -8,7 +8,8 @@ import { PHOTO_ERRORS, photoProblem } from "@/lib/photo-rules";
 import { ResultCard } from "@/components/ResultCard";
 import { Disclaimer } from "@/components/Disclaimer";
 import { Questionnaire } from "@/components/Questionnaire";
-import { Card, ErrorBanner, SiteHeader, btn } from "@/components/ui";
+import { Card, ErrorBanner, SiteHeader } from "@/components/ui";
+import { Button } from "@/components/Button";
 import { Wordmark } from "@/components/Wordmark";
 import {
   ArrowRightIcon,
@@ -274,22 +275,29 @@ export default function Home() {
                     </p>
                   </div>
                   <div className="flex w-full max-w-sm flex-col gap-2 sm:flex-row sm:justify-center">
-                    <button
-                      type="button"
+                    <Button
                       onClick={() => cameraRef.current?.click()}
-                      className={`${btn.primary} sm:hidden`}
+                      icon={<CameraIcon />}
+                      className="sm:hidden"
                     >
-                      <CameraIcon />
                       Take a photo
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    {/* On phones the camera is the main action, so upload is secondary there. */}
+                    <Button
+                      variant="secondary"
                       onClick={() => fileRef.current?.click()}
-                      className={`${btn.primary} max-sm:border max-sm:border-line-strong max-sm:bg-surface max-sm:text-ink max-sm:shadow-none`}
+                      icon={<UploadIcon />}
+                      className="sm:hidden"
                     >
-                      <UploadIcon />
                       Upload a photo
-                    </button>
+                    </Button>
+                    <Button
+                      onClick={() => fileRef.current?.click()}
+                      icon={<UploadIcon />}
+                      className="max-sm:hidden"
+                    >
+                      Upload a photo
+                    </Button>
                   </div>
                 </div>
               )}
@@ -379,24 +387,19 @@ export default function Home() {
             <div className="space-y-3 border-t border-line pt-5">
               <p className="font-semibold">Is this right?</p>
               <div className="flex flex-col gap-3 sm:flex-row">
-                <button
-                  type="button"
+                <Button
                   onClick={() => {
                     setDescription(detection.description);
                     analyze(detection.description);
                   }}
-                  className={`${btn.primary} flex-1`}
+                  icon={<CheckIcon />}
+                  className="flex-1"
                 >
-                  <CheckIcon />
                   Yes, analyze it
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openQuestions()}
-                  className={`${btn.secondary} flex-1`}
-                >
+                </Button>
+                <Button variant="secondary" onClick={() => openQuestions()} className="flex-1">
                   No, it&apos;s something else
-                </button>
+                </Button>
               </div>
             </div>
           </Card>
@@ -462,10 +465,9 @@ export default function Home() {
                 );
               })}
             </ul>
-            <button type="button" onClick={analyzeFromAnswers} className={`${btn.primary} w-full`}>
-              <SparkleIcon />
+            <Button onClick={analyzeFromAnswers} icon={<SparkleIcon />} className="w-full">
               Analyze my meal
-            </button>
+            </Button>
           </Card>
         )}
 
@@ -501,15 +503,15 @@ export default function Home() {
               busy={!!busy}
               onCorrect={(fixes) => analyze(description, fixes)}
             />
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={reset}
               disabled={!!busy}
-              className={`${btn.secondary} w-full`}
+              icon={<CameraIcon />}
+              className="w-full"
             >
-              <CameraIcon />
               Analyze another meal
-            </button>
+            </Button>
           </>
         )}
 
