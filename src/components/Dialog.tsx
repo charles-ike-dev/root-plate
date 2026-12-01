@@ -2,6 +2,17 @@
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { XIcon } from "./icons";
+import { ToastAnnouncer } from "./Toast";
+
+// The page behind doesn't scroll while any overlay is open. Counted, so closing one of
+// two open overlays doesn't unlock the page under the other.
+let scrollLocks = 0;
+function lockScroll() {
+  if (scrollLocks++ === 0) document.documentElement.style.overflow = "hidden";
+}
+function unlockScroll() {
+  if (--scrollLocks === 0) document.documentElement.style.overflow = "";
+}
 
 /**
  * Dialog and Sheet, from the Figma email and share overlays.
@@ -43,6 +54,9 @@ function Overlay({
   useEffect(() => {
     onCloseRef.current = onClose;
   });
+  // Whether the current press started on the backdrop: a drag from inside the panel
+  // that ends on the backdrop also makes a click on <dialog>, and must not close it.
+  const pressOnBackdrop = useRef(false);
   const titleId = useId();
   const descriptionId = useId();
   const sheet = variant === "sheet";
@@ -50,14 +64,16 @@ function Overlay({
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) {
+    if (!open) {
+      if (d.open) d.close();
+      return;
+    }
+    if (!d.open) {
       opener.current = document.activeElement as HTMLElement | null;
       d.showModal();
-      // The page behind shouldn't scroll while the overlay is open.
-      document.documentElement.style.overflow = "hidden";
-    } else if (!open && d.open) {
-      d.close();
     }
+    lockScroll();
+    return unlockScroll;
   }, [open]);
 
   useEffect(() => {
@@ -68,17 +84,18 @@ function Overlay({
       e.preventDefault();
       onCloseRef.current();
     };
+    // However it closed (our close(), a form with method="dialog", or a close the browser
+    // made without a cancel event), tell the parent, so its `open` can't stay true.
     const onClosed = () => {
-      document.documentElement.style.overflow = "";
       opener.current?.focus?.();
       opener.current = null;
+      onCloseRef.current();
     };
     d.addEventListener("cancel", onCancel);
     d.addEventListener("close", onClosed);
     return () => {
       d.removeEventListener("cancel", onCancel);
       d.removeEventListener("close", onClosed);
-      document.documentElement.style.overflow = "";
     };
   }, []);
 
@@ -87,20 +104,24 @@ function Overlay({
       ref={ref}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
-      // A click on the <dialog> itself (not its panel) is a click on the backdrop.
+      // A press and release both on the <dialog> itself (not its panel) is a backdrop tap.
+      onPointerDown={(e) => {
+        pressOnBackdrop.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (pressOnBackdrop.current && e.target === e.currentTarget) onClose();
+        pressOnBackdrop.current = false;
       }}
       className={`max-h-none bg-transparent p-0 text-ink backdrop:bg-scrim open:flex ${
         sheet
           ? "m-0 mt-auto w-full max-w-none sm:m-auto sm:w-auto"
-          : "m-auto max-w-[calc(100vw-32px)]"
+          : "m-auto w-full max-w-[calc(100vw-32px)] sm:w-auto"
       }`}
     >
       <div
         className={`flex max-h-[calc(100dvh-32px)] w-full flex-col gap-5 overflow-y-auto border-line bg-surface sm:w-[480px] sm:rounded-3xl sm:border sm:p-8 sm:shadow-card ${
           sheet
-            ? "max-sm:max-h-[90dvh] max-sm:animate-sheet-up max-sm:gap-4 max-sm:rounded-t-3xl max-sm:px-4 max-sm:pt-2.5 max-sm:pb-7 sm:animate-rise"
+            ? "max-sm:max-h-[90dvh] max-sm:animate-sheet-up max-sm:gap-4 max-sm:rounded-t-3xl max-sm:border max-sm:border-b-0 max-sm:border-transparent max-sm:px-4 max-sm:pt-2.5 max-sm:pb-7 sm:animate-rise"
             : "animate-rise rounded-3xl border p-6 shadow-card sm:p-8"
         }`}
       >
@@ -133,6 +154,8 @@ function Overlay({
           </button>
         </div>
         {children}
+        {/* The page behind is inert while this is open, so toasts are announced here. */}
+        <ToastAnnouncer />
       </div>
     </dialog>
   );

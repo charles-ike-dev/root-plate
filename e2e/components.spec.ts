@@ -85,5 +85,30 @@ test("a toast shown from an open sheet appears above it", async ({ page }) => {
   // above the sheet and its scrim. (Hit-testing can't show this: a modal dialog blocks
   // hit-testing outside itself. Checked by pixel: the text stays pure white over the scrim.)
   expect(await page.locator("[popover]").evaluate((p) => p.matches(":popover-open"))).toBe(true);
-  await expect(page.getByRole("status")).toContainText("Link copied");
+  // The page behind is inert, so the sheet announces it from its own live region.
+  await expect(page.getByRole("dialog").getByRole("status")).toContainText("Link copied");
+});
+
+test("a drag from inside the panel that ends on the backdrop does not close it", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Open dialog" }).click();
+  const dialog = page.getByRole("dialog", { name: "Share these results" });
+  const field = (await dialog.getByRole("textbox", { name: "Link" }).boundingBox())!;
+  await page.mouse.move(field.x + 10, field.y + field.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(5, 5, { steps: 5 });
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+});
+
+test("an overlay can be opened again after closing", async ({ page }) => {
+  const opener = page.getByRole("button", { name: "Open dialog" });
+  const dialog = page.getByRole("dialog", { name: "Share these results" });
+  for (let i = 0; i < 2; i++) {
+    await opener.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(dialog).toBeHidden();
+  }
 });
