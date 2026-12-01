@@ -254,6 +254,16 @@ test("options are radio and checkbox groups that work with the keyboard", async 
   );
   await expect(meal.getByRole("radio", { name: "Lunch" })).toHaveAttribute("tabindex", "0");
   await expect(meal.getByRole("radio", { name: "Dinner" })).toHaveAttribute("tabindex", "-1");
+  // Space on the selected radio keeps it selected (a radio can't be unchecked).
+  await page.keyboard.press("Space");
+  await expect(meal.getByRole("radio", { name: "Lunch" })).toHaveAttribute("aria-checked", "true");
+  // ArrowDown goes to the option directly below in the grid, not the next in the row.
+  const lunch = (await meal.getByRole("radio", { name: "Lunch" }).boundingBox())!;
+  await page.keyboard.press("ArrowDown");
+  const below = (await meal.locator(":focus").boundingBox())!;
+  expect(Math.round(below.x)).toBe(Math.round(lunch.x));
+  expect(below.y).toBeGreaterThan(lunch.y);
+  await expect(meal.locator(":focus")).toHaveAttribute("aria-checked", "true");
 
   await page.getByRole("button", { name: "Next" }).click();
   await page.getByRole("button", { name: "Skip" }).click();
