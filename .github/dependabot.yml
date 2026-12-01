@@ -1,3 +1,6 @@
+# Version updates open PRs into dev. Note: Dependabot security updates always
+# open against the default branch (main) and ignore the groups below; merge
+# those into main and then bring main back into dev.
 version: 2
 updates:
   - package-ecosystem: npm

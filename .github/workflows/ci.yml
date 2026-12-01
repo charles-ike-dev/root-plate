@@ -48,3 +48,17 @@ jobs:
       - run: npm test --if-present
       # No ANTHROPIC_API_KEY here on purpose: the build must not need one.
       - run: npm run build
+
+  # One stable check for branch protection to require, whatever the Node matrix is.
+  ci-result:
+    name: CI result
+    if: always()
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every matrix job passed
+        if: needs.checks.result != 'success'
+        run: |
+          echo "checks finished with: ${{ needs.checks.result }}"
+          exit 1
+      - run: echo "All checks passed."
