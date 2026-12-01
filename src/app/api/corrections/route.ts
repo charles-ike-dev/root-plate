@@ -53,13 +53,13 @@ export async function POST(req: Request) {
     return errorResponse(err);
   }
   // The review queue is full: say so, so the app never thanks anyone for a dropped correction.
-  if (refused > 0) {
+  if (refused > 0 && saved === 0) {
     return NextResponse.json(
       { error: "We can't take more corrections right now, so yours wasn't saved.", saved },
       { status: 503 },
     );
   }
-  return NextResponse.json({ saved });
+  return NextResponse.json(refused > 0 ? { saved, refused } : { saved });
 }
 
 const PatchBody = z.object({ status: z.enum(["pending", "approved"]) });

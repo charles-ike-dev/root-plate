@@ -8,9 +8,9 @@ import {
 } from "@/lib/photo-rules";
 
 describe("photo rules", () => {
-  it("accepts JPEG, PNG and WebP up to 5 MB", () => {
+  it("accepts JPEG, PNG and WebP under 5 MB", () => {
     for (const type of ["image/jpeg", "image/png", "image/webp"]) {
-      expect(photoProblem({ type, size: MAX_IMAGE_BYTES })).toBeNull();
+      expect(photoProblem({ type, size: MAX_IMAGE_BYTES - 1 })).toBeNull();
     }
   });
 
@@ -20,7 +20,8 @@ describe("photo rules", () => {
     }
   });
 
-  it("refuses a file over 5 MB with the size reason", () => {
+  it("refuses a file of 5 MB or more with the size reason", () => {
+    expect(photoProblem({ type: "image/jpeg", size: MAX_IMAGE_BYTES })).toBe(PHOTO_ERRORS.size);
     expect(photoProblem({ type: "image/jpeg", size: MAX_IMAGE_BYTES + 1 })).toBe(PHOTO_ERRORS.size);
   });
 

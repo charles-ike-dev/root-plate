@@ -165,7 +165,7 @@ test("a correction the server can't take is never confirmed", async ({ page }) =
   await expectResult(page, "Harira");
 });
 
-test("a 6 MB GIF is refused in the browser with the reason, and nothing is uploaded", async ({
+test("an unreadable 6 MB GIF is refused in the browser with the reason, and nothing is uploaded", async ({
   page,
 }) => {
   const calls = await fakeApi(page);
@@ -179,4 +179,20 @@ test("a 6 MB GIF is refused in the browser with the reason, and nothing is uploa
     page.getByRole("alert").filter({ hasText: "That photo can't be used" }),
   ).toContainText("isn't a JPEG, PNG or WebP file");
   expect(calls.describe).toHaveLength(0);
+});
+
+test("a readable GIF is converted to JPEG in the browser and uploaded", async ({ page }) => {
+  const calls = await fakeApi(page);
+  await page.goto("/");
+  await page.locator('input[type="file"]:not([capture])').setInputFiles({
+    name: "meal.gif",
+    mimeType: "image/gif",
+    // A real 1 × 1 GIF.
+    buffer: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"),
+  });
+  await expect(page.getByText("We think this is")).toBeVisible();
+  expect(calls.describe).toHaveLength(1);
+  const sent = calls.describe[0].postData() ?? "";
+  expect(sent).toContain('filename="meal.jpg"');
+  expect(sent).toContain("Content-Type: image/jpeg");
 });

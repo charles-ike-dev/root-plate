@@ -6,9 +6,14 @@ import { photoProblem, type ImageType } from "./photo-rules";
 /** What visitors see when the server can't reach the AI. Details go to the log only. */
 export const UNAVAILABLE = "Analysis is unavailable right now. Please try again later.";
 
+let missingKeyLogged = false;
+
 export function missingKeyResponse() {
   if (process.env.ANTHROPIC_API_KEY) return null;
-  console.error("ANTHROPIC_API_KEY is not set. Add it to .env.local (or the host's settings).");
+  if (!missingKeyLogged) {
+    missingKeyLogged = true;
+    console.error("ANTHROPIC_API_KEY is not set. Add it to .env.local (or the host's settings).");
+  }
   return NextResponse.json({ error: UNAVAILABLE }, { status: 503 });
 }
 
