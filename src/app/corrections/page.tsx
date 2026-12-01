@@ -106,14 +106,14 @@ export default function CorrectionsPage() {
                 fetchCorrections().then((r) => {
                   apply(r);
                   if (r.kind === "auth")
-                    setError("That key didn't work. Check ADMIN_TOKEN and try again.");
+                    setError("That key didn't work. Check the admin key and try again.");
                 });
               }}
             >
               <div>
                 <p className="text-lg font-semibold">Admin key required</p>
                 <p className="mt-1 text-sm text-muted">
-                  Only the app owner can review corrections. Enter the ADMIN_TOKEN from the server
+                  Only the app owner can review corrections. Enter the admin key set on the server
                   settings.
                 </p>
               </div>

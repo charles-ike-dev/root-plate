@@ -46,6 +46,7 @@ export default function Home() {
   >(null);
   // Name fixes the server has saved for this meal, so a retry doesn't send them twice.
   const savedFixes = useRef(new Set<string>());
+  const sameFixes = useRef(new Set<string>());
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -67,6 +68,7 @@ export default function Home() {
     setError(null);
     setCorrectionNote(null);
     savedFixes.current.clear();
+    sameFixes.current.clear();
     if (fileRef.current) fileRef.current.value = "";
     if (cameraRef.current) cameraRef.current.value = "";
   }
@@ -134,7 +136,9 @@ export default function Home() {
         // try (say the analysis failed) aren't sent twice. The server trims and ignores
         // case, and so does this key.
         const fixKey = (f: NameFix) => `${f.original.trim()}=>${f.corrected.trim()}`.toLowerCase();
-        const unsaved = nameFixes.filter((f) => !savedFixes.current.has(fixKey(f)));
+        const unsaved = nameFixes.filter(
+          (f) => !savedFixes.current.has(fixKey(f)) && !sameFixes.current.has(fixKey(f)),
+        );
         if (unsaved.length) {
           await post<{ saved: number; refused?: number; results?: FixResult[] }>(
             "/api/corrections",
@@ -144,16 +148,20 @@ export default function Home() {
               const results =
                 r.results ?? unsaved.map(() => (r.saved > 0 && !r.refused ? "saved" : "refused"));
               results.forEach((res, i) => {
-                if (res === "saved" || res === "same") savedFixes.current.add(fixKey(unsaved[i]));
+                if (res === "saved") savedFixes.current.add(fixKey(unsaved[i]));
+                // The same name twice: nothing to save or resend, and nothing to thank for.
+                if (res === "same") sameFixes.current.add(fixKey(unsaved[i]));
               });
             },
             (err) => console.warn("The correction was not saved for other users:", err),
           );
         }
-        // Say what happened to all the fixes for this meal, not only this request.
-        const done = nameFixes.filter((f) => savedFixes.current.has(fixKey(f))).length;
-        note = done === nameFixes.length ? "saved" : done > 0 ? "partly-saved" : "not-saved";
-        setCorrectionNote(note);
+        // Say what happened to all the real fixes for this meal, not only this request.
+        const real = nameFixes.filter((f) => !sameFixes.current.has(fixKey(f)));
+        const done = real.filter((f) => savedFixes.current.has(fixKey(f))).length;
+        if (real.length) {
+          note = done === real.length ? "saved" : done > 0 ? "partly-saved" : "not-saved";
+        }
       }
       const form = new FormData();
       form.set("text", text);
@@ -164,6 +172,8 @@ export default function Home() {
       setCorrectionNote(note);
       setStep("result");
     } catch (e) {
+      // The note describes the result on screen, which this failed try didn't change.
+      setCorrectionNote(null);
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
       setBusy(null);

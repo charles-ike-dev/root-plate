@@ -57,9 +57,10 @@ export type Analysis = z.infer<typeof AnalysisSchema>;
 export type Food = z.infer<typeof FoodSchema>;
 export type Nutrients = z.infer<typeof NutrientsSchema>;
 
+/** Names are trimmed first, so a name made only of spaces is refused. */
 export const NameFixSchema = z.object({
-  original: z.string().min(1).max(120),
-  corrected: z.string().min(1).max(120),
+  original: z.string().trim().min(1).max(120),
+  corrected: z.string().trim().min(1).max(120),
 });
 export type NameFix = z.infer<typeof NameFixSchema>;
 
