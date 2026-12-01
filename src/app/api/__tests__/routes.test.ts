@@ -19,7 +19,7 @@ vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
       Object.defineProperty(this, "beta", { value: { messages: { parse } } });
     }
   }
-  return { ...real, default: FakeAnthropic };
+  return { ...real, default: FakeAnthropic, Anthropic: FakeAnthropic };
 });
 
 // --- fixtures -------------------------------------------------------------------
@@ -118,7 +118,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await fs.rm(dir, { recursive: true, force: true });
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 // --- /api/describe --------------------------------------------------------------
@@ -158,6 +158,7 @@ describe("POST /api/describe", () => {
     const res = await POST(formRequest("/api/describe", { image: photo("application/pdf") }));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/JPEG, PNG, WebP or GIF/);
+    expect(parse).not.toHaveBeenCalled();
   });
 
   it("answers 400 for a photo over 5 MB", async () => {
@@ -167,12 +168,15 @@ describe("POST /api/describe", () => {
     );
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/5 MB/);
+    expect(parse).not.toHaveBeenCalled();
   });
 
   it("answers 400 for a body that isn't form data", async () => {
     const { describe: POST } = await routes();
     const res = await POST(jsonRequest("/api/describe", "POST", { image: "x" }));
     expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Invalid request.");
+    expect(parse).not.toHaveBeenCalled();
   });
 
   it("answers 500 with a clear message when the server has no API key", async () => {
@@ -192,6 +196,23 @@ describe("POST /api/analyze", () => {
     const res = await POST(formRequest("/api/analyze", { text: "   " }));
     expect(res.status).toBe(400);
     expect(parse).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 for a body that isn't form data", async () => {
+    const { analyze: POST } = await routes();
+    const res = await POST(jsonRequest("/api/analyze", "POST", { text: "soup" }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Invalid request.");
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  it("cuts the description to 2000 characters", async () => {
+    aiReturns(analysis);
+    const { analyze: POST } = await routes();
+    await POST(formRequest("/api/analyze", { text: "a".repeat(1990) + "b".repeat(50) }));
+    const prompt = parse.mock.calls[0][0].messages[0].content[0].text as string;
+    expect(prompt).toContain("a".repeat(1990) + "b".repeat(10));
+    expect(prompt).not.toContain("b".repeat(11));
   });
 
   it("analyses text only", async () => {
@@ -284,6 +305,7 @@ describe("AI failures", () => {
     const res = await POST(formRequest("/api/analyze", { text: "harira" }));
     expect(res.status).toBe(status);
     expect((await res.json()).error).toMatch(message);
+    expect(parse).toHaveBeenCalledTimes(1);
   });
 
   it.each(cases)("describe: %s", async (_, setUp, status, message) => {
@@ -292,6 +314,7 @@ describe("AI failures", () => {
     const res = await POST(formRequest("/api/describe", { image: photo() }));
     expect(res.status).toBe(status);
     expect((await res.json()).error).toMatch(message);
+    expect(parse).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -307,6 +330,35 @@ describe("rate limits", () => {
     expect(res.status).toBe(429);
     expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
     expect(parse).toHaveBeenCalledTimes(1);
+  });
+
+  it("limits photo checks per visitor too", async () => {
+    vi.stubEnv("RATE_LIMIT_DESCRIBE_PER_HOUR", "1");
+    aiReturns(detection);
+    const { describe: POST } = await routes();
+    expect((await POST(formRequest("/api/describe", { image: photo() }))).status).toBe(200);
+    const res = await POST(formRequest("/api/describe", { image: photo() }));
+    expect(res.status).toBe(429);
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers 429 to everyone once all AI calls together reach the daily limit", async () => {
+    vi.stubEnv("DAILY_AI_CALL_LIMIT", "2");
+    parse.mockImplementation(async (req: { output_config: unknown; system: string }) => ({
+      stop_reason: "end_turn",
+      parsed_output: req.system.includes("look at a photo") ? detection : analysis,
+    }));
+    const { describe, analyze } = await routes();
+    expect(
+      (await describe(formRequest("/api/describe", { image: photo() }, "1.1.1.1"))).status,
+    ).toBe(200);
+    expect((await analyze(formRequest("/api/analyze", { text: "soup" }, "2.2.2.2"))).status).toBe(
+      200,
+    );
+    const res = await analyze(formRequest("/api/analyze", { text: "soup" }, "3.3.3.3"));
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toMatch(/busy today/);
+    expect(parse).toHaveBeenCalledTimes(2);
   });
 
   it("limits corrections per visitor too", async () => {
