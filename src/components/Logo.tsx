@@ -25,7 +25,7 @@ export function Logo({ className = "size-9", title }: { className?: string; titl
       </g>
       <path
         d="M39.5 20.5C39.5 14 44 10 51.5 9.5C51.5 16.5 47 20.5 39.5 20.5Z"
-        fill="var(--saffron)"
+        fill="var(--saffron, #f2b134)"
       />
       <path
         d="M42 18L48 12.5"

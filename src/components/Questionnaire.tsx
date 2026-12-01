@@ -145,7 +145,7 @@ export function Questionnaire({
         {(q.kind === "text" || q.allowOther) && (
           <input
             autoFocus={q.kind === "text"}
-            className="w-full rounded-xl border border-line-strong bg-surface px-4 py-3 text-body-m font-normal placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15"
+            className="w-full rounded-xl border border-line-strong bg-surface px-4 py-3 text-body placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15"
             value={a.other}
             maxLength={200}
             placeholder={q.placeholder ?? "Something else? Type it here"}
