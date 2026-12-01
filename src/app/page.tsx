@@ -116,7 +116,9 @@ export default function Home() {
       if (nameFixes?.length) {
         // Saving the correction for others is best effort: this re-analysis passes the
         // names directly, so a failed save must not block it.
-        await post("/api/corrections", { fixes: nameFixes, context: text }).catch(() => {});
+        await post("/api/corrections", { fixes: nameFixes, context: text }).catch((err) =>
+          console.warn("The correction was not saved for other users:", err),
+        );
       }
       const form = new FormData();
       form.set("text", text);

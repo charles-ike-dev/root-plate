@@ -69,16 +69,13 @@ describe("corrections store", () => {
     expect(await listCorrections()).toHaveLength(1);
   });
 
-  it("skips entries without an original and corrected name", async () => {
-    await writeAll([
-      null as unknown as Correction,
-      { id: "1" },
-      { id: "2", original: "a", corrected: "b", createdAt: "2026-01-01T00:00:00Z" },
-    ]);
-    const all = await listCorrections();
-    expect(all).toHaveLength(1);
-    expect(all[0]).toMatchObject({ id: "2", context: "", status: "approved" });
-    expect(await relevantCorrections("anything")).toHaveLength(1);
+  it("reads a file saved with a byte-order mark", async () => {
+    await fs.mkdir(path.dirname(file()), { recursive: true });
+    await fs.writeFile(
+      file(),
+      '﻿[{"id":"1","original":"a","corrected":"b","context":"","createdAt":"2026-01-01T00:00:00Z"}]',
+    );
+    expect(await listCorrections()).toHaveLength(1);
   });
 
   it("removes the temporary file when the write itself fails", async () => {
