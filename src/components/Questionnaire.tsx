@@ -31,6 +31,7 @@ export function Questionnaire({
   const [step, setStep] = useState(initialStep);
   const [warn, setWarn] = useState<string | null>(null);
   const promptId = useId();
+  const hintId = useId();
   const q = QUESTIONS[step];
   const a = answers[q.id] ?? emptyAnswer();
   const last = step === QUESTIONS.length - 1;
@@ -42,7 +43,7 @@ export function Questionnaire({
 
   function toggle(option: string) {
     if (q.kind === "single") {
-      set({ choices: a.choices[0] === option ? [] : [option] });
+      set({ choices: [option] }); // a radio: choosing again keeps it chosen
       return;
     }
     if (a.choices.includes(option)) {
@@ -109,7 +110,7 @@ export function Questionnaire({
           <h2 id={promptId} className="text-h2">
             {q.prompt}
           </h2>
-          <p className="mt-1 text-small text-muted">
+          <p id={hintId} className="mt-1 text-small text-muted">
             {q.kind === "multi"
               ? "Select all that apply."
               : q.kind === "single"
@@ -127,6 +128,7 @@ export function Questionnaire({
             selected={a.choices}
             onSelect={toggle}
             aria-labelledby={promptId}
+            aria-describedby={hintId}
           />
         )}
 

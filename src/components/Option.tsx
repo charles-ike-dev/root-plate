@@ -28,13 +28,15 @@ export function OptionGroup({
   selected,
   onSelect,
   className = "grid grid-cols-2 gap-3 sm:grid-cols-3",
-  ...labelling
+  ...aria
 }: {
   type: "single" | "multi";
   options: (OptionItem | string)[];
   selected: readonly string[];
   onSelect: (value: string) => void;
   className?: string;
+  /** For a hint such as "Select all that apply." */
+  "aria-describedby"?: string;
 } & ({ "aria-label": string } | { "aria-labelledby": string })) {
   const items = options.map((o) => (typeof o === "string" ? { value: o } : o));
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -45,19 +47,47 @@ export function OptionGroup({
     items.findIndex((o) => selected.includes(o.value)),
   );
 
+  // A radio can't be unchecked: choosing the selected option again does nothing.
+  function choose(value: string) {
+    if (single && selected.includes(value)) return;
+    onSelect(value);
+  }
+
+  /** Up and Down go to the option visually above or below in the grid; else wrap by one. */
+  function verticalNeighbour(i: number, dir: 1 | -1): number {
+    const here = refs.current[i]?.getBoundingClientRect();
+    if (!here) return i;
+    let best = -1;
+    let bestScore = Infinity;
+    refs.current.forEach((el, j) => {
+      const r = el?.getBoundingClientRect();
+      if (!r || j === i) return;
+      const dy = (r.top - here.top) * dir;
+      if (dy <= 1) return;
+      const score = dy * 1000 + Math.abs(r.left - here.left);
+      if (score < bestScore) [best, bestScore] = [j, score];
+    });
+    return best >= 0 ? best : (i + dir + items.length) % items.length;
+  }
+
   function onKeyDown(e: KeyboardEvent, i: number) {
-    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-    const jump = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : null;
-    if (step === undefined && jump === null) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return; // leave browser shortcuts alone
+    let next: number;
+    if (e.key === "ArrowRight") next = (i + 1) % items.length;
+    else if (e.key === "ArrowLeft") next = (i - 1 + items.length) % items.length;
+    else if (e.key === "ArrowDown") next = verticalNeighbour(i, 1);
+    else if (e.key === "ArrowUp") next = verticalNeighbour(i, -1);
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = items.length - 1;
+    else return;
     e.preventDefault();
-    const next = jump ?? (i + step! + items.length) % items.length;
     refs.current[next]?.focus();
-    // In a radio group, moving with the arrows also selects, unless it's already selected.
-    if (single && !selected.includes(items[next].value)) onSelect(items[next].value);
+    // In a radio group, moving with the arrows also selects.
+    if (single) choose(items[next].value);
   }
 
   return (
-    <div role={single ? "radiogroup" : "group"} className={className} {...labelling}>
+    <div role={single ? "radiogroup" : "group"} className={className} {...aria}>
       {items.map((o, i) => {
         const on = selected.includes(o.value);
         return (
@@ -70,7 +100,7 @@ export function OptionGroup({
             role={single ? "radio" : "checkbox"}
             aria-checked={on}
             tabIndex={single ? (i === tabStop ? 0 : -1) : 0}
-            onClick={() => onSelect(o.value)}
+            onClick={() => choose(o.value)}
             onKeyDown={(e) => onKeyDown(e, i)}
             className={`flex items-center gap-2.5 rounded-[14px] border p-3.5 text-left text-body-m transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
               on
@@ -88,13 +118,13 @@ export function OptionGroup({
             </span>
             <span className="min-w-0 flex-1">
               <span className="block">{o.label ?? o.value}</span>
-              {o.description && (
+              {o.description != null && (
                 <span className={`block text-small ${on ? "text-brand-strong" : "text-muted"}`}>
                   {o.description}
                 </span>
               )}
             </span>
-            {o.trailing && <span className="shrink-0 text-small-b">{o.trailing}</span>}
+            {o.trailing != null && <span className="shrink-0 text-small-b">{o.trailing}</span>}
           </button>
         );
       })}
