@@ -12,8 +12,8 @@ import {
   PencilIcon,
   PlusIcon,
   RefreshIcon,
-  SearchFoodIcon,
-  XIcon,
+  SearchIcon,
+  StatusIcon,
 } from "./icons";
 import { Card } from "./ui";
 import { Button } from "./Button";
@@ -169,7 +169,7 @@ export function ResultCard({
     return (
       <Card className="animate-rise text-center">
         <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-surface-2 text-muted">
-          <SearchFoodIcon className="size-6" />
+          <SearchIcon className="size-6" />
         </span>
         <p className="text-h3">No food found</p>
         <p className="mt-1 text-small text-muted">Try another photo or describe what you ate.</p>
@@ -476,7 +476,6 @@ function PairingList({
   tone: "good" | "bad";
   items: { item: string; reason: string }[];
 }) {
-  const Icon = tone === "good" ? CheckIcon : XIcon;
   return (
     <div>
       <p className={`mb-3 text-small font-semibold ${tone === "good" ? "text-good" : "text-bad"}`}>
@@ -485,13 +484,11 @@ function PairingList({
       <ul className="space-y-3 text-small">
         {items.map((p, i) => (
           <li key={i} className="flex gap-3">
-            <span
-              className={`grid size-6 shrink-0 place-items-center rounded-full ${
-                tone === "good" ? "bg-good-soft text-good" : "bg-bad-soft text-bad"
-              }`}
-            >
-              <Icon className="size-3.5" />
-            </span>
+            <StatusIcon
+              kind={tone === "good" ? "check" : "x"}
+              tone={tone}
+              label={tone === "good" ? "Goes well" : "Avoid"}
+            />
             <span className="leading-relaxed">
               <span className="font-semibold">{p.item}</span>
               <span className="text-muted"> — {p.reason}</span>

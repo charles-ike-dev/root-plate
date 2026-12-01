@@ -1,0 +1,61 @@
+import { readdirSync } from "fs";
+import path from "path";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { CheckIcon, ICON_NAMES, Icon, StatusIcon } from "@/components/icons";
+
+const html = (el: React.ReactElement) => renderToStaticMarkup(el);
+
+describe("icon set", () => {
+  it("has a Figma SVG in public/icons for every icon name, and no extras", () => {
+    const files = readdirSync(path.join(process.cwd(), "public", "icons"))
+      .filter((f) => f.endsWith(".svg"))
+      .map((f) => f.replace(/\.svg$/, ""))
+      .sort();
+    expect(files).toEqual([...ICON_NAMES].sort());
+    expect(ICON_NAMES).toHaveLength(23);
+  });
+
+  it("draws the named file as a mask, 20px by default", () => {
+    const out = html(<Icon name="camera" />);
+    expect(out).toContain('class="icon size-5"');
+    expect(out).toContain("--icon:url(/icons/camera.svg)");
+  });
+
+  it("is hidden from screen readers unless it has a label", () => {
+    expect(html(<CheckIcon />)).toContain('aria-hidden="true"');
+    const labelled = html(<CheckIcon label="Saved" />);
+    expect(labelled).toContain('role="img"');
+    expect(labelled).toContain('aria-label="Saved"');
+    expect(labelled).not.toContain("aria-hidden");
+  });
+});
+
+describe("StatusIcon", () => {
+  it("puts a tick or cross in a filled circle of the tone colour", () => {
+    const out = html(<StatusIcon kind="check" tone="good" />);
+    expect(out).toContain("rounded-full");
+    expect(out).toContain("bg-good text-surface");
+    expect(out).toContain("/icons/check.svg");
+    expect(html(<StatusIcon kind="x" tone="bad" />)).toContain("bg-bad text-surface");
+  });
+
+  it("draws alert and info (already circled) on a soft circle in the tone colour", () => {
+    expect(html(<StatusIcon kind="alert" tone="warn" />)).toContain("bg-warn-soft text-warn");
+    expect(html(<StatusIcon kind="info" tone="info" />)).toContain("bg-info-soft text-info");
+  });
+
+  it("the large badge is a 52px disc with a 26px icon in an 80px soft halo", () => {
+    const out = html(<StatusIcon kind="check" tone="good" size="lg" label="Payment successful" />);
+    expect(out).toMatch(
+      /^<span[^>]*size-20[^>]*bg-good-soft[^>]*role="img"[^>]*aria-label="Payment successful"/,
+    );
+    expect(out).toContain("size-13");
+    expect(out).toContain("size-6.5");
+  });
+
+  it("is decorative without a label and announced with one", () => {
+    expect(html(<StatusIcon kind="check" tone="good" />)).toMatch(/^<span[^>]*aria-hidden="true"/);
+    expect(html(<StatusIcon kind="x" tone="bad" label="Avoid" />)).toContain('aria-label="Avoid"');
+  });
+});

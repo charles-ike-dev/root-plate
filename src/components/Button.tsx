@@ -22,8 +22,8 @@ const base =
 
 // Padding, type and icon size per size. Default is 48px tall (14 + 20 + 14), small 40px.
 const sizes: Record<ButtonSize, string> = {
-  default: "py-3.5 text-label [&_svg]:size-5",
-  small: "px-4 py-2.5 text-small-b [&_svg]:size-4",
+  default: "py-3.5 text-label [&_.icon]:size-5 [&_svg]:size-5",
+  small: "px-4 py-2.5 text-small-b [&_.icon]:size-4 [&_svg]:size-4",
 };
 
 // Side padding is per variant (Ghost is narrower), so it isn't in `sizes` for default.
