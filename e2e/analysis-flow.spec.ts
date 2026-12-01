@@ -94,6 +94,12 @@ test("fix a food name on the results and see the new analysis", async ({ page })
   await page.getByRole("textbox", { name: "Correct name for Tomato soup" }).fill("Harira");
   await page.getByRole("button", { name: "Save and re-analyze" }).click();
 
+  // Typing already changes the heading, so wait for the re-analysis itself: the second
+  // analyze call, and the new result replacing the edit form.
+  await expect.poll(() => calls.analyze.length).toBe(2);
+  await expect(page.getByRole("button", { name: "Save and re-analyze" })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: /Correct name for/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Wrong name?" })).toBeVisible();
   await expectResult(page, "Harira");
   await expect(page.getByRole("heading", { name: "Tomato soup" })).toHaveCount(0);
   expect(calls.corrections).toHaveLength(1);

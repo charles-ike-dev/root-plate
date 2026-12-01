@@ -60,7 +60,7 @@ jobs:
   e2e:
     name: Browser tests
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       NEXT_TELEMETRY_DISABLED: 1
     steps:
@@ -109,8 +109,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Fail unless every job passed
-        # A run cancelled by a newer push is not a failure.
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'skipped')
+        # A whole run cancelled by a newer push is not a failure, but a job that was
+        # cancelled on its own (for example by its timeout) is.
+        if: >-
+          contains(needs.*.result, 'failure') ||
+          contains(needs.*.result, 'skipped') ||
+          (contains(needs.*.result, 'cancelled') && !cancelled())
         run: |
           echo "checks: ${{ needs.checks.result }}, browser tests: ${{ needs.e2e.result }}"
           exit 1
