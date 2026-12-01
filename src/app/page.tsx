@@ -226,11 +226,11 @@ export default function Home() {
         {step === "start" && (
           <div className="animate-rise space-y-6">
             <div className="space-y-3 text-center">
-              <Wordmark className="text-[clamp(36px,11vw,56px)] text-brand" />
-              <h1 className="text-balance text-2xl font-bold tracking-tight sm:text-3xl">
+              <Wordmark className="text-wordmark-hero text-brand" />
+              <h1 className="text-balance text-h2 font-bold tracking-tight sm:text-h1">
                 Good health starts on your plate.
               </h1>
-              <p className="text-balance text-muted sm:text-lg">
+              <p className="text-balance text-muted sm:text-h3">
                 Snap a photo and get ingredients, calories and a health score in seconds.
               </p>
             </div>
@@ -267,8 +267,8 @@ export default function Home() {
                     <CameraIcon className="size-8" />
                   </span>
                   <div>
-                    <p className="text-lg font-semibold">Add a photo of your meal</p>
-                    <p className="mt-1 text-sm text-muted">
+                    <p className="text-h3 font-semibold">Add a photo of your meal</p>
+                    <p className="mt-1 text-small text-muted">
                       <span className="hidden sm:inline">
                         Drag and drop here, or choose a file.{" "}
                       </span>
@@ -313,14 +313,14 @@ export default function Home() {
               </span>
               <span className="flex-1">
                 <span className="block font-semibold">No photo? Answer a few questions</span>
-                <span className="block text-sm text-muted">
+                <span className="block text-small text-muted">
                   Tap through {QUESTIONS.length} quick questions, about a minute
                 </span>
               </span>
               <ArrowRightIcon className="size-5 text-muted transition group-hover:translate-x-0.5 group-hover:text-brand" />
             </button>
 
-            <ol className="grid grid-cols-3 gap-3 pt-2 text-center text-sm">
+            <ol className="grid grid-cols-3 gap-3 pt-2 text-center text-small">
               {[
                 { label: "Snap or describe", Icon: CameraIcon },
                 { label: "Confirm the dish", Icon: CheckIcon },
@@ -345,8 +345,8 @@ export default function Home() {
             )}
             <div className="flex flex-col items-center gap-3">
               <Spinner className="size-8 text-brand" />
-              <p className="text-lg font-semibold">{busy}</p>
-              <p className="max-w-sm text-balance text-sm text-muted">
+              <p className="text-h3 font-semibold">{busy}</p>
+              <p className="max-w-sm text-balance text-small text-muted">
                 Breaking it into ingredients and estimating portions. This usually takes 10 to 30
                 seconds.
               </p>
@@ -365,7 +365,7 @@ export default function Home() {
               />
             )}
             <div className="space-y-3">
-              <p className="text-sm font-medium text-muted">We think this is</p>
+              <p className="text-small font-medium text-muted">We think this is</p>
               <div className="flex flex-wrap gap-2">
                 {detection.foods.map((f, i) => (
                   <span
@@ -411,7 +411,7 @@ export default function Home() {
             initialStep={questionStart}
             intro={
               detection?.isFood ? (
-                <div className="flex items-center gap-4 rounded-2xl bg-surface-2 p-3 text-sm">
+                <div className="flex items-center gap-4 rounded-2xl bg-surface-2 p-3 text-small">
                   {preview && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -440,8 +440,8 @@ export default function Home() {
         {step === "review" && !analyzing && (
           <Card className="animate-rise space-y-5">
             <div>
-              <h2 className="text-2xl font-bold tracking-tight">Here&apos;s what we understood</h2>
-              <p className="mt-1 text-sm text-muted">Tap any answer to change it.</p>
+              <h2 className="text-h2 font-bold tracking-tight">Here&apos;s what we understood</h2>
+              <p className="mt-1 text-small text-muted">Tap any answer to change it.</p>
             </div>
             <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line">
               {QUESTIONS.map((q, i) => {
@@ -454,8 +454,8 @@ export default function Home() {
                       onClick={() => openQuestions(i)}
                       className="group flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-surface-2"
                     >
-                      <span className="w-32 shrink-0 text-sm text-muted sm:w-40">{q.label}</span>
-                      <span className="flex-1 text-sm font-medium first-letter:uppercase">
+                      <span className="w-32 shrink-0 text-small text-muted sm:w-40">{q.label}</span>
+                      <span className="flex-1 text-small font-medium first-letter:uppercase">
                         {value}
                       </span>
                       <PencilIcon className="size-4 text-muted opacity-0 transition group-hover:opacity-100 max-sm:opacity-60" />
@@ -480,7 +480,7 @@ export default function Home() {
             {correctionNote && (
               <p
                 role="status"
-                className={`animate-rise rounded-2xl p-4 text-sm leading-relaxed ${
+                className={`animate-rise rounded-2xl p-4 text-small leading-relaxed ${
                   correctionNote === "saved" ? "bg-good-soft" : "bg-warn-soft"
                 }`}
               >
