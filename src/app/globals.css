@@ -131,6 +131,36 @@
   --text-wordmark-hero: clamp(36px, 11vw, 56px);
 }
 
+/* Icons (src/components/icons.tsx): the Figma SVG in public/icons as a mask, filled
+   with the text colour. In a layer, so Tailwind utilities (size-*, hidden …) win. */
+@layer components {
+  .icon {
+    display: inline-block;
+    flex-shrink: 0;
+    background-color: currentColor;
+    -webkit-mask: var(--icon) center / contain no-repeat;
+    mask: var(--icon) center / contain no-repeat;
+  }
+
+  /* High Contrast resets background colours, which would hide masked icons. Opt the
+     icon out of the reset; its currentColor is still the forced text colour of its
+     button, link or text, so it matches the label next to it. */
+  @media (forced-colors: active) {
+    .icon {
+      forced-color-adjust: none;
+      background-color: currentColor;
+    }
+  }
+
+  /* Browsers drop background colours when printing by default; icons need theirs. */
+  @media print {
+    .icon {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+  }
+}
+
 @keyframes rise {
   from {
     opacity: 0;

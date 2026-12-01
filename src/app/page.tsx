@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { preload } from "react-dom";
 import type { Analysis, Detection, FixResult, NameFix } from "@/lib/schema";
 import { QUESTIONS, answerText, buildDescription, type Answers } from "@/lib/questions";
 import { resizeImage } from "@/lib/resize-image";
@@ -30,7 +31,14 @@ import {
  */
 type Step = "start" | "confirm" | "questions" | "review" | "result";
 
+// Icons on the start screen, fetched early so their buttons don't paint without them.
+// crossOrigin matches the CORS-mode request a CSS mask makes, so the preload is reused.
+const START_ICONS = ["camera", "upload", "list", "arrow-right", "check", "sparkle", "info"];
+
 export default function Home() {
+  for (const name of START_ICONS) {
+    preload(`/icons/${name}.svg`, { as: "image", type: "image/svg+xml", crossOrigin: "anonymous" });
+  }
   const [step, setStep] = useState<Step>("start");
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);

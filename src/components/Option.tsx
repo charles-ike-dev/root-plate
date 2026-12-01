@@ -127,7 +127,7 @@ export function OptionGroup({
                 single ? "rounded-full" : "rounded-md"
               } ${on ? "bg-brand text-on-brand" : "border-[1.5px] border-line-strong bg-surface"}`}
             >
-              {on && <CheckIcon className="size-3.5" strokeWidth={3} />}
+              {on && <CheckIcon className="size-3.5" />}
             </span>
             <span className="min-w-0 flex-1">
               <span className="block">{o.label ?? o.value}</span>
