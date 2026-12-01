@@ -85,6 +85,7 @@ data/                  corrections.json, created at runtime (gitignored)
 
 How it works:
 
+- Photos must be JPEG, PNG or WebP and under 5 MB (`src/lib/photo-rules.ts`). The browser checks this before uploading and the server checks it again, with the same reason text.
 - Photos are shrunk in the browser to at most 1568 px before upload, which keeps them under the 5 MB limit and lowers cost.
 - Claude returns JSON validated against a Zod schema (`src/lib/schema.ts`), so the page never parses free text.
 - Calories are shown as ranges, and every result carries a health disclaimer.

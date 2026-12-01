@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Analysis, Detection, NameFix } from "@/lib/schema";
 import { QUESTIONS, answerText, buildDescription, type Answers } from "@/lib/questions";
 import { resizeImage } from "@/lib/resize-image";
+import { ACCEPT_IMAGES, PHOTO_ERRORS, photoProblem } from "@/lib/photo-rules";
 import { ResultCard } from "@/components/ResultCard";
 import { Disclaimer } from "@/components/Disclaimer";
 import { Questionnaire } from "@/components/Questionnaire";
@@ -28,8 +29,6 @@ import {
  */
 type Step = "start" | "confirm" | "questions" | "review" | "result";
 
-const ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
-
 export default function Home() {
   const [step, setStep] = useState<Step>("start");
   const [image, setImage] = useState<File | null>(null);
@@ -41,6 +40,8 @@ export default function Home() {
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Shown after a re-analysis with corrected names: only "saved" when the server saved them.
+  const [correctionNote, setCorrectionNote] = useState<"saved" | "not-saved" | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -60,6 +61,7 @@ export default function Home() {
     setDescription("");
     setAnalysis(null);
     setError(null);
+    setCorrectionNote(null);
     if (fileRef.current) fileRef.current.value = "";
     if (cameraRef.current) cameraRef.current.value = "";
   }
@@ -79,11 +81,22 @@ export default function Home() {
   async function pickImage(file: File | undefined) {
     if (!file) return;
     setError(null);
+    // Check in the browser first, so a photo that can't be used is never uploaded.
+    const wrongType = photoProblem({ type: file.type, size: 0 });
+    if (wrongType) {
+      setError(wrongType);
+      return;
+    }
     let small: File;
     try {
       small = await resizeImage(file);
     } catch {
-      setError("Could not read that image. Try a JPEG or PNG.");
+      setError(PHOTO_ERRORS.unreadable);
+      return;
+    }
+    const tooBig = photoProblem(small);
+    if (tooBig) {
+      setError(tooBig);
       return;
     }
     setImage(small);
@@ -113,11 +126,19 @@ export default function Home() {
     setBusy(nameFixes ? "Re-analyzing…" : "Analyzing your meal…");
     setError(null);
     try {
+      let note: typeof correctionNote = null;
       if (nameFixes?.length) {
         // Saving the correction for others is best effort: this re-analysis passes the
-        // names directly, so a failed save must not block it.
-        await post("/api/corrections", { fixes: nameFixes, context: text }).catch((err) =>
-          console.warn("The correction was not saved for other users:", err),
+        // names directly, so a failed save must not block it. Say which happened.
+        note = await post<{ saved: number }>("/api/corrections", {
+          fixes: nameFixes,
+          context: text,
+        }).then(
+          (r) => (r.saved > 0 ? "saved" : null),
+          (err) => {
+            console.warn("The correction was not saved for other users:", err);
+            return "not-saved" as const;
+          },
         );
       }
       const form = new FormData();
@@ -126,6 +147,7 @@ export default function Home() {
       if (nameFixes?.length) form.set("nameFixes", JSON.stringify(nameFixes));
       const { analysis } = await post<{ analysis: Analysis }>("/api/analyze", form);
       setAnalysis(analysis);
+      setCorrectionNote(note);
       setStep("result");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
@@ -164,14 +186,14 @@ export default function Home() {
         <input
           ref={fileRef}
           type="file"
-          accept={ACCEPT}
+          accept={ACCEPT_IMAGES}
           className="hidden"
           onChange={(e) => pickImage(e.target.files?.[0])}
         />
         <input
           ref={cameraRef}
           type="file"
-          accept={ACCEPT}
+          accept={ACCEPT_IMAGES}
           capture="environment"
           className="hidden"
           onChange={(e) => pickImage(e.target.files?.[0])}
@@ -431,6 +453,18 @@ export default function Home() {
 
         {step === "result" && analysis && (
           <>
+            {correctionNote && (
+              <p
+                role="status"
+                className={`animate-rise rounded-2xl p-4 text-sm leading-relaxed ${
+                  correctionNote === "saved" ? "bg-good-soft" : "bg-warn-soft"
+                }`}
+              >
+                {correctionNote === "saved"
+                  ? "Thanks. Your corrected names were sent for review, so the app can learn these foods."
+                  : "We used your names for this meal, but couldn't send them for review right now."}
+              </p>
+            )}
             <ResultCard
               key={JSON.stringify(analysis.foods.map((f) => f.name))}
               analysis={analysis}

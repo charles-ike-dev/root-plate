@@ -37,6 +37,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid correction." }, { status: 400 });
   }
   let saved = 0;
+  let refused = 0;
   try {
     for (const f of parsed.data.fixes) {
       if (f.original.trim().toLowerCase() === f.corrected.trim().toLowerCase()) continue;
@@ -46,9 +47,17 @@ export async function POST(req: Request) {
         context: parsed.data.context?.trim() ?? "",
       });
       if (entry) saved++;
+      else refused++;
     }
   } catch (err) {
     return errorResponse(err);
+  }
+  // The review queue is full: say so, so the app never thanks anyone for a dropped correction.
+  if (refused > 0) {
+    return NextResponse.json(
+      { error: "We can't take more corrections right now, so yours wasn't saved.", saved },
+      { status: 503 },
+    );
   }
   return NextResponse.json({ saved });
 }
