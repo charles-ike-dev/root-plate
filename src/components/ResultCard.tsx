@@ -13,10 +13,10 @@ import {
   PlusIcon,
   RefreshIcon,
   SearchFoodIcon,
-  Spinner,
   XIcon,
 } from "./icons";
-import { Card, btn } from "./ui";
+import { Card } from "./ui";
+import { Button } from "./Button";
 
 const kcal = (r: { low: number; high: number }) =>
   Math.round(r.low) === Math.round(r.high)
@@ -387,15 +387,15 @@ export function ResultCard({
               We&apos;ll use your names for this meal right away, and send them for review so the
               app can learn these foods.
             </p>
-            <button
-              type="button"
-              disabled={busy}
+            <Button
+              size="small"
+              loading={busy}
+              loadingLabel="Re-analyzing…"
               onClick={() => onCorrect(fixes)}
-              className={`${btn.base} bg-info px-5 py-2.5 text-surface hover:brightness-110`}
+              icon={<RefreshIcon />}
             >
-              {busy ? <Spinner className="size-4" /> : <RefreshIcon className="size-4" />}
-              {busy ? "Re-analyzing…" : "Save and re-analyze"}
-            </button>
+              Save and re-analyze
+            </Button>
           </div>
         )}
       </Card>
