@@ -18,8 +18,9 @@
 // t top y≈15, l top y≈10. The viewBox runs from y=6 to y=62 to leave room for
 // the leaf above the R and the roots below it.
 const glyph = "inline-block h-[1.19em] translate-y-[0.383em]";
-const SAFFRON = "var(--saffron)";
-const TOMATO = "var(--tomato)";
+// Fallbacks keep the colours where the app's stylesheet isn't loaded (icons, emails).
+const SAFFRON = "var(--saffron, #f2b134)";
+const TOMATO = "var(--tomato, #e2553a)";
 const INK = "var(--ink)";
 
 function RootR() {

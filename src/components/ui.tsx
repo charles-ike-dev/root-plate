@@ -2,8 +2,10 @@ import Link from "next/link";
 import { AlertIcon, BookIcon, XIcon } from "./icons";
 import { Wordmark } from "./Wordmark";
 
+// Padding is set per variant, not in base: Tailwind orders utilities by property, not
+// by their order in the class string, so a variant couldn't override base padding.
 const base =
-  "inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-label transition " +
+  "inline-flex items-center justify-center gap-2 rounded-xl text-label transition " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand " +
   "disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98]";
 
@@ -11,8 +13,9 @@ export const btn = {
   base,
   // Hover darkens the brand colour: Dark mode's brand-strong is a light mint meant for
   // text, and white on it would be unreadable.
-  primary: `${base} bg-brand text-on-brand shadow-sm hover:brightness-90`,
-  secondary: `${base} border border-line-strong bg-surface text-ink hover:border-ink/40 hover:bg-surface-2`,
+  // Figma Button: 48px tall = 14px padding + 20px label line, 20px sides.
+  primary: `${base} px-5 py-3.5 bg-brand text-on-brand shadow-sm hover:brightness-90`,
+  secondary: `${base} px-5 py-3.5 border border-line-strong bg-surface text-ink hover:border-ink/40 hover:bg-surface-2`,
   ghost: `${base} px-3 py-2 text-muted hover:bg-surface-2 hover:text-ink`,
 };
 

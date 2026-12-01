@@ -236,7 +236,7 @@ export function ResultCard({
                 Calories
               </p>
               <p className="mt-2">
-                <span className="text-num tabular-nums">{kcal(total)}</span>{" "}
+                <span className="text-h2 tabular-nums sm:text-num">{kcal(total)}</span>{" "}
                 <span className="text-small font-medium text-muted">kcal</span>
               </p>
             </div>
@@ -391,7 +391,7 @@ export function ResultCard({
               type="button"
               disabled={busy}
               onClick={() => onCorrect(fixes)}
-              className={`${btn.base} bg-info py-2.5 text-surface hover:brightness-110`}
+              className={`${btn.base} bg-info px-5 py-2.5 text-surface hover:brightness-110`}
             >
               {busy ? <Spinner className="size-4" /> : <RefreshIcon className="size-4" />}
               {busy ? "Re-analyzing…" : "Save and re-analyze"}
