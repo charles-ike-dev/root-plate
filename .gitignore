@@ -44,3 +44,7 @@ data/
 
 #Claude
 .claude
+# playwright
+/test-results/
+/playwright-report/
+/blob-report/
