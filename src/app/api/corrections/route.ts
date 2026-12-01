@@ -9,13 +9,18 @@ import {
 import { NameFixSchema } from "@/lib/schema";
 import { adminOnly } from "@/lib/admin";
 import { rateLimit } from "@/lib/rate-limit";
+import { errorResponse } from "@/lib/api-helpers";
 
 /** Admin: list every correction, newest first. */
 export async function GET(req: Request) {
   const denied = adminOnly(req);
   if (denied) return denied;
-  const all = await listCorrections();
-  return NextResponse.json({ corrections: all.reverse() });
+  try {
+    const all = await listCorrections();
+    return NextResponse.json({ corrections: all.reverse() });
+  } catch (err) {
+    return errorResponse(err);
+  }
 }
 
 const PostBody = z.object({
@@ -32,14 +37,18 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid correction." }, { status: 400 });
   }
   let saved = 0;
-  for (const f of parsed.data.fixes) {
-    if (f.original.trim().toLowerCase() === f.corrected.trim().toLowerCase()) continue;
-    const entry = await addCorrection({
-      original: f.original.trim(),
-      corrected: f.corrected.trim(),
-      context: parsed.data.context?.trim() ?? "",
-    });
-    if (entry) saved++;
+  try {
+    for (const f of parsed.data.fixes) {
+      if (f.original.trim().toLowerCase() === f.corrected.trim().toLowerCase()) continue;
+      const entry = await addCorrection({
+        original: f.original.trim(),
+        corrected: f.corrected.trim(),
+        context: parsed.data.context?.trim() ?? "",
+      });
+      if (entry) saved++;
+    }
+  } catch (err) {
+    return errorResponse(err);
   }
   return NextResponse.json({ saved });
 }
@@ -55,8 +64,12 @@ export async function PATCH(req: Request) {
   if (!id || !parsed.success) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
-  const ok = await setCorrectionStatus(id, parsed.data.status);
-  return NextResponse.json({ ok }, { status: ok ? 200 : 404 });
+  try {
+    const ok = await setCorrectionStatus(id, parsed.data.status);
+    return NextResponse.json({ ok }, { status: ok ? 200 : 404 });
+  } catch (err) {
+    return errorResponse(err);
+  }
 }
 
 /** Admin: delete a correction. */
@@ -65,6 +78,10 @@ export async function DELETE(req: Request) {
   if (denied) return denied;
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Missing id." }, { status: 400 });
-  const ok = await deleteCorrection(id);
-  return NextResponse.json({ ok }, { status: ok ? 200 : 404 });
+  try {
+    const ok = await deleteCorrection(id);
+    return NextResponse.json({ ok }, { status: ok ? 200 : 404 });
+  } catch (err) {
+    return errorResponse(err);
+  }
 }
