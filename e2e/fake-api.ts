@@ -1,5 +1,5 @@
 import type { Page, Request } from "@playwright/test";
-import type { Analysis, Detection } from "../src/lib/schema";
+import type { Analysis, Detection } from "@/lib/schema";
 
 /** Saved answers that match the schemas in src/lib/schema.ts. */
 export const detection: Detection = {
