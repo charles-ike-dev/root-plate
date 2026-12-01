@@ -141,6 +141,23 @@
     -webkit-mask: var(--icon) center / contain no-repeat;
     mask: var(--icon) center / contain no-repeat;
   }
+
+  /* High Contrast replaces background colours, which would hide masked icons: paint
+     them in the system text colour instead. */
+  @media (forced-colors: active) {
+    .icon {
+      forced-color-adjust: none;
+      background-color: CanvasText;
+    }
+  }
+
+  /* Browsers drop background colours when printing by default; icons need theirs. */
+  @media print {
+    .icon {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+  }
 }
 
 @keyframes rise {
