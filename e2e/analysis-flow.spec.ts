@@ -73,6 +73,7 @@ test("questions journey: no photo, answer, review, results", async ({ page }) =>
 
   await expectResult(page, "Harira");
   expect(calls.describe).toHaveLength(0);
+  expect(calls.analyze).toHaveLength(1);
   const sent = calls.analyze[0].postData() ?? "";
   expect(sent).toContain("Dish name: harira.");
   expect(sent).not.toContain('name="image"');
