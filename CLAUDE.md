@@ -17,11 +17,12 @@ npm install
 cp .env.example .env.local   # set ANTHROPIC_API_KEY
 npm run dev                  # http://localhost:3000
 npm run build
+npm run format               # Prettier (printWidth 100); CI runs format:check
 npm run lint                 # ESLint 9 flat config (next core-web-vitals + typescript)
 npm run typecheck            # next typegen + tsc --noEmit (typegen creates the global LayoutProps/PageProps types)
 ```
 
-There is no test framework or test suite yet. CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, tests if present, and build on every pull request and on pushes to `main` and `dev`, without an `ANTHROPIC_API_KEY`. Node is pinned to 26 in `.nvmrc`; CI tests Node 24 and 26 (`engines`: `>=24`, enforced by `engine-strict` in `.npmrc`). Branch protection should require the single `CI result` check.
+There is no test framework or test suite yet. CI (`.github/workflows/ci.yml`) runs `npm ci`, format check, lint, typecheck, tests if present, and build on every pull request and on pushes to `main` and `dev`, without an `ANTHROPIC_API_KEY`. Node is pinned to 26 in `.nvmrc`; CI tests Node 24 and 26 (`engines`: `>=24`, enforced by `engine-strict` in `.npmrc`). Branch protection should require the single `CI result` check. PRs go into `dev` and use `.github/pull_request_template.md` (Linear ticket + Figma frame). Line endings are LF (`.gitattributes`).
 
 Environment variables (see `.env.example`): `ANTHROPIC_API_KEY` (required), `ANTHROPIC_MODEL` (default `claude-opus-5-5`), `ADMIN_TOKEN` (required in production for `/corrections`), and `RATE_LIMIT_*_PER_HOUR` / `DAILY_AI_CALL_LIMIT`.
 
@@ -30,6 +31,7 @@ Environment variables (see `.env.example`): `ANTHROPIC_API_KEY` (required), `ANT
 **Client flow.** `src/app/page.tsx` is one client component that runs a step machine: `start → confirm → result` when the user takes a photo and accepts the detection, otherwise `start → questions → review → result`. Before upload, the browser shrinks photos to 1568 px at most (`lib/resize-image.ts`). The questions are defined in `lib/questions.ts`, and `buildDescription` turns the answers into the text description sent to the API. The user cannot type free text about the meal. `ResultCard` rescales portions, calories and nutrients in the browser, with no new AI call.
 
 **API routes** (`src/app/api/*/route.ts`). Every route follows the same pattern: first `rateLimit(req, route)`, then `missingKeyResponse()`, then it parses the `FormData`/JSON body with Zod, calls a function in `lib/`, and maps errors through `errorResponse()` in `lib/api-helpers.ts`. `AnalysisError` maps to 422, and Anthropic SDK errors map to 500, 429 or 502.
+
 - `describe`: a quick photo check. It calls `detectFood` and returns a `Detection`.
 - `analyze`: the full analysis from `text` and an optional `image`, plus optional `nameFixes` (the user's corrected food names).
 - `corrections`: POST is public and rate-limited. GET, PATCH and DELETE are admin-only (the `x-admin-token` header, checked in `lib/admin.ts`).
