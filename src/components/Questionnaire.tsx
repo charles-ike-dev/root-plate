@@ -10,7 +10,8 @@ import {
   type Answers,
 } from "@/lib/questions";
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from "./icons";
-import { Card, btn } from "./ui";
+import { Card } from "./ui";
+import { Button } from "./Button";
 
 const chip = (on: boolean) =>
   `inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-small font-medium transition active:scale-[0.97] ${
@@ -173,22 +174,19 @@ export function Questionnaire({
       </div>
 
       <div className="flex gap-3 pt-1">
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           disabled={step === 0}
           onClick={() => {
             setWarn(null);
             setStep(step - 1);
           }}
-          className={btn.secondary}
+          icon={<ArrowLeftIcon />}
           aria-label="Previous question"
-        >
-          <ArrowLeftIcon />
-        </button>
-        <button type="button" onClick={next} className={`${btn.primary} flex-1`}>
+        />
+        <Button onClick={next} iconEnd={<ArrowRightIcon />} className="flex-1">
           {last ? "Review answers" : skippable ? "Skip" : "Next"}
-          <ArrowRightIcon />
-        </button>
+        </Button>
       </div>
     </Card>
   );
