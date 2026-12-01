@@ -108,7 +108,9 @@ test("fix a food name on the results and see the new analysis", async ({ page })
   await expect(page.getByRole("button", { name: "Wrong name?" })).toBeVisible();
   await expectResult(page, "Harira");
   await expect(page.getByRole("heading", { name: "Tomato soup" })).toHaveCount(0);
-  await expect(page.getByRole("status")).toContainText("Your corrected names were sent for review");
+  await expect(page.getByRole("status").filter({ hasText: /review/ })).toContainText(
+    "Your corrected names were sent for review",
+  );
   expect(calls.corrections).toHaveLength(1);
   expect(calls.corrections[0].postDataJSON()).toMatchObject({
     fixes: [{ original: "Tomato soup", corrected: "Harira" }],
@@ -165,7 +167,9 @@ test("a correction the server can't take is never confirmed", async ({ page }) =
   await page.getByRole("button", { name: "Save and re-analyze" }).click();
 
   await expect.poll(() => calls.analyze.length).toBe(2);
-  await expect(page.getByRole("status")).toContainText("couldn't send them for review");
+  await expect(page.getByRole("status").filter({ hasText: /review/ })).toContainText(
+    "couldn't send them for review",
+  );
   await expect(page.getByText(/sent for review, so the app can learn/)).toHaveCount(0);
   await expectResult(page, "Harira");
 });
@@ -221,7 +225,9 @@ test("a partial save says only some names were sent", async ({ page }) => {
   await page.getByRole("textbox", { name: "Correct name for Bread" }).fill("Msemen");
   await page.getByRole("button", { name: "Save and re-analyze" }).click();
 
-  await expect(page.getByRole("status")).toContainText("Some were sent for review");
+  await expect(page.getByRole("status").filter({ hasText: /review/ })).toContainText(
+    "Some were sent for review",
+  );
   await expectResult(page, "Harira");
 });
 

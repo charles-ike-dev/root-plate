@@ -27,6 +27,8 @@
   --saffron: #f2b134;
   --tomato: #e2553a;
   --shadow: 0 1px 2px rgb(27 36 32 / 0.04), 0 8px 24px -8px rgb(27 36 32 / 0.1);
+  /* Behind dialogs and sheets: the Figma Scrim is ink at 50%. */
+  --scrim: rgb(27 36 32 / 0.5);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -53,6 +55,8 @@
     --saffron: #f2b134;
     --tomato: #e2553a;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -8px rgb(0 0 0 / 0.5);
+    /* Dark ink is light, so the scrim darkens with black instead. */
+    --scrim: rgb(0 0 0 / 0.6);
   }
 }
 
@@ -79,8 +83,10 @@
   --color-saffron: var(--saffron);
   --color-tomato: var(--tomato);
   --shadow-card: var(--shadow);
+  --color-scrim: var(--scrim);
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --animate-rise: rise 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  --animate-sheet-up: sheet-up 0.3s cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
 
 /* Type scale: the 11 text styles in Figma Foundations, as text-* utilities
@@ -158,6 +164,12 @@
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
   }
 }
 

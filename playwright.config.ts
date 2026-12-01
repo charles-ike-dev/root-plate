@@ -36,6 +36,7 @@ export default defineConfig({
     // Always build and start fresh, so a leftover server can't serve old code.
     reuseExistingServer: false,
     timeout: 180_000,
-    env: { NEXT_TELEMETRY_DISABLED: "1" },
+    // E2E_DEV_PAGES turns on /dev-components, a page that exists only for these tests.
+    env: { NEXT_TELEMETRY_DISABLED: "1", E2E_DEV_PAGES: "1" },
   },
 });
