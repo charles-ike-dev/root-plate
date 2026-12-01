@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertIcon, BookIcon, XIcon } from "./icons";
+import { BookIcon, StatusIcon, XIcon } from "./icons";
 import { Wordmark } from "./Wordmark";
 
 export function Card({
@@ -50,7 +50,7 @@ export function ErrorBanner({ message, onClose }: { message: string; onClose?: (
       role="alert"
       className="flex animate-rise items-start gap-3 rounded-2xl border border-bad/20 bg-bad-soft p-4 text-small text-ink"
     >
-      <AlertIcon className="mt-px size-5 text-bad" />
+      <StatusIcon kind="alert" tone="bad" size="sm" className="mt-px" />
       <p className="flex-1 leading-relaxed">{message}</p>
       {onClose && (
         <button

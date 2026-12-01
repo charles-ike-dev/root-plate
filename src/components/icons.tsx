@@ -1,161 +1,155 @@
-/** Small inline icon set (24px grid, stroke follows currentColor). */
-type IconProps = React.SVGProps<SVGSVGElement>;
+import type { CSSProperties } from "react";
 
-function Icon({ children, ...props }: IconProps) {
+/**
+ * The icon set from Figma Foundations ("icon/*", 23 icons on a 24px grid).
+ * The SVGs in public/icons/ are the Figma exports, unchanged. Each icon draws its
+ * file as a CSS mask filled with currentColor, so it takes the text colour and
+ * flips with dark mode. See the `.icon` rule in globals.css.
+ *
+ * Icons are decorative (hidden from screen readers) unless given a `label`.
+ */
+export const ICON_NAMES = [
+  "leaf",
+  "camera",
+  "upload",
+  "list",
+  "arrow-right",
+  "arrow-left",
+  "check",
+  "x",
+  "plus",
+  "minus",
+  "pencil",
+  "alert",
+  "info",
+  "refresh",
+  "trash",
+  "book",
+  "flame",
+  "heart",
+  "link",
+  "sparkle",
+  "search",
+  "utensils",
+  "mail",
+] as const;
+export type IconName = (typeof ICON_NAMES)[number];
+
+export type IconProps = {
+  /** Size and colour classes. Defaults to 20px (size-5). */
+  className?: string;
+  /** Gives the icon a meaning for screen readers. Without it, the icon is decorative. */
+  label?: string;
+};
+
+export function Icon({ name, className = "", label }: IconProps & { name: IconName }) {
+  // A mask span has no content of its own, so it always needs a size: keep the 20px
+  // default unless the caller set one.
+  const sized = /(^|s)(size|w|h)-/.test(className);
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="size-5 shrink-0"
-      {...props}
-    >
-      {children}
-    </svg>
+    <span
+      className={`icon ${sized ? "" : "size-5 "}${className}`.trim()}
+      style={{ "--icon": `url(/icons/${name}.svg)` } as CSSProperties}
+      {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
+    />
   );
 }
 
-export const LeafIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-    <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-  </Icon>
-);
+const named = (name: IconName) => {
+  const C = (p: IconProps) => <Icon name={name} {...p} />;
+  C.displayName = `Icon(${name})`;
+  return C;
+};
 
-export const CameraIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z" />
-    <circle cx="12" cy="13" r="3" />
-  </Icon>
-);
+export const LeafIcon = named("leaf");
+export const CameraIcon = named("camera");
+export const UploadIcon = named("upload");
+export const ListIcon = named("list");
+export const ArrowRightIcon = named("arrow-right");
+export const ArrowLeftIcon = named("arrow-left");
+export const CheckIcon = named("check");
+export const XIcon = named("x");
+export const PlusIcon = named("plus");
+export const MinusIcon = named("minus");
+export const PencilIcon = named("pencil");
+export const AlertIcon = named("alert");
+export const InfoIcon = named("info");
+export const RefreshIcon = named("refresh");
+export const TrashIcon = named("trash");
+export const BookIcon = named("book");
+export const FlameIcon = named("flame");
+export const HeartIcon = named("heart");
+export const LinkIcon = named("link");
+export const SparkleIcon = named("sparkle");
+export const SearchIcon = named("search");
+export const UtensilsIcon = named("utensils");
+export const MailIcon = named("mail");
 
-export const UploadIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-    <path d="m17 8-5-5-5 5" />
-    <path d="M12 3v12" />
-  </Icon>
-);
+/**
+ * A status icon: a tick, cross, alert or info sign inside a filled circle, in the
+ * good, bad, warn or info colour (the owner asked for circles, not rounded squares).
+ * - sm (20px) and md (24px): inline, for lists and banners.
+ * - lg (80px): the result badge from the Figma payment screens, a 52px disc with a
+ *   26px icon inside a soft halo.
+ * Tick and cross are drawn in the surface colour on a disc filled with the tone, which
+ * reads in Light and Dark. The Figma alert and info icons already have their own
+ * circle, so they fill a soft disc in the tone colour instead of sitting in a second ring.
+ */
+export type StatusTone = "good" | "bad" | "warn" | "info";
+export type StatusKind = "check" | "x" | "alert" | "info";
 
-export const ListIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M9 6h11M9 12h11M9 18h11" />
-    <path d="M4 6h.01M4 12h.01M4 18h.01" />
-  </Icon>
-);
+const toneClasses: Record<StatusTone, { disc: string; halo: string; text: string }> = {
+  good: { disc: "bg-good", halo: "bg-good-soft", text: "text-good" },
+  bad: { disc: "bg-bad", halo: "bg-bad-soft", text: "text-bad" },
+  warn: { disc: "bg-warn", halo: "bg-warn-soft", text: "text-warn" },
+  info: { disc: "bg-info", halo: "bg-info-soft", text: "text-info" },
+};
 
-export const ArrowRightIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M5 12h14M13 6l6 6-6 6" />
-  </Icon>
-);
+const sizeClasses = {
+  sm: { disc: "size-5", icon: "size-3.5" },
+  md: { disc: "size-6", icon: "size-4" },
+  lg: { disc: "size-13", icon: "size-6.5" },
+} as const;
 
-export const ArrowLeftIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M19 12H5M11 18l-6-6 6-6" />
-  </Icon>
-);
-
-export const CheckIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M20 6 9 17l-5-5" />
-  </Icon>
-);
-
-export const XIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M18 6 6 18M6 6l12 12" />
-  </Icon>
-);
-
-export const PlusIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M12 5v14M5 12h14" />
-  </Icon>
-);
-
-export const MinusIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M5 12h14" />
-  </Icon>
-);
-
-export const PencilIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-  </Icon>
-);
-
-export const AlertIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <circle cx="12" cy="12" r="10" />
-    <path d="M12 8v4M12 16h.01" />
-  </Icon>
-);
-
-export const InfoIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <circle cx="12" cy="12" r="10" />
-    <path d="M12 16v-4M12 8h.01" />
-  </Icon>
-);
-
-export const RefreshIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-    <path d="M21 3v5h-5" />
-    <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
-    <path d="M8 16H3v5" />
-  </Icon>
-);
-
-export const TrashIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-  </Icon>
-);
-
-export const BookIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
-  </Icon>
-);
-
-export const FlameIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5Z" />
-  </Icon>
-);
-
-export const HeartIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-  </Icon>
-);
-
-export const LinkIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-  </Icon>
-);
-
-export const SparkleIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z" />
-  </Icon>
-);
-
-export const SearchFoodIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <circle cx="11" cy="11" r="8" />
-    <path d="m21 21-4.3-4.3" />
-  </Icon>
-);
+export function StatusIcon({
+  kind,
+  tone,
+  size = "md",
+  label,
+  className = "",
+}: {
+  kind: StatusKind;
+  tone: StatusTone;
+  size?: keyof typeof sizeClasses;
+  /** What the status means, for screen readers. Omit only when nearby text says it. */
+  label?: string;
+  className?: string;
+}) {
+  const t = toneClasses[tone];
+  const s = sizeClasses[size];
+  const circled = kind === "alert" || kind === "info";
+  const a11y = label ? { role: "img", "aria-label": label } : { "aria-hidden": true };
+  const disc = (
+    <span
+      // print-color-adjust: keep the disc colour when printing, or a white tick prints on white.
+      className={`inline-flex ${s.disc} shrink-0 items-center justify-center rounded-full [print-color-adjust:exact] ${
+        circled ? `${t.halo} ${t.text}` : `${t.disc} text-surface`
+      } ${size === "lg" ? "" : className}`}
+      {...(size === "lg" ? {} : a11y)}
+    >
+      <Icon name={kind} className={circled ? s.disc : s.icon} />
+    </span>
+  );
+  if (size !== "lg") return disc;
+  return (
+    <span
+      className={`inline-flex size-20 shrink-0 items-center justify-center rounded-full [print-color-adjust:exact] ${t.halo} ${className}`}
+      {...a11y}
+    >
+      {disc}
+    </span>
+  );
+}
 
 export function Spinner({ className = "size-5" }: { className?: string }) {
   return (
