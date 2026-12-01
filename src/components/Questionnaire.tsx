@@ -86,7 +86,11 @@ export function Questionnaire({
           <span className="font-medium text-muted">
             Question <span className="text-ink">{step + 1}</span> of {QUESTIONS.length}
           </span>
-          <button type="button" onClick={onCancel} className="font-medium text-muted hover:text-ink">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="font-medium text-muted hover:text-ink"
+          >
             Start over
           </button>
         </div>
