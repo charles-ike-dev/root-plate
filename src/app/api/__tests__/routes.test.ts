@@ -422,7 +422,7 @@ describe("/api/corrections", () => {
   it("lets anyone submit corrections, saved as pending", async () => {
     const res = await submit([{ original: "Tomato soup", corrected: "Harira" }], "red soup");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ saved: 1 });
+    expect(await res.json()).toEqual({ saved: 1, results: ["saved"] });
 
     const { corrections } = await routes();
     const list = await (
@@ -440,7 +440,7 @@ describe("/api/corrections", () => {
   it("does not save a correction whose old and new names match", async () => {
     const res = await submit([{ original: "Harira", corrected: " harira " }]);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ saved: 0 });
+    expect(await res.json()).toEqual({ saved: 0, results: ["same"] });
     await expect(fs.access(path.join(dir, "data", "corrections.json"))).rejects.toThrow();
   });
 
@@ -479,7 +479,28 @@ describe("/api/corrections", () => {
       { original: "Bread", corrected: "Msemen" },
     ]);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ saved: 1, refused: 1 });
+    expect(await res.json()).toEqual({ saved: 1, refused: 1, results: ["saved", "refused"] });
+  });
+
+  it("keeps what was saved when a later fix fails, and says which failed", async () => {
+    const real = fs.rename.bind(fs);
+    vi.spyOn(fs, "rename")
+      .mockImplementationOnce((a, b) => real(a, b))
+      .mockRejectedValue(Object.assign(new Error("disk error"), { code: "EIO" }));
+    const res = await submit([
+      { original: "Soup", corrected: "Harira" },
+      { original: "Bread", corrected: "Msemen" },
+    ]);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ saved: 1, refused: 1, results: ["saved", "failed"] });
+  });
+
+  it("answers 500 when every fix fails with an error", async () => {
+    vi.spyOn(fs, "rename").mockRejectedValue(
+      Object.assign(new Error("disk error"), { code: "EIO" }),
+    );
+    const res = await submit([{ original: "Soup", corrected: "Harira" }]);
+    expect(res.status).toBe(500);
   });
 
   it("answers 400 for an invalid submission", async () => {

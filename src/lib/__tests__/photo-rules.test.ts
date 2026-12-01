@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  ACCEPT_IMAGES,
-  MAX_IMAGE_BYTES,
-  PHOTO_ERRORS,
-  isAllowedType,
-  photoProblem,
-} from "@/lib/photo-rules";
+import { MAX_IMAGE_BYTES, PHOTO_ERRORS, isAllowedType, photoProblem } from "@/lib/photo-rules";
 
 describe("photo rules", () => {
   it("accepts JPEG, PNG and WebP under 5 MB", () => {
@@ -33,8 +27,7 @@ describe("photo rules", () => {
     }
   });
 
-  it("lists the same types for the file picker", () => {
-    expect(ACCEPT_IMAGES).toBe("image/jpeg,image/png,image/webp");
+  it("does not list GIF as a type the server accepts", () => {
     expect(isAllowedType("image/gif")).toBe(false);
   });
 });

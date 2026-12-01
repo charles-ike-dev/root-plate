@@ -63,6 +63,9 @@ export const NameFixSchema = z.object({
 });
 export type NameFix = z.infer<typeof NameFixSchema>;
 
+/** What happened to each fix sent to POST /api/corrections: saved, the same name twice, queue full, or an error. */
+export type FixResult = "saved" | "same" | "refused" | "failed";
+
 export const DetectionSchema = z.object({
   isFood: z.boolean().describe("False if the image shows no food or drink"),
   foods: z.array(

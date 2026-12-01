@@ -8,9 +8,6 @@
 export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export type ImageType = (typeof ALLOWED_IMAGE_TYPES)[number];
 
-/** For the file input's `accept` attribute. */
-export const ACCEPT_IMAGES = ALLOWED_IMAGE_TYPES.join(",");
-
 /** Photos must be smaller than this ("under 5 MB"). */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 

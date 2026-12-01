@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Analysis, Detection, NameFix } from "@/lib/schema";
+import type { Analysis, Detection, FixResult, NameFix } from "@/lib/schema";
 import { QUESTIONS, answerText, buildDescription, type Answers } from "@/lib/questions";
 import { resizeImage } from "@/lib/resize-image";
-import { ACCEPT_IMAGES, PHOTO_ERRORS, photoProblem } from "@/lib/photo-rules";
+import { PHOTO_ERRORS, photoProblem } from "@/lib/photo-rules";
 import { ResultCard } from "@/components/ResultCard";
 import { Disclaimer } from "@/components/Disclaimer";
 import { Questionnaire } from "@/components/Questionnaire";
@@ -128,29 +128,32 @@ export default function Home() {
     setError(null);
     try {
       let note: typeof correctionNote = null;
-      // Fixes already saved in an earlier try (say the analysis failed) aren't sent twice.
-      const fixKey = (f: NameFix) => `${f.original}=>${f.corrected}`.toLowerCase();
-      const unsaved = nameFixes?.filter((f) => !savedFixes.current.has(fixKey(f))) ?? [];
-      if (nameFixes?.length && !unsaved.length) note = "saved";
-      if (unsaved.length) {
+      if (nameFixes?.length) {
         // Saving the correction for others is best effort: this re-analysis passes the
-        // names directly, so a failed save must not block it. Say which happened.
-        note = await post<{ saved: number; refused?: number }>("/api/corrections", {
-          fixes: unsaved,
-          context: text,
-        }).then(
-          (r) => {
-            // Only when all were saved do we know which ones; a partial save is resent.
-            if (r.saved > 0 && !r.refused)
-              unsaved.forEach((f) => savedFixes.current.add(fixKey(f)));
-            if (r.saved > 0 && r.refused) return "partly-saved" as const;
-            return r.saved > 0 ? ("saved" as const) : null;
-          },
-          (err) => {
-            console.warn("The correction was not saved for other users:", err);
-            return "not-saved" as const;
-          },
-        );
+        // names directly, so a failed save must not block it. Fixes saved in an earlier
+        // try (say the analysis failed) aren't sent twice. The server trims and ignores
+        // case, and so does this key.
+        const fixKey = (f: NameFix) => `${f.original.trim()}=>${f.corrected.trim()}`.toLowerCase();
+        const unsaved = nameFixes.filter((f) => !savedFixes.current.has(fixKey(f)));
+        if (unsaved.length) {
+          await post<{ saved: number; refused?: number; results?: FixResult[] }>(
+            "/api/corrections",
+            { fixes: unsaved, context: text },
+          ).then(
+            (r) => {
+              const results =
+                r.results ?? unsaved.map(() => (r.saved > 0 && !r.refused ? "saved" : "refused"));
+              results.forEach((res, i) => {
+                if (res === "saved" || res === "same") savedFixes.current.add(fixKey(unsaved[i]));
+              });
+            },
+            (err) => console.warn("The correction was not saved for other users:", err),
+          );
+        }
+        // Say what happened to all the fixes for this meal, not only this request.
+        const done = nameFixes.filter((f) => savedFixes.current.has(fixKey(f))).length;
+        note = done === nameFixes.length ? "saved" : done > 0 ? "partly-saved" : "not-saved";
+        setCorrectionNote(note);
       }
       const form = new FormData();
       form.set("text", text);
@@ -197,14 +200,14 @@ export default function Home() {
         <input
           ref={fileRef}
           type="file"
-          accept={ACCEPT_IMAGES}
+          accept="image/*"
           className="hidden"
           onChange={(e) => pickImage(e.target.files?.[0])}
         />
         <input
           ref={cameraRef}
           type="file"
-          accept={ACCEPT_IMAGES}
+          accept="image/*"
           capture="environment"
           className="hidden"
           onChange={(e) => pickImage(e.target.files?.[0])}
