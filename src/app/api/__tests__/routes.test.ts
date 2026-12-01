@@ -1,0 +1,447 @@
+import { promises as fs } from "fs";
+import os from "os";
+import path from "path";
+import Anthropic from "@anthropic-ai/sdk";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Analysis, Detection } from "@/lib/schema";
+
+/*
+ * Route tests with a fake AI. The Anthropic client in src/lib/analyze.ts is real
+ * except for `beta.messages.parse`, which each test scripts. No network, no key.
+ */
+const { parse } = vi.hoisted(() => ({ parse: vi.fn() }));
+
+vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@anthropic-ai/sdk")>();
+  class FakeAnthropic extends real.default {
+    constructor() {
+      super({ apiKey: "test-key" });
+      Object.defineProperty(this, "beta", { value: { messages: { parse } } });
+    }
+  }
+  return { ...real, default: FakeAnthropic };
+});
+
+// --- fixtures -------------------------------------------------------------------
+
+const detection: Detection = {
+  isFood: true,
+  foods: [{ name: "Harira", confidence: "high" }],
+  description: "A bowl of tomato and lentil soup.",
+};
+
+const analysis: Analysis = {
+  notFood: false,
+  foods: [
+    {
+      name: "Harira",
+      confidence: "high",
+      portion: { description: "1 bowl", grams: 350 },
+      ingredients: [{ name: "Lentils", grams: 60, kcal: 200 }],
+      kcal: { low: 300, high: 400 },
+      nutrients: {
+        protein: 15,
+        carbs: 40,
+        fat: 8,
+        saturatedFat: 2,
+        fiber: 9,
+        sugar: 6,
+        sodium: 800,
+      },
+    },
+  ],
+  totalKcal: { low: 300, high: 400 },
+  health: { score: 8, verdict: "A filling, high-fibre soup.", pros: ["Fibre"], cons: ["Salt"] },
+  compatibility: { verdict: "good", notes: [] },
+  pairings: { compatible: [], incompatible: [] },
+};
+
+const aiReturns = (parsed_output: unknown, stop_reason = "end_turn") =>
+  parse.mockResolvedValue({ parsed_output, stop_reason });
+
+const apiError = (status: number, message: string) =>
+  Anthropic.APIError.generate(
+    status,
+    { type: "error", error: { type: "api_error", message } },
+    message,
+    new Headers(),
+  );
+
+const photo = (type = "image/jpeg", bytes = 1024) =>
+  new File([new Uint8Array(bytes)], "meal.jpg", { type });
+
+function formRequest(url: string, fields: Record<string, string | File>, ip = "1.1.1.1") {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.set(k, v);
+  return new Request(`http://test${url}`, {
+    method: "POST",
+    body: form,
+    headers: { "x-forwarded-for": ip },
+  });
+}
+
+function jsonRequest(
+  url: string,
+  method: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+) {
+  return new Request(`http://test${url}`, {
+    method,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { "content-type": "application/json", "x-forwarded-for": "1.1.1.1", ...headers },
+  });
+}
+
+// Fresh route modules per test, so rate-limit counts and env-based limits start clean.
+async function routes() {
+  vi.resetModules();
+  return {
+    describe: (await import("@/app/api/describe/route")).POST,
+    analyze: (await import("@/app/api/analyze/route")).POST,
+    corrections: await import("@/app/api/corrections/route"),
+  };
+}
+
+// --- setup ----------------------------------------------------------------------
+
+let dir: string;
+
+beforeEach(async () => {
+  parse.mockReset();
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+  vi.stubEnv("ADMIN_TOKEN", "admin-secret");
+  // Corrections live in a temporary folder, never in the real data/corrections.json.
+  dir = await fs.mkdtemp(path.join(os.tmpdir(), "rootplate-routes-"));
+  vi.spyOn(process, "cwd").mockReturnValue(dir);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(async () => {
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+// --- /api/describe --------------------------------------------------------------
+
+describe("POST /api/describe", () => {
+  it("returns the detection for a normal photo", async () => {
+    aiReturns(detection);
+    const { describe: POST } = await routes();
+    const res = await POST(formRequest("/api/describe", { image: photo() }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ detection });
+    const [request] = parse.mock.calls[0];
+    expect(request.messages[0].content[0]).toMatchObject({
+      type: "image",
+      source: { type: "base64", media_type: "image/jpeg" },
+    });
+  });
+
+  it("passes 'no food found' through as isFood: false", async () => {
+    aiReturns({ isFood: false, foods: [], description: "A desk." });
+    const { describe: POST } = await routes();
+    const res = await POST(formRequest("/api/describe", { image: photo() }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).detection.isFood).toBe(false);
+  });
+
+  it("answers 400 without a photo", async () => {
+    const { describe: POST } = await routes();
+    const res = await POST(formRequest("/api/describe", {}));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Add a photo of your meal.");
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 for a file type that isn't an image", async () => {
+    const { describe: POST } = await routes();
+    const res = await POST(formRequest("/api/describe", { image: photo("application/pdf") }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/JPEG, PNG, WebP or GIF/);
+  });
+
+  it("answers 400 for a photo over 5 MB", async () => {
+    const { describe: POST } = await routes();
+    const res = await POST(
+      formRequest("/api/describe", { image: photo("image/png", 5 * 1024 * 1024 + 1) }),
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/5 MB/);
+  });
+
+  it("answers 400 for a body that isn't form data", async () => {
+    const { describe: POST } = await routes();
+    const res = await POST(jsonRequest("/api/describe", "POST", { image: "x" }));
+    expect(res.status).toBe(400);
+  });
+
+  it("answers 500 with a clear message when the server has no API key", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    const { describe: POST } = await routes();
+    const res = await POST(formRequest("/api/describe", { image: photo() }));
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toMatch(/ANTHROPIC_API_KEY/);
+  });
+});
+
+// --- /api/analyze ---------------------------------------------------------------
+
+describe("POST /api/analyze", () => {
+  it("answers 400 with neither a photo nor text", async () => {
+    const { analyze: POST } = await routes();
+    const res = await POST(formRequest("/api/analyze", { text: "   " }));
+    expect(res.status).toBe(400);
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  it("analyses text only", async () => {
+    aiReturns(analysis);
+    const { analyze: POST } = await routes();
+    const res = await POST(formRequest("/api/analyze", { text: "Meal: dinner.\nDish: harira." }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ analysis });
+    const content = parse.mock.calls[0][0].messages[0].content;
+    expect(content).toHaveLength(1);
+    expect(content[0].text).toContain("Dish: harira.");
+    expect(content[0].text).not.toContain("trust the description");
+  });
+
+  it("analyses a photo with text, and tells the AI to trust the text", async () => {
+    aiReturns(analysis);
+    const { analyze: POST } = await routes();
+    const res = await POST(formRequest("/api/analyze", { text: "harira", image: photo() }));
+    expect(res.status).toBe(200);
+    const content = parse.mock.calls[0][0].messages[0].content;
+    expect(content[0].type).toBe("image");
+    expect(content[1].text).toContain("trust the description");
+  });
+
+  it("passes the user's name fixes to the AI", async () => {
+    aiReturns(analysis);
+    const { analyze: POST } = await routes();
+    const fixes = [{ original: "Tomato soup", corrected: "Harira" }];
+    const res = await POST(
+      formRequest("/api/analyze", { text: "soup", nameFixes: JSON.stringify(fixes) }),
+    );
+    expect(res.status).toBe(200);
+    expect(parse.mock.calls[0][0].messages[0].content[0].text).toContain(
+      '"Tomato soup" is actually "Harira"',
+    );
+  });
+
+  it.each([
+    ["not JSON", "{oops"],
+    ["the wrong shape", JSON.stringify([{ original: "a" }])],
+    [
+      "more than 20 fixes",
+      JSON.stringify(Array.from({ length: 21 }, (_, i) => ({ original: `a${i}`, corrected: "b" }))),
+    ],
+  ])("answers 400 when nameFixes is %s", async (_, nameFixes) => {
+    const { analyze: POST } = await routes();
+    const res = await POST(formRequest("/api/analyze", { text: "soup", nameFixes }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Invalid corrections.");
+    expect(parse).not.toHaveBeenCalled();
+  });
+});
+
+// --- AI failures (through both AI routes) ---------------------------------------
+
+describe("AI failures", () => {
+  const cases: [string, () => void, number, RegExp][] = [
+    ["a refusal", () => aiReturns(null, "refusal"), 422, /declined/],
+    ["an answer cut off at the token limit", () => aiReturns(null, "max_tokens"), 422, /too long/],
+    ["an unexpected format", () => aiReturns(null), 422, /unexpected format/],
+    [
+      "an AI rate limit",
+      () => parse.mockRejectedValue(apiError(429, "rate limited")),
+      429,
+      /Too many requests/,
+    ],
+    [
+      "an invalid API key",
+      () => parse.mockRejectedValue(apiError(401, "invalid x-api-key")),
+      500,
+      /valid ANTHROPIC_API_KEY/,
+    ],
+    [
+      "an AI outage",
+      () => parse.mockRejectedValue(apiError(529, "overloaded")),
+      502,
+      /AI service had a problem/,
+    ],
+    [
+      "an unexpected error",
+      () => parse.mockRejectedValue(new Error("socket hang up")),
+      500,
+      /Something went wrong/,
+    ],
+  ];
+
+  it.each(cases)("analyze: %s", async (_, setUp, status, message) => {
+    setUp();
+    const { analyze: POST } = await routes();
+    const res = await POST(formRequest("/api/analyze", { text: "harira" }));
+    expect(res.status).toBe(status);
+    expect((await res.json()).error).toMatch(message);
+  });
+
+  it.each(cases)("describe: %s", async (_, setUp, status, message) => {
+    setUp();
+    const { describe: POST } = await routes();
+    const res = await POST(formRequest("/api/describe", { image: photo() }));
+    expect(res.status).toBe(status);
+    expect((await res.json()).error).toMatch(message);
+  });
+});
+
+// --- rate limits ----------------------------------------------------------------
+
+describe("rate limits", () => {
+  it("answers 429 with Retry-After once a visitor passes the limit, before calling the AI", async () => {
+    vi.stubEnv("RATE_LIMIT_ANALYZE_PER_HOUR", "1");
+    aiReturns(analysis);
+    const { analyze: POST } = await routes();
+    expect((await POST(formRequest("/api/analyze", { text: "soup" }))).status).toBe(200);
+    const res = await POST(formRequest("/api/analyze", { text: "soup" }));
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
+
+  it("limits corrections per visitor too", async () => {
+    vi.stubEnv("RATE_LIMIT_CORRECTIONS_PER_HOUR", "1");
+    const { corrections } = await routes();
+    const body = { fixes: [{ original: "Soup", corrected: "Harira" }] };
+    expect((await corrections.POST(jsonRequest("/api/corrections", "POST", body))).status).toBe(
+      200,
+    );
+    const res = await corrections.POST(jsonRequest("/api/corrections", "POST", body));
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBeTruthy();
+  });
+});
+
+// --- /api/corrections -----------------------------------------------------------
+
+describe("/api/corrections", () => {
+  const admin = { "x-admin-token": "admin-secret" };
+
+  async function submit(fixes: { original: string; corrected: string }[], context?: string) {
+    const { corrections } = await routes();
+    return corrections.POST(jsonRequest("/api/corrections", "POST", { fixes, context }));
+  }
+
+  it("lets anyone submit corrections, saved as pending", async () => {
+    const res = await submit([{ original: "Tomato soup", corrected: "Harira" }], "red soup");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ saved: 1 });
+
+    const { corrections } = await routes();
+    const list = await (
+      await corrections.GET(jsonRequest("/api/corrections", "GET", undefined, admin))
+    ).json();
+    expect(list.corrections).toHaveLength(1);
+    expect(list.corrections[0]).toMatchObject({
+      original: "Tomato soup",
+      corrected: "Harira",
+      context: "red soup",
+      status: "pending",
+    });
+  });
+
+  it("does not save a correction whose old and new names match", async () => {
+    const res = await submit([{ original: "Harira", corrected: " harira " }]);
+    expect(await res.json()).toEqual({ saved: 0 });
+  });
+
+  it("answers 400 for an invalid submission", async () => {
+    const { corrections } = await routes();
+    const res = await corrections.POST(jsonRequest("/api/corrections", "POST", { fixes: [] }));
+    expect(res.status).toBe(400);
+  });
+
+  it("answers 401 to every admin action without the right key", async () => {
+    const { corrections } = await routes();
+    const wrong = { "x-admin-token": "guess" };
+    const responses = await Promise.all([
+      corrections.GET(jsonRequest("/api/corrections", "GET")),
+      corrections.GET(jsonRequest("/api/corrections", "GET", undefined, wrong)),
+      corrections.PATCH(jsonRequest("/api/corrections?id=x", "PATCH", { status: "approved" })),
+      corrections.DELETE(jsonRequest("/api/corrections?id=x", "DELETE", undefined, wrong)),
+    ]);
+    expect(responses.map((r) => r.status)).toEqual([401, 401, 401, 401]);
+  });
+
+  it("lets an admin approve and delete, and answers 404 for an unknown id", async () => {
+    await submit([{ original: "Soup", corrected: "Harira" }]);
+    const { corrections } = await routes();
+    const list = async () =>
+      (
+        await (
+          await corrections.GET(jsonRequest("/api/corrections", "GET", undefined, admin))
+        ).json()
+      ).corrections;
+    const [c] = await list();
+
+    const approve = await corrections.PATCH(
+      jsonRequest(`/api/corrections?id=${c.id}`, "PATCH", { status: "approved" }, admin),
+    );
+    expect(approve.status).toBe(200);
+    expect((await list())[0].status).toBe("approved");
+
+    const unknown = await corrections.PATCH(
+      jsonRequest("/api/corrections?id=nope", "PATCH", { status: "approved" }, admin),
+    );
+    expect(unknown.status).toBe(404);
+
+    const del = await corrections.DELETE(
+      jsonRequest(`/api/corrections?id=${c.id}`, "DELETE", undefined, admin),
+    );
+    expect(del.status).toBe(200);
+    expect(await list()).toEqual([]);
+    const again = await corrections.DELETE(
+      jsonRequest(`/api/corrections?id=${c.id}`, "DELETE", undefined, admin),
+    );
+    expect(again.status).toBe(404);
+  });
+
+  it("answers 400 to admin actions with a missing id or bad status", async () => {
+    const { corrections } = await routes();
+    const noId = await corrections.DELETE(
+      jsonRequest("/api/corrections", "DELETE", undefined, admin),
+    );
+    const badStatus = await corrections.PATCH(
+      jsonRequest("/api/corrections?id=x", "PATCH", { status: "rejected" }, admin),
+    );
+    expect([noId.status, badStatus.status]).toEqual([400, 400]);
+  });
+
+  it("answers 500 in JSON when the corrections file is damaged", async () => {
+    await fs.mkdir(path.join(dir, "data"), { recursive: true });
+    await fs.writeFile(path.join(dir, "data", "corrections.json"), "{damaged");
+    const res = await submit([{ original: "Soup", corrected: "Harira" }]);
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBeTruthy();
+  });
+
+  it("approved corrections reach the AI prompt; pending ones don't", async () => {
+    await submit([{ original: "Tomato soup", corrected: "Harira" }]);
+    await submit([{ original: "Flatbread", corrected: "Msemen" }]);
+    const { corrections } = await routes();
+    const all = (
+      await (await corrections.GET(jsonRequest("/api/corrections", "GET", undefined, admin))).json()
+    ).corrections as { id: string; corrected: string }[];
+    const harira = all.find((c) => c.corrected === "Harira")!;
+    await corrections.PATCH(
+      jsonRequest(`/api/corrections?id=${harira.id}`, "PATCH", { status: "approved" }, admin),
+    );
+
+    aiReturns(analysis);
+    const { analyze: POST } = await routes();
+    await POST(formRequest("/api/analyze", { text: "soup" }));
+    const prompt = parse.mock.calls[0][0].messages[0].content[0].text as string;
+    expect(prompt).toContain('Shown as "Tomato soup" but it was "Harira"');
+    expect(prompt).not.toContain("Msemen");
+  });
+});
