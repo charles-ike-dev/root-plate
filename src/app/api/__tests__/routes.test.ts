@@ -163,7 +163,15 @@ describe("POST /api/describe", () => {
     const { describe: POST } = await routes();
     const res = await POST(formRequest("/api/describe", { image: photo("application/pdf") }));
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toMatch(/JPEG, PNG, WebP or GIF/);
+    expect((await res.json()).error).toMatch(/isn't a JPEG, PNG or WebP file/);
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 for a GIF, which the app no longer accepts", async () => {
+    const { describe: POST } = await routes();
+    const res = await POST(formRequest("/api/describe", { image: photo("image/gif") }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/isn't a JPEG, PNG or WebP file/);
     expect(parse).not.toHaveBeenCalled();
   });
 
@@ -173,7 +181,7 @@ describe("POST /api/describe", () => {
       formRequest("/api/describe", { image: photo("image/png", 5 * 1024 * 1024 + 1) }),
     );
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toMatch(/5 MB/);
+    expect((await res.json()).error).toMatch(/larger than 5 MB/);
     expect(parse).not.toHaveBeenCalled();
   });
 
@@ -185,12 +193,14 @@ describe("POST /api/describe", () => {
     expect(parse).not.toHaveBeenCalled();
   });
 
-  it("answers 500 with a clear message when the server has no API key", async () => {
+  it("answers 503 with a generic message when the server has no API key", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "");
     const { describe: POST } = await routes();
     const res = await POST(formRequest("/api/describe", { image: photo() }));
-    expect(res.status).toBe(500);
-    expect((await res.json()).error).toMatch(/ANTHROPIC_API_KEY/);
+    expect(res.status).toBe(503);
+    const { error } = await res.json();
+    expect(error).toBe("Analysis is unavailable right now. Please try again later.");
+    expect(error).not.toMatch(/ANTHROPIC|.env|KEY/i);
     expect(parse).not.toHaveBeenCalled();
   });
 });
@@ -206,12 +216,14 @@ describe("POST /api/analyze", () => {
     expect(parse).not.toHaveBeenCalled();
   });
 
-  it("answers 500 with a clear message when the server has no API key", async () => {
+  it("answers 503 with a generic message when the server has no API key", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "");
     const { analyze: POST } = await routes();
     const res = await POST(formRequest("/api/analyze", { text: "soup" }));
-    expect(res.status).toBe(500);
-    expect((await res.json()).error).toMatch(/ANTHROPIC_API_KEY/);
+    expect(res.status).toBe(503);
+    const { error } = await res.json();
+    expect(error).toBe("Analysis is unavailable right now. Please try again later.");
+    expect(error).not.toMatch(/ANTHROPIC|.env|KEY/i);
     expect(parse).not.toHaveBeenCalled();
   });
 
@@ -297,10 +309,10 @@ describe("AI failures", () => {
       /Too many requests/,
     ],
     [
-      "an invalid API key",
+      "an invalid API key (generic message, no setup details)",
       () => parse.mockRejectedValue(apiError(401, "invalid x-api-key")),
-      500,
-      /valid ANTHROPIC_API_KEY/,
+      503,
+      /^Analysis is unavailable right now. Please try again later.$/,
     ],
     [
       "an AI outage",
@@ -430,6 +442,25 @@ describe("/api/corrections", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ saved: 0 });
     await expect(fs.access(path.join(dir, "data", "corrections.json"))).rejects.toThrow();
+  });
+
+  it("answers 503, not a thank-you, when the review queue is full", async () => {
+    const pending = Array.from({ length: 500 }, (_, i) => ({
+      id: String(i),
+      original: `o${i}`,
+      corrected: `c${i}`,
+      context: "",
+      createdAt: "2026-01-01T00:00:00Z",
+      status: "pending",
+    }));
+    await fs.mkdir(path.join(dir, "data"), { recursive: true });
+    await fs.writeFile(path.join(dir, "data", "corrections.json"), JSON.stringify(pending));
+    const res = await submit([{ original: "Soup", corrected: "Harira" }]);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      error: "We can't take more corrections right now, so yours wasn't saved.",
+      saved: 0,
+    });
   });
 
   it("answers 400 for an invalid submission", async () => {

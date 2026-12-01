@@ -3,7 +3,6 @@
  * larger than 5 MB, and Claude does not need more than ~1568 px per side.
  */
 export async function resizeImage(file: File, maxSide = 1568): Promise<File> {
-  if (file.type === "image/gif") return file;
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   if (scale === 1 && file.size < 4 * 1024 * 1024) return file;

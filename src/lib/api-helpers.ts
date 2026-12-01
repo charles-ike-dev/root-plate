@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
-import { AnalysisError, ALLOWED_IMAGE_TYPES, type ImageType } from "./analyze";
+import { AnalysisError } from "./analyze";
+import { photoProblem, type ImageType } from "./photo-rules";
 
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+/** What visitors see when the server can't reach the AI. Details go to the log only. */
+export const UNAVAILABLE = "Analysis is unavailable right now. Please try again later.";
 
 export function missingKeyResponse() {
   if (process.env.ANTHROPIC_API_KEY) return null;
-  return NextResponse.json(
-    { error: "The server has no ANTHROPIC_API_KEY. Add it to .env.local and restart." },
-    { status: 500 },
-  );
+  console.error("ANTHROPIC_API_KEY is not set. Add it to .env.local (or the host's settings).");
+  return NextResponse.json({ error: UNAVAILABLE }, { status: 503 });
 }
 
 /** Reads the optional "image" field of a form and validates it. */
@@ -21,20 +21,9 @@ export async function readImage(
 > {
   const file = form.get("image");
   if (!(file instanceof File) || file.size === 0) return { ok: true, image: null };
-  if (!ALLOWED_IMAGE_TYPES.includes(file.type as ImageType)) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { error: "Use a JPEG, PNG, WebP or GIF image." },
-        { status: 400 },
-      ),
-    };
-  }
-  if (file.size > MAX_IMAGE_BYTES) {
-    return {
-      ok: false,
-      response: NextResponse.json({ error: "Image must be 5 MB or smaller." }, { status: 400 }),
-    };
+  const problem = photoProblem(file);
+  if (problem) {
+    return { ok: false, response: NextResponse.json({ error: problem }, { status: 400 }) };
   }
   return {
     ok: true,
@@ -50,11 +39,8 @@ export function errorResponse(err: unknown) {
     return NextResponse.json({ error: err.message }, { status: 422 });
   }
   if (err instanceof Anthropic.AuthenticationError) {
-    console.error(err);
-    return NextResponse.json(
-      { error: "Server is missing a valid ANTHROPIC_API_KEY." },
-      { status: 500 },
-    );
+    console.error("The Anthropic API rejected ANTHROPIC_API_KEY:", err);
+    return NextResponse.json({ error: UNAVAILABLE }, { status: 503 });
   }
   if (err instanceof Anthropic.RateLimitError) {
     return NextResponse.json(
