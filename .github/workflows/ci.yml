@@ -8,7 +8,7 @@ on:
 # A newer push to a pull request cancels its older run. Runs on main and dev
 # always finish, so every merge commit gets a result.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -57,7 +57,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Fail unless every matrix job passed
-        if: needs.checks.result != 'success'
+        # A run cancelled by a newer push is not a failure.
+        if: needs.checks.result != 'success' && needs.checks.result != 'cancelled'
         run: |
           echo "checks finished with: ${{ needs.checks.result }}"
           exit 1
