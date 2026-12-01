@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { Correction, CorrectionStatus } from "@/lib/corrections";
-import { Card, ErrorBanner, SiteHeader, btn } from "@/components/ui";
+import { Card, ErrorBanner, SiteHeader } from "@/components/ui";
+import { Button } from "@/components/Button";
 import { ArrowLeftIcon, ArrowRightIcon, BookIcon, CheckIcon, TrashIcon } from "@/components/icons";
 
 const KEY_STORAGE = "rootplate-admin-key";
@@ -126,9 +127,9 @@ export default function CorrectionsPage() {
                 aria-label="Admin key"
                 className="w-full rounded-xl border border-line-strong bg-surface px-4 py-3 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15"
               />
-              <button type="submit" disabled={!keyInput.trim()} className={`${btn.primary} w-full`}>
+              <Button type="submit" disabled={!keyInput.trim()} className="w-full">
                 Unlock
-              </button>
+              </Button>
             </form>
           </Card>
         ) : items === null ? (
