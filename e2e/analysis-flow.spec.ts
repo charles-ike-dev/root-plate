@@ -11,7 +11,12 @@ async function uploadPhoto(page: Page) {
 
 /** Answers every question with the given choices or text, then opens Review. */
 async function answerQuestions(page: Page) {
-  const choose = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  // Single-choice questions are radio groups, multiple-choice ones checkbox groups.
+  const choose = (name: string) =>
+    page
+      .getByRole("radio", { name, exact: true })
+      .or(page.getByRole("checkbox", { name, exact: true }))
+      .click();
   const next = () => page.getByRole("button", { name: /^(Next|Skip|Review answers)$/ }).click();
 
   await choose("Dinner");
@@ -225,4 +230,69 @@ test("the file picker offers any image, so other formats can be converted", asyn
   for (const input of await page.locator('input[type="file"]').all()) {
     await expect(input).toHaveAttribute("accept", "image/*");
   }
+});
+
+test("options are radio and checkbox groups that work with the keyboard", async ({ page }) => {
+  await fakeApi(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: /No photo\? Answer a few questions/ }).click();
+
+  // Question 1 is single choice: a radio group with one tab stop; arrows move and select.
+  const meal = page.getByRole("radiogroup", { name: "What kind of meal is this?" });
+  await expect(meal.getByRole("radio")).toHaveCount(6);
+  await meal.getByRole("radio", { name: "Breakfast" }).click();
+  await expect(meal.getByRole("radio", { name: "Breakfast" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.keyboard.press("ArrowRight");
+  await expect(meal.getByRole("radio", { name: "Lunch" })).toBeFocused();
+  await expect(meal.getByRole("radio", { name: "Lunch" })).toHaveAttribute("aria-checked", "true");
+  await expect(meal.getByRole("radio", { name: "Breakfast" })).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+  await expect(meal.getByRole("radio", { name: "Lunch" })).toHaveAttribute("tabindex", "0");
+  await expect(meal.getByRole("radio", { name: "Dinner" })).toHaveAttribute("tabindex", "-1");
+  // Space on the selected radio keeps it selected (a radio can't be unchecked).
+  await page.keyboard.press("Space");
+  await expect(meal.getByRole("radio", { name: "Lunch" })).toHaveAttribute("aria-checked", "true");
+  // ArrowDown goes to the option directly below in the grid, not the next in the row.
+  const lunch = (await meal.getByRole("radio", { name: "Lunch" }).boundingBox())!;
+  await page.keyboard.press("ArrowDown");
+  const below = (await meal.locator(":focus").boundingBox())!;
+  expect(Math.round(below.x)).toBe(Math.round(lunch.x));
+  expect(below.y).toBeGreaterThan(lunch.y);
+  await expect(meal.locator(":focus")).toHaveAttribute("aria-checked", "true");
+
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Skip" }).click();
+
+  // Question 3 is multiple choice: a checkbox group; arrows move focus, Space toggles.
+  const protein = page.getByRole("group", { name: "Which proteins are in it?" });
+  await protein.getByRole("checkbox", { name: "Chicken" }).click();
+  await page.keyboard.press("ArrowRight");
+  await expect(protein.getByRole("checkbox", { name: "Beef" })).toBeFocused();
+  await expect(protein.getByRole("checkbox", { name: "Beef" })).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+  await page.keyboard.press("Space");
+  await expect(protein.getByRole("checkbox", { name: "Beef" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(protein.getByRole("checkbox", { name: "Chicken" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  // Enter does not toggle a checkbox (Space does).
+  await page.keyboard.press("Enter");
+  await expect(protein.getByRole("checkbox", { name: "Beef" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  // "None" clears the other choices.
+  await protein.getByRole("checkbox", { name: "None" }).click();
+  await expect(protein.getByRole("checkbox", { checked: true })).toHaveCount(1);
 });

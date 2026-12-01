@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   QUESTIONS,
   NONE,
@@ -9,16 +9,10 @@ import {
   isAnswered,
   type Answers,
 } from "@/lib/questions";
-import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from "./icons";
+import { ArrowLeftIcon, ArrowRightIcon } from "./icons";
+import { OptionGroup } from "./Option";
 import { Card } from "./ui";
 import { Button } from "./Button";
-
-const chip = (on: boolean) =>
-  `inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-small font-medium transition active:scale-[0.97] ${
-    on
-      ? "border-brand bg-brand-soft text-brand-strong"
-      : "border-line-strong bg-surface text-ink hover:border-brand/50 hover:bg-surface-2"
-  }`;
 
 export function Questionnaire({
   initial,
@@ -36,6 +30,8 @@ export function Questionnaire({
   const [answers, setAnswers] = useState<Answers>(initial);
   const [step, setStep] = useState(initialStep);
   const [warn, setWarn] = useState<string | null>(null);
+  const promptId = useId();
+  const hintId = useId();
   const q = QUESTIONS[step];
   const a = answers[q.id] ?? emptyAnswer();
   const last = step === QUESTIONS.length - 1;
@@ -47,7 +43,8 @@ export function Questionnaire({
 
   function toggle(option: string) {
     if (q.kind === "single") {
-      set({ choices: a.choices[0] === option ? [] : [option] });
+      // Choosing again keeps it chosen, except where a typed answer can replace it.
+      set({ choices: q.allowOther && a.choices[0] === option ? [] : [option] });
       return;
     }
     if (a.choices.includes(option)) {
@@ -111,8 +108,10 @@ export function Questionnaire({
 
       <div key={step} className="animate-rise space-y-5">
         <div>
-          <h2 className="text-h2">{q.prompt}</h2>
-          <p className="mt-1 text-small text-muted">
+          <h2 id={promptId} className="text-h2">
+            {q.prompt}
+          </h2>
+          <p id={hintId} className="mt-1 text-small text-muted">
             {q.kind === "multi"
               ? "Select all that apply."
               : q.kind === "single"
@@ -124,23 +123,15 @@ export function Questionnaire({
         </div>
 
         {q.options && (
-          <div className="flex flex-wrap gap-2">
-            {q.options.map((o) => {
-              const on = a.choices.includes(o);
-              return (
-                <button
-                  key={o}
-                  type="button"
-                  aria-pressed={on}
-                  className={chip(on)}
-                  onClick={() => toggle(o)}
-                >
-                  {on && <CheckIcon className="size-4" />}
-                  {o}
-                </button>
-              );
-            })}
-          </div>
+          <OptionGroup
+            type={q.kind === "single" ? "single" : "multi"}
+            options={q.options}
+            selected={a.choices}
+            onSelect={toggle}
+            aria-labelledby={promptId}
+            aria-describedby={hintId}
+            deselectable={q.kind === "single" && q.allowOther}
+          />
         )}
 
         {(q.kind === "text" || q.allowOther) && (
