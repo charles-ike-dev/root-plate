@@ -26,17 +26,10 @@ const correctionsFile = () => path.join(process.cwd(), "data", "corrections.json
 /** Stop accepting new corrections when this many are waiting for review. */
 const MAX_PENDING = 500;
 
-const isEntry = (c: unknown): c is Correction =>
-  typeof c === "object" &&
-  c !== null &&
-  typeof (c as Correction).original === "string" &&
-  typeof (c as Correction).corrected === "string";
-
 /**
  * Reads every correction. A missing or empty file means there are none yet. A file
- * with content that isn't valid JSON is an error and is thrown: returning [] would
- * let the next save overwrite every saved correction. Entries without an original
- * and corrected name are skipped.
+ * with content that isn't a JSON list is an error and is thrown: returning [] would
+ * let the next save overwrite every saved correction.
  */
 export async function listCorrections(): Promise<Correction[]> {
   let text: string;
@@ -46,15 +39,13 @@ export async function listCorrections(): Promise<Correction[]> {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw err;
   }
+  // Some Windows tools save files with a byte-order mark, which JSON.parse rejects.
+  text = text.replace(/^﻿/, "");
   if (!text.trim()) return [];
   const raw: unknown = JSON.parse(text);
   if (!Array.isArray(raw)) throw new Error("corrections.json does not hold a list.");
-  return raw.filter(isEntry).map((c) => ({
-    ...c,
-    context: typeof c.context === "string" ? c.context : "",
-    // Corrections saved before the review step existed were the owner's own: keep them live.
-    status: c.status ?? "approved",
-  }));
+  // Corrections saved before the review step existed were the owner's own: keep them live.
+  return (raw as Correction[]).map((c) => ({ ...c, status: c.status ?? "approved" }));
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -63,6 +54,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * Writes a temporary file, then renames it, so a crash mid-write can't leave a cut-off
  * file. On Windows the rename can fail for a moment while antivirus or the indexer
  * holds a file, so it is retried, and the temporary file is removed if it still fails.
+ * If the process is killed between the write and the rename, a *.tmp file is left in
+ * data/; it is harmless and can be deleted. (The database move in ROO-22 ends this.)
  */
 async function save(all: Correction[]) {
   const file = correctionsFile();
