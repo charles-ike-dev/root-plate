@@ -43,7 +43,8 @@ export function Questionnaire({
 
   function toggle(option: string) {
     if (q.kind === "single") {
-      set({ choices: [option] }); // a radio: choosing again keeps it chosen
+      // Choosing again keeps it chosen, except where a typed answer can replace it.
+      set({ choices: q.allowOther && a.choices[0] === option ? [] : [option] });
       return;
     }
     if (a.choices.includes(option)) {
@@ -129,6 +130,7 @@ export function Questionnaire({
             onSelect={toggle}
             aria-labelledby={promptId}
             aria-describedby={hintId}
+            deselectable={q.kind === "single" && q.allowOther}
           />
         )}
 

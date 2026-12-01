@@ -3,6 +3,16 @@
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { CheckIcon } from "./icons";
 
+/** One option row: its value, label, and optional second line and trailing value. */
+export type OptionItem = {
+  value: string;
+  label?: ReactNode;
+  /** Optional second line under the label. */
+  description?: ReactNode;
+  /** Optional value at the end of the row, such as a price. */
+  trailing?: ReactNode;
+};
+
 /**
  * Option rows from Figma Foundations (Option/Default, Option/Selected), as a group:
  * - type "single": a radio group. One tab stop; arrow keys move and select.
@@ -13,21 +23,13 @@ import { CheckIcon } from "./icons";
  * The group only reports clicks (`onSelect(value)`); the parent decides what selecting
  * means, for example that "None" clears the other choices.
  */
-export type OptionItem = {
-  value: string;
-  label?: ReactNode;
-  /** Optional second line under the label. */
-  description?: ReactNode;
-  /** Optional value at the end of the row, such as a price. */
-  trailing?: ReactNode;
-};
-
 export function OptionGroup({
   type,
   options,
   selected,
   onSelect,
   className = "grid grid-cols-2 gap-3 sm:grid-cols-3",
+  deselectable = false,
   ...aria
 }: {
   type: "single" | "multi";
@@ -35,6 +37,11 @@ export function OptionGroup({
   selected: readonly string[];
   onSelect: (value: string) => void;
   className?: string;
+  /**
+   * Single choice only: let the chosen option be unchosen again. For optional answers
+   * with a free-text alternative, such as a portion size or an exact amount.
+   */
+  deselectable?: boolean;
   /** For a hint such as "Select all that apply." */
   "aria-describedby"?: string;
 } & ({ "aria-label": string } | { "aria-labelledby": string })) {
@@ -47,9 +54,10 @@ export function OptionGroup({
     items.findIndex((o) => selected.includes(o.value)),
   );
 
-  // A radio can't be unchecked: choosing the selected option again does nothing.
+  // A radio can't be unchecked: choosing the selected option again does nothing,
+  // unless the group is deselectable.
   function choose(value: string) {
-    if (single && selected.includes(value)) return;
+    if (single && !deselectable && selected.includes(value)) return;
     onSelect(value);
   }
 
@@ -72,6 +80,11 @@ export function OptionGroup({
 
   function onKeyDown(e: KeyboardEvent, i: number) {
     if (e.altKey || e.ctrlKey || e.metaKey) return; // leave browser shortcuts alone
+    // Checkboxes toggle with Space only, as in the ARIA pattern; Enter does nothing.
+    if (!single && e.key === "Enter") {
+      e.preventDefault();
+      return;
+    }
     let next: number;
     if (e.key === "ArrowRight") next = (i + 1) % items.length;
     else if (e.key === "ArrowLeft") next = (i - 1 + items.length) % items.length;
@@ -82,8 +95,8 @@ export function OptionGroup({
     else return;
     e.preventDefault();
     refs.current[next]?.focus();
-    // In a radio group, moving with the arrows also selects.
-    if (single) choose(items[next].value);
+    // In a radio group, moving with the arrows also selects (never unselects).
+    if (single && !selected.includes(items[next].value)) onSelect(items[next].value);
   }
 
   return (
