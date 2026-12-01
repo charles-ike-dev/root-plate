@@ -26,10 +26,17 @@ const correctionsFile = () => path.join(process.cwd(), "data", "corrections.json
 /** Stop accepting new corrections when this many are waiting for review. */
 const MAX_PENDING = 500;
 
+const isEntry = (c: unknown): c is Correction =>
+  typeof c === "object" &&
+  c !== null &&
+  typeof (c as Correction).original === "string" &&
+  typeof (c as Correction).corrected === "string";
+
 /**
- * Reads every correction. A missing file means there are none yet. Any other error,
- * such as a damaged file, is thrown: returning [] would let the next save overwrite
- * every saved correction.
+ * Reads every correction. A missing or empty file means there are none yet. A file
+ * with content that isn't valid JSON is an error and is thrown: returning [] would
+ * let the next save overwrite every saved correction. Entries without an original
+ * and corrected name are skipped.
  */
 export async function listCorrections(): Promise<Correction[]> {
   let text: string;
@@ -39,9 +46,15 @@ export async function listCorrections(): Promise<Correction[]> {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw err;
   }
-  const raw = JSON.parse(text) as Correction[];
-  // Corrections saved before the review step existed were the owner's own: keep them live.
-  return raw.map((c) => ({ ...c, status: c.status ?? "approved" }));
+  if (!text.trim()) return [];
+  const raw: unknown = JSON.parse(text);
+  if (!Array.isArray(raw)) throw new Error("corrections.json does not hold a list.");
+  return raw.filter(isEntry).map((c) => ({
+    ...c,
+    context: typeof c.context === "string" ? c.context : "",
+    // Corrections saved before the review step existed were the owner's own: keep them live.
+    status: c.status ?? "approved",
+  }));
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -55,7 +68,12 @@ async function save(all: Correction[]) {
   const file = correctionsFile();
   await fs.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(all, null, 2));
+  try {
+    await fs.writeFile(tmp, JSON.stringify(all, null, 2));
+  } catch (err) {
+    await fs.rm(tmp, { force: true });
+    throw err;
+  }
   for (let attempt = 0; ; attempt++) {
     try {
       await fs.rename(tmp, file);

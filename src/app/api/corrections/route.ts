@@ -9,15 +9,7 @@ import {
 import { NameFixSchema } from "@/lib/schema";
 import { adminOnly } from "@/lib/admin";
 import { rateLimit } from "@/lib/rate-limit";
-
-/** The store can't be read or written, for example a damaged file. Answer with JSON, not a bare 500. */
-function storeError(err: unknown) {
-  console.error("Corrections store error:", err);
-  return NextResponse.json(
-    { error: "Corrections can't be read or saved right now. Please try again later." },
-    { status: 500 },
-  );
-}
+import { errorResponse } from "@/lib/api-helpers";
 
 /** Admin: list every correction, newest first. */
 export async function GET(req: Request) {
@@ -27,7 +19,7 @@ export async function GET(req: Request) {
     const all = await listCorrections();
     return NextResponse.json({ corrections: all.reverse() });
   } catch (err) {
-    return storeError(err);
+    return errorResponse(err);
   }
 }
 
@@ -56,7 +48,7 @@ export async function POST(req: Request) {
       if (entry) saved++;
     }
   } catch (err) {
-    return storeError(err);
+    return errorResponse(err);
   }
   return NextResponse.json({ saved });
 }
@@ -76,7 +68,7 @@ export async function PATCH(req: Request) {
     const ok = await setCorrectionStatus(id, parsed.data.status);
     return NextResponse.json({ ok }, { status: ok ? 200 : 404 });
   } catch (err) {
-    return storeError(err);
+    return errorResponse(err);
   }
 }
 
@@ -90,6 +82,6 @@ export async function DELETE(req: Request) {
     const ok = await deleteCorrection(id);
     return NextResponse.json({ ok }, { status: ok ? 200 : 404 });
   } catch (err) {
-    return storeError(err);
+    return errorResponse(err);
   }
 }
