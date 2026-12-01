@@ -103,6 +103,7 @@ test("fix a food name on the results and see the new analysis", async ({ page })
   await expect(page.getByRole("button", { name: "Wrong name?" })).toBeVisible();
   await expectResult(page, "Harira");
   await expect(page.getByRole("heading", { name: "Tomato soup" })).toHaveCount(0);
+  await expect(page.getByRole("status")).toContainText("Your corrected names were sent for review");
   expect(calls.corrections).toHaveLength(1);
   expect(calls.corrections[0].postDataJSON()).toMatchObject({
     fixes: [{ original: "Tomato soup", corrected: "Harira" }],
@@ -131,4 +132,97 @@ test("error journey: the analysis fails, then trying again works", async ({ page
   await expectResult(page, "Harira");
   await expect(errorBanner).toHaveCount(0);
   expect(calls.analyze).toHaveLength(2);
+});
+
+test("a correction the server can't take is never confirmed", async ({ page }) => {
+  const calls = await fakeApi(page, {
+    analyze: [
+      { json: { analysis: analysisFor(["Tomato soup"]) } },
+      { json: { analysis: analysisFor(["Harira"]) } },
+    ],
+    corrections: [
+      {
+        status: 503,
+        json: {
+          error: "We can't take more corrections right now, so yours wasn't saved.",
+          saved: 0,
+        },
+      },
+    ],
+  });
+  await page.goto("/");
+  await uploadPhoto(page);
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expectResult(page, "Tomato soup");
+
+  await page.getByRole("button", { name: "Wrong name?" }).click();
+  await page.getByRole("textbox", { name: "Correct name for Tomato soup" }).fill("Harira");
+  await page.getByRole("button", { name: "Save and re-analyze" }).click();
+
+  await expect.poll(() => calls.analyze.length).toBe(2);
+  await expect(page.getByRole("status")).toContainText("couldn't send them for review");
+  await expect(page.getByText(/sent for review, so the app can learn/)).toHaveCount(0);
+  await expectResult(page, "Harira");
+});
+
+test("an unreadable 6 MB GIF is refused in the browser with the reason, and nothing is uploaded", async ({
+  page,
+}) => {
+  const calls = await fakeApi(page);
+  await page.goto("/");
+  await page.locator('input[type="file"]:not([capture])').setInputFiles({
+    name: "meal.gif",
+    mimeType: "image/gif",
+    buffer: Buffer.alloc(6 * 1024 * 1024),
+  });
+  await expect(
+    page.getByRole("alert").filter({ hasText: "That photo can't be used" }),
+  ).toContainText("isn't a JPEG, PNG or WebP file");
+  expect(calls.describe).toHaveLength(0);
+});
+
+test("a readable GIF is converted to JPEG in the browser and uploaded", async ({ page }) => {
+  const calls = await fakeApi(page);
+  await page.goto("/");
+  await page.locator('input[type="file"]:not([capture])').setInputFiles({
+    name: "meal.gif",
+    mimeType: "image/gif",
+    // A real 1 × 1 GIF.
+    buffer: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"),
+  });
+  await expect(page.getByText("We think this is")).toBeVisible();
+  expect(calls.describe).toHaveLength(1);
+  const sent = calls.describe[0].postData() ?? "";
+  expect(sent).toContain('filename="meal.jpg"');
+  expect(sent).toContain("Content-Type: image/jpeg");
+});
+
+test("a partial save says only some names were sent", async ({ page }) => {
+  await fakeApi(page, {
+    analyze: [
+      { json: { analysis: analysisFor(["Tomato soup", "Bread"]) } },
+      { json: { analysis: analysisFor(["Harira", "Msemen"]) } },
+    ],
+    corrections: [{ json: { saved: 1, refused: 1, results: ["saved", "refused"] } }],
+  });
+  await page.goto("/");
+  await uploadPhoto(page);
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expectResult(page, "Tomato soup");
+
+  await page.getByRole("button", { name: "Wrong name?" }).first().click();
+  await page.getByRole("textbox", { name: "Correct name for Tomato soup" }).fill("Harira");
+  await page.getByRole("button", { name: "Wrong name?" }).click();
+  await page.getByRole("textbox", { name: "Correct name for Bread" }).fill("Msemen");
+  await page.getByRole("button", { name: "Save and re-analyze" }).click();
+
+  await expect(page.getByRole("status")).toContainText("Some were sent for review");
+  await expectResult(page, "Harira");
+});
+
+test("the file picker offers any image, so other formats can be converted", async ({ page }) => {
+  await page.goto("/");
+  for (const input of await page.locator('input[type="file"]').all()) {
+    await expect(input).toHaveAttribute("accept", "image/*");
+  }
 });

@@ -8,6 +8,7 @@ import {
   type NameFix,
 } from "./schema";
 import { relevantCorrections } from "./corrections";
+import type { ImageType } from "./photo-rules";
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY
 
@@ -26,8 +27,7 @@ function effort(level: "low" | "medium") {
   return LEGACY_MODEL ? {} : { effort: level };
 }
 
-export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
-export type ImageType = (typeof ALLOWED_IMAGE_TYPES)[number];
+export { ALLOWED_IMAGE_TYPES, type ImageType } from "./photo-rules";
 
 const SYSTEM = `You are a nutrition analyst inside a food analysis app.
 The user sends a photo of a meal, a text description, or both. Identify every distinct food, break each one into its raw ingredients, and estimate weights and calories.
