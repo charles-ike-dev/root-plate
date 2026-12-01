@@ -1,0 +1,48 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+@AGENTS.md
+
+## Project
+
+Rootplate ("Good health starts on your plate"): a Next.js 16 app (package name `rootplate`). The user uploads a photo of a meal or answers a questionnaire, and Claude returns its foods, ingredients with grams and calories, nutrients, a health score, compatibility notes and food pairings. The product plan is in `Food Health MVP plan.pdf`. The UI design is in Figma: https://www.figma.com/design/3tUSD4GCY8N8wrM84gvnb7 (fileKey `3tUSD4GCY8N8wrM84gvnb7`).
+
+Next.js 16.4 with React 19.3, Tailwind CSS 4 (loaded through the `@tailwindcss/turbopack` loader in `next.config.ts`), Zod 4 and `@anthropic-ai/sdk`. `next.config.ts` turns on `cacheComponents` and `partialPrefetching`. As AGENTS.md says, check `node_modules/next/dist/docs/` before using Next.js APIs. For example, `layout.tsx` uses the global `LayoutProps<"/">` type.
+
+## Commands
+
+```bash
+npm install
+cp .env.example .env.local   # set ANTHROPIC_API_KEY
+npm run dev                  # http://localhost:3000
+npm run build
+npm run lint                 # ESLint 9 flat config (next core-web-vitals + typescript)
+npx tsc --noEmit             # type check
+```
+
+There is no test framework or test suite yet.
+
+Environment variables (see `.env.example`): `ANTHROPIC_API_KEY` (required), `ANTHROPIC_MODEL` (default `claude-opus-5-5`), `ADMIN_TOKEN` (required in production for `/corrections`), and `RATE_LIMIT_*_PER_HOUR` / `DAILY_AI_CALL_LIMIT`.
+
+## Architecture
+
+**Client flow.** `src/app/page.tsx` is one client component that runs a step machine: `start → confirm → result` when the user takes a photo and accepts the detection, otherwise `start → questions → review → result`. Before upload, the browser shrinks photos to 1568 px at most (`lib/resize-image.ts`). The questions are defined in `lib/questions.ts`, and `buildDescription` turns the answers into the text description sent to the API. The user cannot type free text about the meal. `ResultCard` rescales portions, calories and nutrients in the browser, with no new AI call.
+
+**API routes** (`src/app/api/*/route.ts`). Every route follows the same pattern: first `rateLimit(req, route)`, then `missingKeyResponse()`, then it parses the `FormData`/JSON body with Zod, calls a function in `lib/`, and maps errors through `errorResponse()` in `lib/api-helpers.ts`. `AnalysisError` maps to 422, and Anthropic SDK errors map to 500, 429 or 502.
+- `describe`: a quick photo check. It calls `detectFood` and returns a `Detection`.
+- `analyze`: the full analysis from `text` and an optional `image`, plus optional `nameFixes` (the user's corrected food names).
+- `corrections`: POST is public and rate-limited. GET, PATCH and DELETE are admin-only (the `x-admin-token` header, checked in `lib/admin.ts`).
+
+**Claude calls** (`src/lib/analyze.ts`). Both calls use `client.beta.messages.parse` with `output_config.format: betaZodOutputFormat(Schema)`, so responses come back as typed `parsed_output` and the code never parses JSON by hand. The schemas in `lib/schema.ts` are the contract between Claude and the UI. A field's `.describe()` text acts as instructions to the model, so to change what Claude returns, edit the schema and the `SYSTEM` prompt together. A `LEGACY_MODEL` regex removes `effort` and the server-side fallback beta for older models that reject them. `checkStop` turns `refusal`/`max_tokens` stops into user-facing `AnalysisError`s.
+
+**Corrections loop** (`src/lib/corrections.ts`). Claude can't be retrained, so the app saves corrected food names and adds them to the prompt instead. Users submit corrections, which are stored as `pending` in `data/corrections.json` (gitignored, on local disk). An admin approves them at `/corrections`. `relevantCorrections()` ranks the approved ones by keyword overlap, then frequency, then recency, and adds the top 25 to every detect and analyze prompt in a `<past_corrections>` block. The user's own re-analysis gets their fixes right away through `nameFixes` / `<user_confirmed_names>`.
+
+**Known MVP limits.** Rate-limit counters (`lib/rate-limit.ts`) live in server memory, so they reset on restart and are counted per instance. Corrections are a JSON file on disk, which serverless hosts don't keep. The planned phase 2 moves to Postgres (Neon or Supabase) with Drizzle, image storage, history and sign-in.
+
+## UI conventions
+
+- Design tokens are CSS variables in `src/app/globals.css`, mapped to Tailwind names in `@theme inline` (`bg-surface`, `bg-surface-2`, `text-ink`, `text-muted`, `border-line`, `bg-brand`, `text-good`/`warn`/`bad`/`info` with `-soft` variants, `shadow-card`, `animate-rise`). Dark mode is handled only by redefining these variables, so use the token classes, not raw colors or `dark:` variants.
+- Shared primitives are in `src/components/ui.tsx`: `btn.primary`, `btn.secondary` and `btn.ghost` class strings, `Card`, `SiteHeader` and `ErrorBanner`. Icons are in `components/icons.tsx`. The font is Plus Jakarta Sans (`--font-jakarta`).
+- Every result shows the health disclaimer (`components/Disclaimer.tsx`), and calories are shown as ranges.
+- Import paths use the `@/*` alias for `src/*`.
