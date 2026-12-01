@@ -15,7 +15,11 @@ vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
   const real = await importOriginal<typeof import("@anthropic-ai/sdk")>();
   class FakeAnthropic extends real.default {
     constructor() {
-      super({ apiKey: "test-key" });
+      // Any client call other than the faked one fails at once instead of going online.
+      super({
+        apiKey: "test-key",
+        fetch: () => Promise.reject(new Error("Network is disabled in tests.")),
+      });
       Object.defineProperty(this, "beta", { value: { messages: { parse } } });
     }
   }
@@ -59,6 +63,8 @@ const analysis: Analysis = {
 const aiReturns = (parsed_output: unknown, stop_reason = "end_turn") =>
   parse.mockResolvedValue({ parsed_output, stop_reason });
 
+// The SDK is an external package (not inlined by Vitest), so this copy is the same one
+// api-helpers.ts loads after vi.resetModules(), and its `instanceof` checks match.
 const apiError = (status: number, message: string) =>
   Anthropic.APIError.generate(
     status,
@@ -185,6 +191,7 @@ describe("POST /api/describe", () => {
     const res = await POST(formRequest("/api/describe", { image: photo() }));
     expect(res.status).toBe(500);
     expect((await res.json()).error).toMatch(/ANTHROPIC_API_KEY/);
+    expect(parse).not.toHaveBeenCalled();
   });
 });
 
@@ -195,6 +202,16 @@ describe("POST /api/analyze", () => {
     const { analyze: POST } = await routes();
     const res = await POST(formRequest("/api/analyze", { text: "   " }));
     expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Add a photo or answer the questions about your meal.");
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  it("answers 500 with a clear message when the server has no API key", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    const { analyze: POST } = await routes();
+    const res = await POST(formRequest("/api/analyze", { text: "soup" }));
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toMatch(/ANTHROPIC_API_KEY/);
     expect(parse).not.toHaveBeenCalled();
   });
 
@@ -344,14 +361,18 @@ describe("rate limits", () => {
 
   it("answers 429 to everyone once all AI calls together reach the daily limit", async () => {
     vi.stubEnv("DAILY_AI_CALL_LIMIT", "2");
-    parse.mockImplementation(async (req: { output_config: unknown; system: string }) => ({
+    // Describe sends only an image and its question; analyze always sends a description.
+    type Req = { messages: { content: { type: string; text?: string }[] }[] };
+    parse.mockImplementation(async (req: Req) => ({
       stop_reason: "end_turn",
-      parsed_output: req.system.includes("look at a photo") ? detection : analysis,
+      parsed_output: req.messages[0].content.some((b) => b.text?.includes("What food is in"))
+        ? detection
+        : analysis,
     }));
     const { describe, analyze } = await routes();
-    expect(
-      (await describe(formRequest("/api/describe", { image: photo() }, "1.1.1.1"))).status,
-    ).toBe(200);
+    const first = await describe(formRequest("/api/describe", { image: photo() }, "1.1.1.1"));
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ detection });
     expect((await analyze(formRequest("/api/analyze", { text: "soup" }, "2.2.2.2"))).status).toBe(
       200,
     );
@@ -379,6 +400,8 @@ describe("rate limits", () => {
 describe("/api/corrections", () => {
   const admin = { "x-admin-token": "admin-secret" };
 
+  // Each call loads fresh modules, so the corrections write queue isn't shared between
+  // calls: always await one submit before the next (no Promise.all over submit).
   async function submit(fixes: { original: string; corrected: string }[], context?: string) {
     const { corrections } = await routes();
     return corrections.POST(jsonRequest("/api/corrections", "POST", { fixes, context }));
@@ -404,13 +427,16 @@ describe("/api/corrections", () => {
 
   it("does not save a correction whose old and new names match", async () => {
     const res = await submit([{ original: "Harira", corrected: " harira " }]);
+    expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ saved: 0 });
+    await expect(fs.access(path.join(dir, "data", "corrections.json"))).rejects.toThrow();
   });
 
   it("answers 400 for an invalid submission", async () => {
     const { corrections } = await routes();
     const res = await corrections.POST(jsonRequest("/api/corrections", "POST", { fixes: [] }));
     expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Invalid correction.");
   });
 
   it("answers 401 to every admin action without the right key", async () => {
