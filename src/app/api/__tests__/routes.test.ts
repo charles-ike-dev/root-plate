@@ -181,7 +181,7 @@ describe("POST /api/describe", () => {
       formRequest("/api/describe", { image: photo("image/png", 5 * 1024 * 1024 + 1) }),
     );
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toMatch(/larger than 5 MB/);
+    expect((await res.json()).error).toMatch(/5 MB or larger/);
     expect(parse).not.toHaveBeenCalled();
   });
 
@@ -461,6 +461,25 @@ describe("/api/corrections", () => {
       error: "We can't take more corrections right now, so yours wasn't saved.",
       saved: 0,
     });
+  });
+
+  it("reports a partial save as saved, with the number refused", async () => {
+    const pending = Array.from({ length: 499 }, (_, i) => ({
+      id: String(i),
+      original: `o${i}`,
+      corrected: `c${i}`,
+      context: "",
+      createdAt: "2026-01-01T00:00:00Z",
+      status: "pending",
+    }));
+    await fs.mkdir(path.join(dir, "data"), { recursive: true });
+    await fs.writeFile(path.join(dir, "data", "corrections.json"), JSON.stringify(pending));
+    const res = await submit([
+      { original: "Soup", corrected: "Harira" },
+      { original: "Bread", corrected: "Msemen" },
+    ]);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ saved: 1, refused: 1 });
   });
 
   it("answers 400 for an invalid submission", async () => {

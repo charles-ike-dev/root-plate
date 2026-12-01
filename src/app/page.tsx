@@ -41,7 +41,11 @@ export default function Home() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Shown after a re-analysis with corrected names: only "saved" when the server saved them.
-  const [correctionNote, setCorrectionNote] = useState<"saved" | "not-saved" | null>(null);
+  const [correctionNote, setCorrectionNote] = useState<
+    "saved" | "partly-saved" | "not-saved" | null
+  >(null);
+  // Name fixes the server has saved for this meal, so a retry doesn't send them twice.
+  const savedFixes = useRef(new Set<string>());
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -62,6 +66,7 @@ export default function Home() {
     setAnalysis(null);
     setError(null);
     setCorrectionNote(null);
+    savedFixes.current.clear();
     if (fileRef.current) fileRef.current.value = "";
     if (cameraRef.current) cameraRef.current.value = "";
   }
@@ -81,22 +86,18 @@ export default function Home() {
   async function pickImage(file: File | undefined) {
     if (!file) return;
     setError(null);
-    // Check in the browser first, so a photo that can't be used is never uploaded.
-    const wrongType = photoProblem({ type: file.type, size: 0 });
-    if (wrongType) {
-      setError(wrongType);
-      return;
-    }
+    // Resize first: it also converts readable images of other types (HEIC, AVIF, a GIF's
+    // first frame) to JPEG. Then check, so a photo that can't be used is never uploaded.
     let small: File;
     try {
       small = await resizeImage(file);
     } catch {
-      setError(PHOTO_ERRORS.unreadable);
+      setError(photoProblem({ type: file.type, size: 0 }) ?? PHOTO_ERRORS.unreadable);
       return;
     }
-    const tooBig = photoProblem(small);
-    if (tooBig) {
-      setError(tooBig);
+    const problem = photoProblem(small);
+    if (problem) {
+      setError(problem);
       return;
     }
     setImage(small);
@@ -127,14 +128,24 @@ export default function Home() {
     setError(null);
     try {
       let note: typeof correctionNote = null;
-      if (nameFixes?.length) {
+      // Fixes already saved in an earlier try (say the analysis failed) aren't sent twice.
+      const fixKey = (f: NameFix) => `${f.original}=>${f.corrected}`.toLowerCase();
+      const unsaved = nameFixes?.filter((f) => !savedFixes.current.has(fixKey(f))) ?? [];
+      if (nameFixes?.length && !unsaved.length) note = "saved";
+      if (unsaved.length) {
         // Saving the correction for others is best effort: this re-analysis passes the
         // names directly, so a failed save must not block it. Say which happened.
-        note = await post<{ saved: number }>("/api/corrections", {
-          fixes: nameFixes,
+        note = await post<{ saved: number; refused?: number }>("/api/corrections", {
+          fixes: unsaved,
           context: text,
         }).then(
-          (r) => (r.saved > 0 ? "saved" : null),
+          (r) => {
+            // Only when all were saved do we know which ones; a partial save is resent.
+            if (r.saved > 0 && !r.refused)
+              unsaved.forEach((f) => savedFixes.current.add(fixKey(f)));
+            if (r.saved > 0 && r.refused) return "partly-saved" as const;
+            return r.saved > 0 ? ("saved" as const) : null;
+          },
           (err) => {
             console.warn("The correction was not saved for other users:", err);
             return "not-saved" as const;
@@ -460,9 +471,16 @@ export default function Home() {
                   correctionNote === "saved" ? "bg-good-soft" : "bg-warn-soft"
                 }`}
               >
-                {correctionNote === "saved"
-                  ? "Thanks. Your corrected names were sent for review, so the app can learn these foods."
-                  : "We used your names for this meal, but couldn't send them for review right now."}
+                {
+                  {
+                    saved:
+                      "Thanks. Your corrected names were sent for review, so the app can learn these foods.",
+                    "partly-saved":
+                      "We used your names for this meal. Some were sent for review, but the rest couldn't be sent right now.",
+                    "not-saved":
+                      "We used your names for this meal, but couldn't send them for review right now.",
+                  }[correctionNote]
+                }
               </p>
             )}
             <ResultCard
