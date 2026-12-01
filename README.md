@@ -42,11 +42,12 @@ npm run typecheck     # generate Next.js route types, then tsc
 npm run build         # production build
 npm test              # unit tests (Vitest), no network or API key needed
 npm run test:watch    # tests in watch mode
+npm run test:e2e      # browser tests (Playwright); first run: npx playwright install chromium
 npx vitest run src/lib/__tests__/questions.test.ts   # one test file
 npx vitest run -t "Retry-After"                      # tests whose name matches
 ```
 
-Unit tests live next to the code in `__tests__` folders and end in `.test.ts`. They use a temporary folder for corrections and a fake clock for rate limits, and never call the Anthropic API. CI (`.github/workflows/ci.yml`) runs lint, type check, tests, build and the format check on every pull request on Node 24 and 26, and the `CI result` check sums them up.
+Unit tests live next to the code in `__tests__` folders and end in `.test.ts`. They use a temporary folder for corrections and a fake clock for rate limits, and never call the Anthropic API. Browser tests live in `e2e/`. They build and start the app, fake the API answers in the browser, and run on a 390 px phone size and a 1440 px desktop size. A failed run keeps a trace and screenshot in `test-results/` (`npx playwright show-trace <trace.zip>`). CI (`.github/workflows/ci.yml`) runs lint, type check, tests, build and the format check on every pull request on Node 24 and 26, and the `CI result` check sums them up.
 
 Pull requests go into `dev`. Each one links its Linear ticket and, for UI work, the Figma frame (see the pull request template).
 
