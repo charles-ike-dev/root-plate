@@ -15,6 +15,7 @@ export function TextField({
   type = "text",
   id,
   className = "",
+  "aria-describedby": extraDescribedBy,
   ...input
 }: {
   label: ReactNode;
@@ -30,7 +31,9 @@ export function TextField({
   const errorId = `${inputId}-error`;
   const [shown, setShown] = useState(false);
   const password = type === "password";
-  const describedBy = [error ? errorId : null, help ? helpId : null].filter(Boolean).join(" ");
+  const describedBy = [error ? errorId : null, help ? helpId : null, extraDescribedBy]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div className={`flex flex-col gap-1.5 ${className}`}>
@@ -48,7 +51,7 @@ export function TextField({
           // add a 1px inset ring to make the 2px border without moving the text.
           className={`w-full rounded-xl border bg-surface px-4 py-[15px] text-body text-ink transition outline-none placeholder:text-muted sm:text-body-m ${
             error
-              ? "border-bad ring-1 ring-bad ring-inset"
+              ? "border-bad ring-1 ring-bad ring-inset focus:ring-2"
               : "border-line-strong focus:border-brand focus:ring-1 focus:ring-brand focus:ring-inset"
           } disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-2 disabled:text-muted ${
             password ? "pr-20" : ""

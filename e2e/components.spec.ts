@@ -102,6 +102,33 @@ test("a drag from inside the panel that ends on the backdrop does not close it",
   await expect(dialog).toBeVisible();
 });
 
+test("onClose runs once per close, however it closes", async ({ page }) => {
+  const opener = page.getByRole("button", { name: "Open dialog" });
+  const dialog = page.getByRole("dialog", { name: "Share these results" });
+  const closes = page.getByTestId("closes");
+  await opener.click();
+  await page.keyboard.press("Escape");
+  await expect(closes).toHaveText("Dialog closed 1 times");
+  await opener.click();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(closes).toHaveText("Dialog closed 2 times");
+  await opener.click();
+  await page.mouse.click(5, 5);
+  await expect(dialog).toBeHidden();
+  await expect(closes).toHaveText("Dialog closed 3 times");
+});
+
+test("a press on the backdrop that ends inside the panel does not close it", async ({ page }) => {
+  await page.getByRole("button", { name: "Open dialog" }).click();
+  const dialog = page.getByRole("dialog", { name: "Share these results" });
+  const field = (await dialog.getByRole("textbox", { name: "Link" }).boundingBox())!;
+  await page.mouse.move(5, 5);
+  await page.mouse.down();
+  await page.mouse.move(field.x + 10, field.y + field.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+});
+
 test("an overlay can be opened again after closing", async ({ page }) => {
   const opener = page.getByRole("button", { name: "Open dialog" });
   const dialog = page.getByRole("dialog", { name: "Share these results" });

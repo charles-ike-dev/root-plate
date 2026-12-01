@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { XIcon } from "./icons";
-import { ToastAnnouncer } from "./Toast";
+import { ToastAnnouncer, useDismissToast } from "./Toast";
 
 // The page behind doesn't scroll while any overlay is open. Counted, so closing one of
 // two open overlays doesn't unlock the page under the other.
@@ -57,6 +57,10 @@ function Overlay({
   // Whether the current press started on the backdrop: a drag from inside the panel
   // that ends on the backdrop also makes a click on <dialog>, and must not close it.
   const pressOnBackdrop = useRef(false);
+  const releaseOnBackdrop = useRef(false);
+  // Set when the parent closed us, so the close event doesn't call onClose again.
+  const closingOnRequest = useRef(false);
+  const dismissToast = useDismissToast();
   const titleId = useId();
   const descriptionId = useId();
   const sheet = variant === "sheet";
@@ -65,16 +69,21 @@ function Overlay({
     const d = ref.current;
     if (!d) return;
     if (!open) {
-      if (d.open) d.close();
+      if (d.open) {
+        closingOnRequest.current = true;
+        d.close();
+      }
       return;
     }
     if (!d.open) {
       opener.current = document.activeElement as HTMLElement | null;
+      // A toast from before would sit under this overlay; this one announces new ones.
+      dismissToast();
       d.showModal();
     }
     lockScroll();
     return unlockScroll;
-  }, [open]);
+  }, [open, dismissToast]);
 
   useEffect(() => {
     const d = ref.current;
@@ -84,12 +93,13 @@ function Overlay({
       e.preventDefault();
       onCloseRef.current();
     };
-    // However it closed (our close(), a form with method="dialog", or a close the browser
-    // made without a cancel event), tell the parent, so its `open` can't stay true.
+    // If it closed without the parent asking (a form with method="dialog", or a close
+    // the browser made without a cancel event), tell the parent, so `open` can't stay true.
     const onClosed = () => {
       opener.current?.focus?.();
       opener.current = null;
-      onCloseRef.current();
+      if (closingOnRequest.current) closingOnRequest.current = false;
+      else onCloseRef.current();
     };
     d.addEventListener("cancel", onCancel);
     d.addEventListener("close", onClosed);
@@ -108,9 +118,14 @@ function Overlay({
       onPointerDown={(e) => {
         pressOnBackdrop.current = e.target === e.currentTarget;
       }}
+      onPointerUp={(e) => {
+        releaseOnBackdrop.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (pressOnBackdrop.current && e.target === e.currentTarget) onClose();
-        pressOnBackdrop.current = false;
+        const backdrop = e.target === e.currentTarget;
+        // Keyboard "clicks" have no pointer press; only real backdrop taps close.
+        if (backdrop && pressOnBackdrop.current && releaseOnBackdrop.current) onClose();
+        pressOnBackdrop.current = releaseOnBackdrop.current = false;
       }}
       className={`max-h-none bg-transparent p-0 text-ink backdrop:bg-scrim open:flex ${
         sheet
