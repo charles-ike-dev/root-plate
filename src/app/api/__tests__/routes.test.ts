@@ -200,7 +200,7 @@ describe("POST /api/describe", () => {
     expect(res.status).toBe(503);
     const { error } = await res.json();
     expect(error).toBe("Analysis is unavailable right now. Please try again later.");
-    expect(error).not.toMatch(/ANTHROPIC|.env|KEY/i);
+    expect(error).not.toMatch(/ANTHROPIC|\.env|KEY/i);
     expect(parse).not.toHaveBeenCalled();
   });
 });
@@ -223,7 +223,7 @@ describe("POST /api/analyze", () => {
     expect(res.status).toBe(503);
     const { error } = await res.json();
     expect(error).toBe("Analysis is unavailable right now. Please try again later.");
-    expect(error).not.toMatch(/ANTHROPIC|.env|KEY/i);
+    expect(error).not.toMatch(/ANTHROPIC|\.env|KEY/i);
     expect(parse).not.toHaveBeenCalled();
   });
 
@@ -312,7 +312,7 @@ describe("AI failures", () => {
       "an invalid API key (generic message, no setup details)",
       () => parse.mockRejectedValue(apiError(401, "invalid x-api-key")),
       503,
-      /^Analysis is unavailable right now. Please try again later.$/,
+      /^Analysis is unavailable right now\. Please try again later\.$/,
     ],
     [
       "an AI outage",
