@@ -1,0 +1,156 @@
+import { promises as fs } from "fs";
+import os from "os";
+import path from "path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  addCorrection,
+  deleteCorrection,
+  listCorrections,
+  relevantCorrections,
+  setCorrectionStatus,
+  type Correction,
+} from "@/lib/corrections";
+
+// Every test works in its own temporary folder, never in the real data/corrections.json.
+let dir: string;
+const file = () => path.join(dir, "data", "corrections.json");
+
+beforeEach(async () => {
+  dir = await fs.mkdtemp(path.join(os.tmpdir(), "rootplate-corrections-"));
+  vi.spyOn(process, "cwd").mockReturnValue(dir);
+});
+
+afterEach(async () => {
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+async function writeAll(all: Partial<Correction>[]) {
+  await fs.mkdir(path.dirname(file()), { recursive: true });
+  await fs.writeFile(file(), JSON.stringify(all));
+}
+
+async function approved(original: string, corrected: string, context = "") {
+  const c = (await addCorrection({ original, corrected, context }))!;
+  await setCorrectionStatus(c.id, "approved");
+  return c;
+}
+
+describe("corrections store", () => {
+  it("uses the temporary folder", async () => {
+    await addCorrection({ original: "a", corrected: "b", context: "" });
+    await expect(fs.access(file())).resolves.toBeUndefined();
+  });
+
+  it("returns an empty list when there is no file yet", async () => {
+    expect(await listCorrections()).toEqual([]);
+  });
+
+  it("saves new corrections as pending", async () => {
+    const c = await addCorrection({ original: "Soup", corrected: "Harira", context: "red soup" });
+    expect(c).toMatchObject({ original: "Soup", corrected: "Harira", status: "pending" });
+    expect(c!.id).toBeTruthy();
+    expect(await listCorrections()).toEqual([c]);
+  });
+
+  it("treats corrections saved before the review step as approved", async () => {
+    await writeAll([
+      { id: "1", original: "a", corrected: "b", context: "", createdAt: "2026-01-01T00:00:00Z" },
+    ]);
+    expect((await listCorrections())[0].status).toBe("approved");
+  });
+
+  it("approves, and deletes, by id", async () => {
+    const c = (await addCorrection({ original: "a", corrected: "b", context: "" }))!;
+    expect(await setCorrectionStatus(c.id, "approved")).toBe(true);
+    expect((await listCorrections())[0].status).toBe("approved");
+    expect(await setCorrectionStatus("missing", "approved")).toBe(false);
+
+    expect(await deleteCorrection(c.id)).toBe(true);
+    expect(await deleteCorrection(c.id)).toBe(false);
+    expect(await listCorrections()).toEqual([]);
+  });
+
+  it("refuses new corrections once 500 are waiting for review", async () => {
+    await writeAll(
+      Array.from({ length: 500 }, (_, i) => ({
+        id: String(i),
+        original: `o${i}`,
+        corrected: `c${i}`,
+        context: "",
+        createdAt: "2026-01-01T00:00:00Z",
+        status: "pending" as const,
+      })),
+    );
+    expect(await addCorrection({ original: "x", corrected: "y", context: "" })).toBeNull();
+  });
+
+  it("still accepts corrections when 500 exist but some are approved", async () => {
+    await writeAll(
+      Array.from({ length: 500 }, (_, i) => ({
+        id: String(i),
+        original: `o${i}`,
+        corrected: `c${i}`,
+        context: "",
+        createdAt: "2026-01-01T00:00:00Z",
+        status: i === 0 ? ("approved" as const) : ("pending" as const),
+      })),
+    );
+    expect(await addCorrection({ original: "x", corrected: "y", context: "" })).not.toBeNull();
+  });
+});
+
+describe("relevantCorrections", () => {
+  it("returns only approved corrections", async () => {
+    await addCorrection({ original: "Soup", corrected: "Harira", context: "" });
+    const ok = await approved("Bread", "Msemen");
+    const found = await relevantCorrections("");
+    expect(found.map((c) => c.id)).toEqual([ok.id]);
+  });
+
+  it("merges duplicates, ignoring case, and counts them", async () => {
+    await approved("Soup", "Harira");
+    await approved("soup", "harira");
+    await approved("Bread", "Msemen");
+    const found = await relevantCorrections("");
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ corrected: expect.stringMatching(/harira/i), count: 2 });
+  });
+
+  it("ranks keyword matches first, then frequency, then the newest", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    await approved("Pancake", "Msemen", "square flatbread");
+    vi.setSystemTime(new Date("2026-01-02T00:00:00Z"));
+    await approved("Stew", "Tagine");
+    await approved("Stew", "Tagine");
+    vi.setSystemTime(new Date("2026-01-03T00:00:00Z"));
+    await approved("Rice", "Couscous");
+    vi.useRealTimers();
+
+    // "flatbread" matches the Msemen context, so it comes first despite being older
+    // and rarer; then Tagine (seen twice), then Couscous (newest).
+    const ranked = await relevantCorrections("a warm flatbread with tea");
+    expect(ranked.map((c) => c.corrected)).toEqual(["Msemen", "Tagine", "Couscous"]);
+
+    // With no keyword match: frequency first, then newest.
+    const byCount = await relevantCorrections("");
+    expect(byCount.map((c) => c.corrected)).toEqual(["Tagine", "Couscous", "Msemen"]);
+  });
+
+  it("ignores words of two letters or fewer when matching", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    await approved("Egg", "Omelette");
+    vi.setSystemTime(new Date("2026-01-02T00:00:00Z"));
+    // Newer, and its context contains "an": if "an" counted, it would tie and win.
+    await approved("Stew", "Tagine", "an old family recipe");
+    vi.useRealTimers();
+    const ranked = await relevantCorrections("an egg");
+    expect(ranked.map((c) => c.corrected)).toEqual(["Omelette", "Tagine"]);
+  });
+
+  it("returns at most the limit", async () => {
+    for (let i = 0; i < 5; i++) await approved(`o${i}`, `c${i}`);
+    expect(await relevantCorrections("", 3)).toHaveLength(3);
+  });
+});
