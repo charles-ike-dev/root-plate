@@ -22,7 +22,7 @@ npm run lint                 # ESLint 9 flat config (next core-web-vitals + type
 npm run typecheck            # next typegen + tsc --noEmit (typegen creates the global LayoutProps/PageProps types)
 ```
 
-There is no test framework or test suite yet. CI (`.github/workflows/ci.yml`) runs `npm ci`, format check, lint, typecheck, tests if present, and build on every pull request and on pushes to `main` and `dev`, without an `ANTHROPIC_API_KEY`. Node is pinned to 26 in `.nvmrc`; CI tests Node 24 and 26 (`engines`: `>=24`, enforced by `engine-strict` in `.npmrc`). Branch protection should require the single `CI result` check. PRs go into `dev` and use `.github/pull_request_template.md` (Linear ticket + Figma frame). Line endings are LF (`.gitattributes`).
+There is no test framework or test suite yet. CI (`.github/workflows/ci.yml`) runs `npm ci`, then lint, typecheck, tests if present, build and format check (each runs even if an earlier one fails) on every pull request and on pushes to `main` and `dev`, without an `ANTHROPIC_API_KEY`. Node is pinned to 26 in `.nvmrc`; CI tests Node 24 and 26 (`engines`: `>=24`, enforced by `engine-strict` in `.npmrc`). Branch protection should require the single `CI result` check. PRs go into `dev` and use `.github/pull_request_template.md` (Linear ticket + Figma frame). Line endings are LF (`.gitattributes`).
 
 Environment variables (see `.env.example`): `ANTHROPIC_API_KEY` (required), `ANTHROPIC_MODEL` (default `claude-opus-5-5`), `ADMIN_TOKEN` (required in production for `/corrections`), and `RATE_LIMIT_*_PER_HOUR` / `DAILY_AI_CALL_LIMIT`.
 

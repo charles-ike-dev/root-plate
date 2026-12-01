@@ -42,18 +42,20 @@ jobs:
           restore-keys: |
             next-${{ runner.os }}-node${{ matrix.node }}-${{ hashFiles('package-lock.json') }}-
 
-      - run: npm ci
-      # Each check runs even if an earlier one failed, so one push shows every problem.
+      - id: install
+        run: npm ci
+      # After a good install, each check runs even if an earlier one failed, so one
+      # push shows every problem.
       - run: npm run lint
       - run: npm run typecheck
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: npm test --if-present
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       # No ANTHROPIC_API_KEY here on purpose: the build must not need one.
       - run: npm run build
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: npm run format:check
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
 
   # One stable check for branch protection to require, whatever the Node matrix is.
   ci-result:
