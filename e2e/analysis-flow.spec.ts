@@ -1,0 +1,127 @@
+import path from "path";
+import { expect, test, type Page } from "@playwright/test";
+import { analysisFor, fakeApi } from "./fake-api";
+
+const MEAL_PHOTO = path.join(__dirname, "fixtures", "meal.png");
+
+async function uploadPhoto(page: Page) {
+  // The visible buttons open hidden file inputs; the first one is the plain upload.
+  await page.locator('input[type="file"]:not([capture])').setInputFiles(MEAL_PHOTO);
+}
+
+/** Answers every question with the given choices or text, then opens Review. */
+async function answerQuestions(page: Page) {
+  const choose = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  const next = () => page.getByRole("button", { name: /^(Next|Skip|Review answers)$/ }).click();
+
+  await choose("Dinner");
+  await next();
+  await page.getByRole("textbox", { name: "What is the dish called?" }).fill("Harira");
+  await next();
+  await choose("Beans or lentils");
+  await next();
+  await choose("Bread");
+  await next();
+  await choose("Tomatoes");
+  await next();
+  await choose("Stewed");
+  await next();
+  await choose("Olive oil");
+  await next();
+  await choose("Medium");
+  await next();
+  await choose("Tea");
+  await next();
+  await next(); // the last question ("Anything else?") is optional
+}
+
+async function expectResult(page: Page, foodName: string) {
+  await expect(page.getByRole("heading", { name: foodName })).toBeVisible();
+  await expect(page.getByLabel(/Health score 8 out of 10/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Analyze another meal" })).toBeVisible();
+}
+
+test("photo journey: upload, confirm, results", async ({ page }) => {
+  const calls = await fakeApi(page);
+  await page.goto("/");
+
+  await uploadPhoto(page);
+  await expect(page.getByText("We think this is")).toBeVisible();
+  await expect(page.getByText("Harira", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expectResult(page, "Harira");
+
+  expect(calls.describe).toHaveLength(1);
+  expect(calls.analyze).toHaveLength(1);
+  // The confirmed description and the photo are both sent for analysis.
+  const sent = calls.analyze[0].postData() ?? "";
+  expect(sent).toContain("A bowl of tomato and lentil soup");
+  expect(sent).toContain('name="image"');
+});
+
+test("questions journey: no photo, answer, review, results", async ({ page }) => {
+  const calls = await fakeApi(page);
+  await page.goto("/");
+
+  await page.getByRole("button", { name: /No photo\? Answer a few questions/ }).click();
+  await answerQuestions(page);
+
+  await expect(page.getByRole("heading", { name: "Here's what we understood" })).toBeVisible();
+  await expect(page.getByText("harira", { exact: false }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Analyze my meal" }).click();
+
+  await expectResult(page, "Harira");
+  expect(calls.describe).toHaveLength(0);
+  const sent = calls.analyze[0].postData() ?? "";
+  expect(sent).toContain("Dish name: harira.");
+  expect(sent).not.toContain('name="image"');
+});
+
+test("fix a food name on the results and see the new analysis", async ({ page }) => {
+  const calls = await fakeApi(page, {
+    analyze: [
+      { json: { analysis: analysisFor(["Tomato soup"]) } },
+      { json: { analysis: analysisFor(["Harira"]) } },
+    ],
+  });
+  await page.goto("/");
+  await uploadPhoto(page);
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expectResult(page, "Tomato soup");
+
+  await page.getByRole("button", { name: "Wrong name?" }).click();
+  await page.getByRole("textbox", { name: "Correct name for Tomato soup" }).fill("Harira");
+  await page.getByRole("button", { name: "Save and re-analyze" }).click();
+
+  await expectResult(page, "Harira");
+  await expect(page.getByRole("heading", { name: "Tomato soup" })).toHaveCount(0);
+  expect(calls.corrections).toHaveLength(1);
+  expect(calls.corrections[0].postDataJSON()).toMatchObject({
+    fixes: [{ original: "Tomato soup", corrected: "Harira" }],
+  });
+  expect(calls.analyze[1].postData()).toContain('"corrected":"Harira"');
+});
+
+// ROO-50 (26) adds a dedicated "Try again" screen; until then the error shows as a
+// banner and the person tries again with the same button.
+test("error journey: the analysis fails, then trying again works", async ({ page }) => {
+  const calls = await fakeApi(page, {
+    analyze: [
+      { status: 502, json: { error: "The AI service had a problem. Please try again." } },
+      { json: { analysis: analysisFor() } },
+    ],
+  });
+  await page.goto("/");
+  await uploadPhoto(page);
+
+  // Next.js also renders an empty role="alert" route announcer, so match by text.
+  const errorBanner = page.getByRole("alert").filter({ hasText: "The AI service had a problem" });
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expect(errorBanner).toBeVisible();
+
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expectResult(page, "Harira");
+  await expect(errorBanner).toHaveCount(0);
+  expect(calls.analyze).toHaveLength(2);
+});
