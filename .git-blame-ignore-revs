@@ -1,0 +1,5 @@
+# Formatting-only commits. Use: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# These IDs only exist if the PRs that added them are merged with a merge commit
+# (not squash or rebase), into dev and later into main. Otherwise update them.
+# Format the codebase with Prettier (ROO-128)
+508386c7488c8d2bad3cafdb7f0b1744057f6fe8
