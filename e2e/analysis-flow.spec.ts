@@ -286,6 +286,12 @@ test("options are radio and checkbox groups that work with the keyboard", async 
     "aria-checked",
     "true",
   );
+  // Enter does not toggle a checkbox (Space does).
+  await page.keyboard.press("Enter");
+  await expect(protein.getByRole("checkbox", { name: "Beef" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
   // "None" clears the other choices.
   await protein.getByRole("checkbox", { name: "None" }).click();
   await expect(protein.getByRole("checkbox", { checked: true })).toHaveCount(1);
