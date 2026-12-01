@@ -40,7 +40,7 @@ export async function listCorrections(): Promise<Correction[]> {
     throw err;
   }
   // Some Windows tools save files with a byte-order mark, which JSON.parse rejects.
-  text = text.replace(/^﻿/, "");
+  text = text.replace(/^\uFEFF/, "");
   if (!text.trim()) return [];
   const raw: unknown = JSON.parse(text);
   if (!Array.isArray(raw)) throw new Error("corrections.json does not hold a list.");
@@ -64,7 +64,7 @@ async function save(all: Correction[]) {
   try {
     await fs.writeFile(tmp, JSON.stringify(all, null, 2));
   } catch (err) {
-    await fs.rm(tmp, { force: true });
+    await fs.rm(tmp, { force: true }).catch(() => {});
     throw err;
   }
   for (let attempt = 0; ; attempt++) {
@@ -73,11 +73,13 @@ async function save(all: Correction[]) {
       return;
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
-      if (attempt < 5 && (code === "EPERM" || code === "EACCES" || code === "EBUSY")) {
+      const windowsLock =
+        process.platform === "win32" && (code === "EPERM" || code === "EACCES" || code === "EBUSY");
+      if (attempt < 5 && windowsLock) {
         await sleep(20 * 2 ** attempt);
         continue;
       }
-      await fs.rm(tmp, { force: true });
+      await fs.rm(tmp, { force: true }).catch(() => {});
       throw err;
     }
   }
@@ -146,14 +148,17 @@ const words = (s: string) =>
  * Duplicate original -> corrected pairs are collapsed.
  */
 export async function relevantCorrections(text: string, limit = 25) {
-  let stored: Correction[];
   try {
-    stored = await listCorrections();
+    return rank(await listCorrections(), text, limit);
   } catch (err) {
-    // Read-only use: a damaged file must not break every analysis. Log it and go on without.
+    // Read-only use: a damaged file or entry must not break every analysis.
+    // Log it and go on without corrections.
     console.error("Could not read corrections; analysing without them.", err);
     return [];
   }
+}
+
+function rank(stored: Correction[], text: string, limit: number) {
   const all = stored.filter((c) => c.status === "approved");
   const seen = new Map<string, Correction & { count: number }>();
   for (const c of all) {

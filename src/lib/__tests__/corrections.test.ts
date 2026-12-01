@@ -73,7 +73,7 @@ describe("corrections store", () => {
     await fs.mkdir(path.dirname(file()), { recursive: true });
     await fs.writeFile(
       file(),
-      '﻿[{"id":"1","original":"a","corrected":"b","context":"","createdAt":"2026-01-01T00:00:00Z"}]',
+      '\uFEFF[{"id":"1","original":"a","corrected":"b","context":"","createdAt":"2026-01-01T00:00:00Z"}]',
     );
     expect(await listCorrections()).toHaveLength(1);
   });
@@ -108,15 +108,37 @@ describe("corrections store", () => {
   });
 
   it("retries the rename when Windows briefly locks the file", async () => {
-    const real = fs.rename.bind(fs);
-    const busy = Object.assign(new Error("busy"), { code: "EPERM" });
-    const rename = vi
-      .spyOn(fs, "rename")
-      .mockRejectedValueOnce(busy)
-      .mockImplementation((a, b) => real(a, b));
-    expect(await addCorrection({ original: "a", corrected: "b", context: "" })).not.toBeNull();
-    expect(rename).toHaveBeenCalledTimes(2);
-    expect(await listCorrections()).toHaveLength(1);
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    Object.defineProperty(process, "platform", { value: "win32" });
+    try {
+      const real = fs.rename.bind(fs);
+      const busy = Object.assign(new Error("busy"), { code: "EPERM" });
+      const rename = vi
+        .spyOn(fs, "rename")
+        .mockRejectedValueOnce(busy)
+        .mockImplementation((a, b) => real(a, b));
+      expect(await addCorrection({ original: "a", corrected: "b", context: "" })).not.toBeNull();
+      expect(rename).toHaveBeenCalledTimes(2);
+      expect(await listCorrections()).toHaveLength(1);
+    } finally {
+      Object.defineProperty(process, "platform", platform);
+    }
+  });
+
+  it("does not retry a permission error outside Windows", async () => {
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    Object.defineProperty(process, "platform", { value: "linux" });
+    try {
+      const rename = vi
+        .spyOn(fs, "rename")
+        .mockRejectedValue(Object.assign(new Error("read-only"), { code: "EACCES" }));
+      await expect(addCorrection({ original: "a", corrected: "b", context: "" })).rejects.toThrow(
+        "read-only",
+      );
+      expect(rename).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(process, "platform", platform);
+    }
   });
 
   it("removes the temporary file when the save fails for good", async () => {
@@ -230,6 +252,12 @@ describe("relevantCorrections", () => {
     await fs.writeFile(file(), "not json");
     expect(await relevantCorrections("soup")).toEqual([]);
     expect(log).toHaveBeenCalled();
+  });
+
+  it("returns nothing, without throwing, when an entry is malformed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await writeAll([{ id: "1" }]);
+    expect(await relevantCorrections("soup")).toEqual([]);
   });
 
   it("returns at most the limit", async () => {
