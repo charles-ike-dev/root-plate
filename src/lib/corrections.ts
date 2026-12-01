@@ -44,47 +44,81 @@ export async function listCorrections(): Promise<Correction[]> {
   return raw.map((c) => ({ ...c, status: c.status ?? "approved" }));
 }
 
-/** Writes a temporary file, then renames it, so a crash mid-write can't leave a cut-off file. */
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Writes a temporary file, then renames it, so a crash mid-write can't leave a cut-off
+ * file. On Windows the rename can fail for a moment while antivirus or the indexer
+ * holds a file, so it is retried, and the temporary file is removed if it still fails.
+ */
 async function save(all: Correction[]) {
   const file = correctionsFile();
   await fs.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
   await fs.writeFile(tmp, JSON.stringify(all, null, 2));
-  await fs.rename(tmp, file);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.rename(tmp, file);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (attempt < 5 && (code === "EPERM" || code === "EACCES" || code === "EBUSY")) {
+        await sleep(20 * 2 ** attempt);
+        continue;
+      }
+      await fs.rm(tmp, { force: true });
+      throw err;
+    }
+  }
+}
+
+/**
+ * Every change reads the whole file and writes it back, so changes run one at a time.
+ * Otherwise two requests at once could each save their own copy and lose the other's.
+ * (One server process only; the database move in ROO-22 replaces this.)
+ */
+let queue: Promise<unknown> = Promise.resolve();
+function update<T>(change: (all: Correction[]) => Promise<T>): Promise<T> {
+  const run = queue.then(async () => change(await listCorrections()));
+  queue = run.catch(() => {});
+  return run;
 }
 
 /** Saves a correction for review. Returns null when the review queue is full. */
-export async function addCorrection(
+export function addCorrection(
   c: Pick<Correction, "original" | "corrected" | "context">,
 ): Promise<Correction | null> {
-  const all = await listCorrections();
-  if (all.filter((x) => x.status === "pending").length >= MAX_PENDING) return null;
-  const entry: Correction = {
-    ...c,
-    id: crypto.randomUUID(),
-    createdAt: new Date().toISOString(),
-    status: "pending",
-  };
-  all.push(entry);
-  await save(all);
-  return entry;
+  return update(async (all) => {
+    if (all.filter((x) => x.status === "pending").length >= MAX_PENDING) return null;
+    const entry: Correction = {
+      ...c,
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+      status: "pending",
+    };
+    all.push(entry);
+    await save(all);
+    return entry;
+  });
 }
 
-export async function setCorrectionStatus(id: string, status: CorrectionStatus): Promise<boolean> {
-  const all = await listCorrections();
-  const c = all.find((x) => x.id === id);
-  if (!c) return false;
-  c.status = status;
-  await save(all);
-  return true;
+export function setCorrectionStatus(id: string, status: CorrectionStatus): Promise<boolean> {
+  return update(async (all) => {
+    const c = all.find((x) => x.id === id);
+    if (!c) return false;
+    c.status = status;
+    await save(all);
+    return true;
+  });
 }
 
-export async function deleteCorrection(id: string): Promise<boolean> {
-  const all = await listCorrections();
-  const next = all.filter((c) => c.id !== id);
-  if (next.length === all.length) return false;
-  await save(next);
-  return true;
+export function deleteCorrection(id: string): Promise<boolean> {
+  return update(async (all) => {
+    const next = all.filter((c) => c.id !== id);
+    if (next.length === all.length) return false;
+    await save(next);
+    return true;
+  });
 }
 
 const words = (s: string) =>

@@ -67,6 +67,39 @@ describe("corrections store", () => {
     expect(await fs.readdir(path.dirname(file()))).toEqual(["corrections.json"]);
   });
 
+  it("keeps every change when several arrive at once", async () => {
+    const first = (await addCorrection({ original: "a", corrected: "b", context: "" }))!;
+    await Promise.all([
+      ...Array.from({ length: 10 }, (_, i) =>
+        addCorrection({ original: `o${i}`, corrected: `c${i}`, context: "" }),
+      ),
+      setCorrectionStatus(first.id, "approved"),
+    ]);
+    const all = await listCorrections();
+    expect(all).toHaveLength(11);
+    expect(all.find((c) => c.id === first.id)!.status).toBe("approved");
+  });
+
+  it("retries the rename when Windows briefly locks the file", async () => {
+    const real = fs.rename.bind(fs);
+    const busy = Object.assign(new Error("busy"), { code: "EPERM" });
+    const rename = vi
+      .spyOn(fs, "rename")
+      .mockRejectedValueOnce(busy)
+      .mockImplementation((a, b) => real(a, b));
+    expect(await addCorrection({ original: "a", corrected: "b", context: "" })).not.toBeNull();
+    expect(rename).toHaveBeenCalledTimes(2);
+    expect(await listCorrections()).toHaveLength(1);
+  });
+
+  it("removes the temporary file when the save fails for good", async () => {
+    vi.spyOn(fs, "rename").mockRejectedValue(Object.assign(new Error("disk"), { code: "EIO" }));
+    await expect(addCorrection({ original: "a", corrected: "b", context: "" })).rejects.toThrow(
+      "disk",
+    );
+    expect(await fs.readdir(path.dirname(file()))).toEqual([]);
+  });
+
   it("treats corrections saved before the review step as approved", async () => {
     await writeAll([
       { id: "1", original: "a", corrected: "b", context: "", createdAt: "2026-01-01T00:00:00Z" },
