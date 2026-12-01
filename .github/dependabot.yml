@@ -16,6 +16,9 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+        # Prettier updates can change formatting and fail format:check, so they
+        # come as their own PR and are merged with an `npm run format` commit.
+        exclude-patterns: [prettier]
 
   - package-ecosystem: github-actions
     directory: /
