@@ -42,10 +42,13 @@ export type IconProps = {
   label?: string;
 };
 
-export function Icon({ name, className = "size-5", label }: IconProps & { name: IconName }) {
+export function Icon({ name, className = "", label }: IconProps & { name: IconName }) {
+  // A mask span has no content of its own, so it always needs a size: keep the 20px
+  // default unless the caller set one.
+  const sized = /(^|s)(size|w|h)-/.test(className);
   return (
     <span
-      className={`icon ${className}`}
+      className={`icon ${sized ? "" : "size-5 "}${className}`.trim()}
       style={{ "--icon": `url(/icons/${name}.svg)` } as CSSProperties}
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
     />
@@ -128,7 +131,8 @@ export function StatusIcon({
   const a11y = label ? { role: "img", "aria-label": label } : { "aria-hidden": true };
   const disc = (
     <span
-      className={`inline-flex ${s.disc} shrink-0 items-center justify-center rounded-full ${
+      // print-color-adjust: keep the disc colour when printing, or a white tick prints on white.
+      className={`inline-flex ${s.disc} shrink-0 items-center justify-center rounded-full [print-color-adjust:exact] ${
         circled ? `${t.halo} ${t.text}` : `${t.disc} text-surface`
       } ${size === "lg" ? "" : className}`}
       {...(size === "lg" ? {} : a11y)}
@@ -139,7 +143,7 @@ export function StatusIcon({
   if (size !== "lg") return disc;
   return (
     <span
-      className={`inline-flex size-20 shrink-0 items-center justify-center rounded-full ${t.halo} ${className}`}
+      className={`inline-flex size-20 shrink-0 items-center justify-center rounded-full [print-color-adjust:exact] ${t.halo} ${className}`}
       {...a11y}
     >
       {disc}

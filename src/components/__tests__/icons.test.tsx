@@ -22,6 +22,13 @@ describe("icon set", () => {
     expect(out).toContain("--icon:url(/icons/camera.svg)");
   });
 
+  it("keeps the 20px default when given only non-size classes", () => {
+    expect(html(<Icon name="info" className="mt-px text-good" />)).toContain(
+      'class="icon size-5 mt-px text-good"',
+    );
+    expect(html(<Icon name="info" className="size-4" />)).toContain('class="icon size-4"');
+  });
+
   it("is hidden from screen readers unless it has a label", () => {
     expect(html(<CheckIcon />)).toContain('aria-hidden="true"');
     const labelled = html(<CheckIcon label="Saved" />);

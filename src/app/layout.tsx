@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
-import { preload } from "react-dom";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -27,13 +26,7 @@ export const viewport: Viewport = {
   ],
 };
 
-// Icons on the start screen, fetched early so their buttons don't paint without them.
-const FIRST_SCREEN_ICONS = ["camera", "upload", "list", "arrow-right", "check", "sparkle", "info"];
-
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  for (const name of FIRST_SCREEN_ICONS) {
-    preload(`/icons/${name}.svg`, { as: "image", type: "image/svg+xml" });
-  }
   return (
     <html lang="en" className={`${jakarta.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">{children}</body>

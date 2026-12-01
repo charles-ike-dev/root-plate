@@ -142,12 +142,13 @@
     mask: var(--icon) center / contain no-repeat;
   }
 
-  /* High Contrast replaces background colours, which would hide masked icons: paint
-     them in the system text colour instead. */
+  /* High Contrast resets background colours, which would hide masked icons. Opt the
+     icon out of the reset; its currentColor is still the forced text colour of its
+     button, link or text, so it matches the label next to it. */
   @media (forced-colors: active) {
     .icon {
       forced-color-adjust: none;
-      background-color: CanvasText;
+      background-color: currentColor;
     }
   }
 
