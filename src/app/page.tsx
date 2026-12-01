@@ -114,7 +114,9 @@ export default function Home() {
     setError(null);
     try {
       if (nameFixes?.length) {
-        await post("/api/corrections", { fixes: nameFixes, context: text });
+        // Saving the correction for others is best effort: this re-analysis passes the
+        // names directly, so a failed save must not block it.
+        await post("/api/corrections", { fixes: nameFixes, context: text }).catch(() => {});
       }
       const form = new FormData();
       form.set("text", text);
