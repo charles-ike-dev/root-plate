@@ -45,11 +45,21 @@ async function post<T>(url: string, body: FormData | object, signal?: AbortSigna
   return data as T;
 }
 
+/**
+ * A 200 reply without the expected body (say, from a proxy) is an error, not a result:
+ * the screens rely on at least the list of foods.
+ */
+function expectFoods<T extends { foods: unknown }>(value: T | undefined): T {
+  if (!value || !Array.isArray(value.foods)) throw new ApiError(GENERIC_ERROR, 200);
+  return value;
+}
+
 /** Quick photo check: is there food, and what does it look like? */
 export async function describePhoto(image: File, signal?: AbortSignal): Promise<Detection> {
   const form = new FormData();
   form.set("image", image);
-  return (await post<{ detection: Detection }>("/api/describe", form, signal)).detection;
+  const { detection } = await post<{ detection?: Detection }>("/api/describe", form, signal);
+  return expectFoods(detection);
 }
 
 /** The full analysis of a description, with the photo and corrected names if any. */
@@ -61,7 +71,8 @@ export async function analyzeMeal(
   form.set("text", text);
   if (image) form.set("image", image);
   if (nameFixes?.length) form.set("nameFixes", JSON.stringify(nameFixes));
-  return (await post<{ analysis: Analysis }>("/api/analyze", form, signal)).analysis;
+  const { analysis } = await post<{ analysis?: Analysis }>("/api/analyze", form, signal);
+  return expectFoods(analysis);
 }
 
 export type CorrectionsReply = { saved: number; refused?: number; results?: FixResult[] };

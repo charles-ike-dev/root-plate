@@ -29,7 +29,7 @@ describe("api client", () => {
   });
 
   it("sends name fixes as JSON inside the analysis form, and leaves out a missing photo", async () => {
-    const fetch = reply(200, { analysis: { notFood: true } });
+    const fetch = reply(200, { analysis: { notFood: true, foods: [] } });
     vi.stubGlobal("fetch", fetch);
     const fixes = [{ original: "Soup", corrected: "Harira" }];
     await analyzeMeal({ text: "Soup.", image: null, nameFixes: fixes });
@@ -69,6 +69,14 @@ describe("api client", () => {
     controller.abort();
     const err = await analyzeMeal({ text: "x" }, controller.signal).catch((e) => e);
     expect(isAbort(err)).toBe(true);
+  });
+
+  it("treats a 200 reply without a result as an error", async () => {
+    vi.stubGlobal("fetch", reply(200, {}));
+    await expect(analyzeMeal({ text: "x" })).rejects.toMatchObject({ message: GENERIC_ERROR });
+    vi.stubGlobal("fetch", reply(200, { detection: { isFood: true } }));
+    const photo = new File(["x"], "meal.jpg", { type: "image/jpeg" });
+    await expect(describePhoto(photo)).rejects.toMatchObject({ message: GENERIC_ERROR });
   });
 
   it("turns a network failure into the app's own message", async () => {

@@ -35,8 +35,8 @@ let entry: Entry | null = null;
 let rewinding = false;
 let rewindTimer: ReturnType<typeof setTimeout> | undefined;
 const REWIND_MS = 3000;
-/** Settles once a photo being restored after a refresh is back (or isn't coming). */
-let restoring: Promise<void> = Promise.resolve();
+/** A photo being restored after a refresh: settles once it is back (or isn't coming). */
+let restoring: { id: string; done: Promise<void> } | null = null;
 const listeners = new Set<() => void>();
 
 function readEntry(state: unknown): Entry | null {
@@ -130,8 +130,17 @@ export function startWithPhoto(file: File) {
 
 /** The photo to send, waiting for one that is still being restored after a refresh. */
 export async function photoFile(): Promise<File | null> {
-  await restoring;
+  // Only this meal's photo is worth waiting for.
+  if (restoring && restoring.id === getFlow().photoId) await restoring.done;
   return current().photo?.file ?? null;
+}
+
+/** The rewind never landed (the browser couldn't go back): the start replaces this entry. */
+function rewindMissed() {
+  if (!rewinding) return;
+  rewinding = false;
+  const flow = getFlow();
+  if (entry) writeEntry({ step: flow.step, index: entry.index, flow: flow.id }, false);
 }
 
 /** Starts the questions as a new meal. */
@@ -157,7 +166,7 @@ export function resetFlow() {
     history.go(-at.index);
     // A last resort if the browser still can't go back: don't wait for ever.
     clearTimeout(rewindTimer);
-    rewindTimer = setTimeout(() => (rewinding = false), REWIND_MS);
+    rewindTimer = setTimeout(rewindMissed, REWIND_MS);
   }
 }
 
@@ -190,7 +199,7 @@ export function connectHistory(
   const id = flow.photoId;
   if (id) holdPhoto(id);
   if (id && !current().photo) {
-    restoring = loadPhoto(id).then((file) => {
+    const done = loadPhoto(id).then((file) => {
       // Only if the flow still wants this photo (no reset or new photo meanwhile).
       if (!connected || getFlow().photoId !== id || current().photo) return;
       if (file) return set({ photo: photoView(file) });
@@ -200,6 +209,7 @@ export function connectHistory(
       // Not deleted (it may only have been slow to open), but no longer held here.
       releaseHold(id);
     });
+    restoring = { id, done };
   }
   void prunePhotos();
 
