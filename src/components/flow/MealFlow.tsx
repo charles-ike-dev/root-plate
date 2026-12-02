@@ -30,7 +30,8 @@ export function MealFlow() {
     () => true,
     () => false,
   );
-  const pathStep = stepFromPath(usePathname());
+  const pathname = usePathname();
+  const pathStep = stepFromPath(pathname);
   const waiting = !hydrated && pathStep !== null && pathStep !== "start";
   const titleStep = waiting ? pathStep : step;
 
@@ -43,7 +44,8 @@ export function MealFlow() {
     return () => {
       if (document.title === ours) document.title = SITE_TITLE;
     };
-  }, [titleStep]);
+    // Also after Next restores a page's own title (say, Back from another page).
+  }, [titleStep, pathname]);
 
   return (
     <>

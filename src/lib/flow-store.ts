@@ -290,6 +290,11 @@ export function connectHistory(
   addEventListener("popstate", onPop);
   return () => {
     connected = false;
+    // Next time the flow mounts (say, a link back from Corrections), it starts from the
+    // URL and the saved flow, as on a first load, not from the step it left on.
+    const old = snapshot?.photo;
+    if (old) URL.revokeObjectURL(old.url);
+    snapshot = null;
     removeEventListener("popstate", onPop);
     entry = null;
     rewinding = false;

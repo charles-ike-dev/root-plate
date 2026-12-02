@@ -148,3 +148,14 @@ test("a step's URL doesn't send the start screen before the saved flow loads", a
   // The start page itself is rendered on the server as before.
   expect(await (await page.request.get("/")).text()).toContain("Answer a few questions");
 });
+
+test("Back from another page shows the step's title, not the first page's", async ({ page }) => {
+  await fakeApi(page);
+  // The first page loaded is / (its own title is the site's); the result came by pushState.
+  await toResult(page);
+  await page.getByRole("link", { name: "Corrections" }).click();
+  await expect(page).toHaveTitle("Corrections · Rootplate");
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
+  await expect(page).toHaveTitle("Your results · Rootplate");
+});
