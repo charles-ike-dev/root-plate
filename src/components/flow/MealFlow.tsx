@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
-import { STEP_TITLES } from "@/lib/flow";
+import { useEffect, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
+import { STEP_TITLES, stepFromPath } from "@/lib/flow";
 import { SITE_TITLE } from "@/lib/site";
 import { Disclaimer } from "@/components/Disclaimer";
 import { ErrorBanner, SiteHeader } from "@/components/ui";
@@ -13,6 +14,8 @@ import { ReviewStep } from "./ReviewStep";
 import { StartStep } from "./StartStep";
 import { useMealFlow } from "./useMealFlow";
 
+const noSubscribe = () => () => {};
+
 /** The analysis flow: one screen per step (see lib/flow.ts for the steps). */
 export function MealFlow() {
   const m = useMealFlow();
@@ -20,12 +23,27 @@ export function MealFlow() {
   const preview = m.photo?.url ?? null;
   // A full-screen wait while the meal is analyzed (a re-analysis keeps the result visible).
   const analyzing = !!m.busy && (step === "confirm" || step === "review");
+  // The server renders the empty flow, so on a step's own URL (say, a refreshed result)
+  // the main area waits for the browser's saved flow instead of flashing the start.
+  const hydrated = useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
+  const pathStep = stepFromPath(usePathname());
+  const waiting = !hydrated && pathStep !== null && pathStep !== "start";
+  const titleStep = waiting ? pathStep : step;
 
   // Steps change the URL without loading a page, so the tab title follows here.
   useEffect(() => {
-    const title = STEP_TITLES[step];
-    document.title = title ? `${title} · Rootplate` : SITE_TITLE;
-  }, [step]);
+    const title = STEP_TITLES[titleStep];
+    const ours = title ? `${title} · Rootplate` : SITE_TITLE;
+    document.title = ours;
+    // Leaving the flow mustn't keep a step's title, unless the next page set its own.
+    return () => {
+      if (document.title === ours) document.title = SITE_TITLE;
+    };
+  }, [titleStep]);
 
   return (
     <>
@@ -33,63 +51,72 @@ export function MealFlow() {
       <SiteHeader onHome={m.reset} />
       {/* One column: full width with a 16px gutter on phones, 560px from tablets up.
           Wider, two-column desktop screens come with their redesigns (tickets 18–23). */}
-      <main className="mx-auto w-full flex-1 space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12">
-        {step === "start" && (
-          <StartStep
-            busy={m.busy}
-            preview={preview}
-            error={m.error}
-            onPick={m.pickImage}
-            onDismissError={m.dismissError}
-            onQuestions={m.startQuestions}
-          />
+      <main
+        aria-busy={waiting || undefined}
+        className="mx-auto w-full flex-1 space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12"
+      >
+        {waiting ? null : (
+          <>
+            {step === "start" && (
+              <StartStep
+                busy={m.busy}
+                preview={preview}
+                error={m.error}
+                onPick={m.pickImage}
+                onDismissError={m.dismissError}
+                onQuestions={m.startQuestions}
+              />
+            )}
+
+            {analyzing && <AnalysingStep label={m.busy!} preview={preview} />}
+
+            {step === "confirm" && detection && !analyzing && (
+              <ConfirmStep
+                detection={detection}
+                preview={preview}
+                onYes={m.confirm}
+                onNo={() => m.openQuestions()}
+              />
+            )}
+
+            {step === "questions" && (
+              <QuestionsStep
+                answers={m.flow.answers}
+                questionIndex={m.flow.questionIndex}
+                wrongDetection={!!detection?.isFood}
+                preview={preview}
+                onProgress={m.progress}
+                onDone={m.answered}
+                onCancel={m.reset}
+              />
+            )}
+
+            {step === "review" && !analyzing && (
+              <ReviewStep
+                answers={m.flow.answers}
+                onEdit={m.openQuestions}
+                onAnalyze={m.analyzeFromAnswers}
+              />
+            )}
+
+            {step !== "start" && m.error && (
+              <ErrorBanner message={m.error} onClose={m.dismissError} />
+            )}
+
+            {step === "result" && analysis && (
+              <ResultStep
+                analysis={analysis}
+                note={m.flow.correctionNote}
+                preview={preview}
+                busy={!!m.busy}
+                onCorrect={m.correct}
+                onAgain={m.reset}
+              />
+            )}
+
+            {step !== "result" && <Disclaimer className="mx-auto max-w-lg justify-center pt-4" />}
+          </>
         )}
-
-        {analyzing && <AnalysingStep label={m.busy!} preview={preview} />}
-
-        {step === "confirm" && detection && !analyzing && (
-          <ConfirmStep
-            detection={detection}
-            preview={preview}
-            onYes={m.confirm}
-            onNo={() => m.openQuestions()}
-          />
-        )}
-
-        {step === "questions" && (
-          <QuestionsStep
-            answers={m.flow.answers}
-            questionIndex={m.flow.questionIndex}
-            wrongDetection={!!detection?.isFood}
-            preview={preview}
-            onProgress={m.progress}
-            onDone={m.answered}
-            onCancel={m.reset}
-          />
-        )}
-
-        {step === "review" && !analyzing && (
-          <ReviewStep
-            answers={m.flow.answers}
-            onEdit={m.openQuestions}
-            onAnalyze={m.analyzeFromAnswers}
-          />
-        )}
-
-        {step !== "start" && m.error && <ErrorBanner message={m.error} onClose={m.dismissError} />}
-
-        {step === "result" && analysis && (
-          <ResultStep
-            analysis={analysis}
-            note={m.flow.correctionNote}
-            preview={preview}
-            busy={!!m.busy}
-            onCorrect={m.correct}
-            onAgain={m.reset}
-          />
-        )}
-
-        {step !== "result" && <Disclaimer className="mx-auto max-w-lg justify-center pt-4" />}
       </main>
     </>
   );

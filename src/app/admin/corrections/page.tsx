@@ -75,7 +75,7 @@ export default function CorrectionsPage() {
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto w-full max-w-2xl flex-1 animate-rise space-y-6 px-4 pb-16 pt-8 sm:pt-12">
+      <main className="mx-auto w-full flex-1 animate-rise space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12">
         <Link
           href="/"
           className="inline-flex items-center gap-1.5 text-small font-medium text-muted hover:text-ink"

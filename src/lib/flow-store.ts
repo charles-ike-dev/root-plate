@@ -60,7 +60,9 @@ function readEntry(state: unknown): Entry | null {
 function writeEntry(next: Entry, push: boolean) {
   entry = next;
   // Next.js copies its own keys into the new state, so only ours are passed.
-  const url = STEP_PATHS[next.step];
+  // A query string or hash (say, a campaign link) is kept while the page stays the same.
+  const path = STEP_PATHS[next.step];
+  const url = path === location.pathname ? path + location.search + location.hash : path;
   // Only our key, also when replacing: Next.js then copies its own keys and updates its
   // router to the URL (state that already has its keys would skip that, and a pending
   // Back or Forward would put the old URL back).
@@ -77,14 +79,25 @@ function current(): Snapshot {
     const otherMeal = !!here && here.flow !== saved?.id;
     const step = otherMeal ? "start" : (stepFromPath(location.pathname) ?? "start");
     // With no meal saved, only the questions can open directly, as a new meal.
-    const flow = saved
-      ? flowReducer(saved, { type: "restore", state: { ...saved, step } })
-      : step === "questions"
-        ? { ...initialFlow, id: newId(), step }
-        : initialFlow;
+    const flow = withId(
+      saved
+        ? flowReducer(saved, { type: "restore", state: { ...saved, step } })
+        : step === "questions"
+          ? { ...initialFlow, step }
+          : initialFlow,
+    );
     snapshot = { flow, photo: null };
   }
   return snapshot;
+}
+
+/**
+ * Questions reached without "start-questions" (a URL opened directly, Back or Forward
+ * into a meal with no id) start a meal of their own, so history entries of other meals
+ * never count as this one's.
+ */
+function withId(flow: FlowState): FlowState {
+  return flow.step === "questions" && !flow.id ? { ...flow, id: newId() } : flow;
 }
 
 function set(next: Partial<Snapshot>) {
@@ -113,7 +126,7 @@ function photoView(file: File | null): Photo | null {
  */
 function apply(action: FlowAction, mode: "push" | "replace" = "push") {
   const before = current().flow;
-  const flow = flowReducer(before, action);
+  const flow = withId(flowReducer(before, action));
   saveFlow(flow);
   // A flow without a photo (after a reset, or the questions from the start) shows none,
   // and a photo the flow no longer uses is deleted from the browser.

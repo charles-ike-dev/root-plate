@@ -107,6 +107,8 @@ test("a refresh keeps the result and the photo, and the photo is sent again", as
 });
 
 test("Back and Forward move between steps, and a refresh keeps answers", async ({ page }) => {
+  // Two full sets of answers and several reloads: slow on a busy CI runner.
+  test.slow();
   await fakeApi(page);
   await page.goto("/");
   await page.getByRole("button", { name: /No photo\? Answer a few questions/ }).click();

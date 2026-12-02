@@ -127,3 +127,24 @@ test("the flow column matches the frames: 16px gutter on phones, 560px from tabl
     expect(Math.round(box.x), `column centred at ${width}px`).toBe((width - expected) / 2);
   }
 });
+
+test("a query string on arrival is kept", async ({ page }) => {
+  await page.goto("/?utm_source=newsletter#top");
+  await expect(page.getByRole("button", { name: START })).toBeVisible();
+  await expect(page).toHaveURL(/\/\?utm_source=newsletter#top$/);
+});
+
+test("leaving the flow resets the tab title", async ({ page }) => {
+  await fakeApi(page);
+  await toResult(page);
+  await page.getByRole("link", { name: "Corrections" }).click();
+  await expect(page).toHaveTitle("Corrections · Rootplate");
+});
+
+test("a step's URL doesn't send the start screen before the saved flow loads", async ({ page }) => {
+  const html = await (await page.request.get("/analyse/result")).text();
+  expect(html).not.toContain("Answer a few questions");
+  expect(html).toContain('aria-busy="true"');
+  // The start page itself is rendered on the server as before.
+  expect(await (await page.request.get("/")).text()).toContain("Answer a few questions");
+});
