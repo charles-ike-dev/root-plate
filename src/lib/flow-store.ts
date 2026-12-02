@@ -206,7 +206,7 @@ function photoView(file: File | null): Photo | null {
  * Applies an action and saves the flow. A new step gets its own history entry (or
  * replaces the current one, for a step changed by Back or Forward) and starts at the top.
  */
-function apply(action: FlowAction, mode: "push" | "replace" = "push") {
+function apply(action: FlowAction, mode: "push" | "replace" = "push", toTop = true) {
   const before = current().flow;
   const flow = withId(flowReducer(before, action));
   saveFlow(flow);
@@ -224,7 +224,7 @@ function apply(action: FlowAction, mode: "push" | "replace" = "push") {
     const push = mode === "push" && flow.step !== entry.step && !rewinding;
     writeEntry({ step: flow.step, index: entry.index + (push ? 1 : 0), flow: flow.id }, push);
   }
-  if (flow.step !== before.step) window.scrollTo({ top: 0, behavior: "smooth" });
+  if (toTop && flow.step !== before.step) window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 export const dispatchFlow = (action: FlowAction) => apply(action);
@@ -267,12 +267,14 @@ function urlFollows() {
 
 /** Shows the start (the meal kept, as Back would), scrolled to one of its sections. */
 export function showStart(section?: string) {
-  apply({ type: "go", step: "start" });
-  if (section) {
-    requestAnimationFrame(() =>
-      document.getElementById(section)?.scrollIntoView({ behavior: "smooth" }),
-    );
-  }
+  // One scroll only: to the section if there is one, else to the top.
+  apply({ type: "go", step: "start" }, "push", !section);
+  if (section) scrollToSection(section);
+}
+
+/** Scrolls to a section of the page once the step on screen has rendered it. */
+function scrollToSection(id: string) {
+  requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }));
 }
 
 /** Starts the questions as a new meal. */
@@ -345,6 +347,9 @@ export function connectHistory(
   // and router in step; a write before that would drop them, and Back would reload.
   queueMicrotask(() => {
     if (!connected) return;
+    // Arriving with a section in the URL (say, "How it works" from another page): the
+    // step it is on has only just rendered, after Next.js looked for it.
+    if (location.hash.length > 1) scrollToSection(decodeURIComponent(location.hash.slice(1)));
     const flow = getFlow();
     const here = readEntry(history.state);
     if (!here) {

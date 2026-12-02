@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { fakeApi, pickPhoto } from "./fake-api";
 
 const MEAL_PHOTO = path.join(__dirname, "fixtures", "meal.png");
+const START = /No photo\? Answer a few questions/;
 
 test("the header matches Header/Mobile and Header/Desktop", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -63,4 +64,37 @@ test("the wordmark starts again from any step", async ({ page }) => {
   await page.getByRole("banner").getByRole("link", { name: "Rootplate" }).click();
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
   await expect(page.getByText("We think this is")).toHaveCount(0);
+});
+
+test("Analyse a meal shows the start and keeps the meal; only the wordmark starts again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await fakeApi(page);
+  await page.goto("/");
+  await pickPhoto(page, MEAL_PHOTO);
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Analyse a meal" })
+    .click();
+  await expect(page.getByRole("button", { name: START })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
+});
+
+test("a section link from another page lands on that section", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await fakeApi(page);
+  await page.goto("/");
+  await pickPhoto(page, MEAL_PHOTO);
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
+  await page.goto("/admin/corrections");
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "How it works" })
+    .click();
+  await expect(page.getByRole("list", { name: "How it works" })).toBeInViewport();
 });

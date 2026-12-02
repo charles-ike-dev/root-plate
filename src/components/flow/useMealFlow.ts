@@ -201,7 +201,9 @@ export function useMealFlow() {
       resetFlow();
     },
     showStart: (section?: string) => {
-      cancel();
+      // Only leaving a step cancels its request or clears its error; on the start
+      // itself (say, a photo check running) a section link just scrolls.
+      if (flow.step !== "start") cancel();
       showStart(section);
     },
   };

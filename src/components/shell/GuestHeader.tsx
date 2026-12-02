@@ -34,17 +34,22 @@ const focus =
  * Inside the analysis flow, links to its own pages go through `onFlowLink`, so the
  * flow moves its steps itself (see lib/flow-store.ts); elsewhere they are plain links.
  */
-export function GuestHeader({ onFlowLink }: { onFlowLink?: (href: string) => void }) {
+export function GuestHeader({
+  onFlowLink,
+}: {
+  /** "wordmark" starts again; "nav" shows a page or section of the flow. */
+  onFlowLink?: (href: string, from: "wordmark" | "nav") => void;
+}) {
   const pathname = usePathname();
   const inAnalysis = pathname === "/" || pathname.startsWith("/analyse");
-  const flowLink = (href: string) => ({
+  const flowLink = (href: string, from: "wordmark" | "nav" = "nav") => ({
     href,
     onClick: onFlowLink
       ? (e: MouseEvent) => {
           // A modified click (new tab or window) keeps the plain link.
           if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
           e.preventDefault();
-          onFlowLink(href);
+          onFlowLink(href, from);
         }
       : undefined,
   });
@@ -53,7 +58,7 @@ export function GuestHeader({ onFlowLink }: { onFlowLink?: (href: string) => voi
     // The heights include the bottom border, as Figma draws it inside the frame.
     <header className="sticky top-0 z-10 h-14 border-b border-line bg-bg lg:h-18">
       <div className="mx-auto flex h-full w-full max-w-page items-center justify-between gap-14 px-4 lg:px-8 xl:px-0">
-        <Link {...flowLink("/")} className={`flex items-center ${focus}`}>
+        <Link {...flowLink("/", "wordmark")} className={`flex items-center ${focus}`}>
           <Wordmark variant="quiet" className="text-wordmark text-brand lg:text-wordmark-lg" />
         </Link>
         <nav aria-label="Main" className="hidden flex-1 items-center gap-8 lg:flex">

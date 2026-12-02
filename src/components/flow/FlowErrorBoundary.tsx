@@ -29,7 +29,14 @@ export class FlowErrorBoundary extends Component<{ children: ReactNode }, { fail
     return (
       <>
         {/* A fresh load, wherever a header link goes: the flow broke on this page. */}
-        <GuestHeader onFlowLink={(href) => location.assign(href)} />
+        <GuestHeader
+          onFlowLink={(href) => {
+            const to = new URL(href, location.href);
+            location.assign(to);
+            // Only the hash changed: that alone wouldn't load the page again.
+            if (to.pathname === location.pathname) location.reload();
+          }}
+        />
         <main className="mx-auto w-full flex-1 space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12">
           <ErrorBanner message="Something went wrong with this meal, so we cleared it." />
           <Button onClick={again} className="w-full">

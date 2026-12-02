@@ -60,7 +60,9 @@ export function MealFlow() {
     <>
       {/* The logo starts again, cancelling a request in progress. */}
       <GuestHeader
-        onFlowLink={(href) => (href === "/" ? m.reset() : m.showStart(href.split("#")[1]))}
+        onFlowLink={(href, from) =>
+          from === "wordmark" ? m.reset() : m.showStart(href.split("#")[1])
+        }
       />
       {/* One column: full width with a 16px gutter on phones, 560px from tablets up.
           Wider, two-column desktop screens come with their redesigns (tickets 18–23). */}
