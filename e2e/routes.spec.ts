@@ -239,7 +239,7 @@ test("Back to analysis works after Corrections was refreshed, and Ctrl-click kee
   const back = page.getByRole("link", { name: "Back to analysis" });
   // A modified click is the browser's (a new tab), not a navigation here.
   const popup = page.context().waitForEvent("page");
-  await back.click({ modifiers: ["Control"] });
+  await back.click({ modifiers: ["ControlOrMeta"] });
   await (await popup).close();
   await expect(page).toHaveURL(/\/admin\/corrections$/);
 

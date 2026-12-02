@@ -296,9 +296,16 @@ export function resetFlow() {
 
 /** Forgets the flow, in memory and saved (after it broke the page). */
 export function resetStore() {
-  clearFlow();
   // The snapshot as it is: working anything out from the flow that broke could throw.
-  if (snapshot?.flow.photoId) void releasePhoto(snapshot.flow.photoId);
+  // If it broke before there was one, the saved flow still names its photo.
+  let photoId = snapshot?.flow.photoId;
+  if (!snapshot) {
+    try {
+      photoId = loadFlow()?.photoId;
+    } catch {}
+  }
+  clearFlow();
+  if (photoId) void releasePhoto(photoId);
   if (snapshot?.photo) URL.revokeObjectURL(snapshot.photo.url);
   snapshot = { flow: initialFlow, photo: null };
   remount = false;
