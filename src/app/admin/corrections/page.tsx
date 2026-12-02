@@ -84,11 +84,17 @@ export default function CorrectionsPage() {
         ? request(url, { method: "DELETE" })
         : request(url, { method: "PATCH", body: JSON.stringify({ status: "approved" }) })
     ).catch(() => null);
-    if (!res?.ok) {
+    if (res?.status === 401 || res?.status === 429) {
+      // The key stopped working (changed on the server, or locked out): ask for it again.
       setItems(before);
-      // The server's reason for a refusal (say, too many wrong keys), else a retry.
-      const reason = res && res.status < 500 ? await serverMessage(res) : undefined;
-      setError(reason ?? `Could not ${action} that correction. Please try again.`);
+      try {
+        sessionStorage.removeItem(KEY_STORAGE);
+      } catch {}
+      const message = res.status === 429 ? await serverMessage(res) : undefined;
+      apply({ kind: "auth", message: message ?? "The admin key no longer works. Enter it again." });
+    } else if (!res?.ok) {
+      setItems(before);
+      setError(`Could not ${action} that correction. Please try again.`);
     }
   }
 

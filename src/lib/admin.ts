@@ -35,30 +35,32 @@ export function isAdmin(req: Request): boolean {
   return timingSafeEqual(hash(given), hash(token));
 }
 
+let loggedKeyProblem = false;
+
 /**
  * Null when the request may use the admin routes, else the response to send.
- * - The right key always works: a lockout that refused it would let anyone lock the
- *   admin out (addresses can be shared or faked), and a 32-character random key can't
- *   be guessed anyway.
- * - Wrong keys beyond ADMIN_FAILURES_PER_HOUR from one address in an hour get a 429.
+ * - After more than ADMIN_FAILURES_PER_HOUR wrong keys from one address in an hour,
+ *   every admin request from it gets a 429 for the rest of the hour, the right key
+ *   included: an answer that differed for the right key would let guessing go on.
  * - A missing key (the page asking for one) doesn't count as a wrong one.
+ * - Known limit: the address comes from x-forwarded-for, which a client can set until
+ *   the host's proxy is trusted (ROO-132 · 17.1). Until then a faked address can dodge
+ *   the count or lock that address out; the 32-character key is what stops guessing.
  */
 export function adminOnly(req: Request): NextResponse | null {
-  if (isAdmin(req)) return null;
   // The server's own key is unusable (too short): not the visitor's mistake.
   const problem = process.env.ADMIN_TOKEN ? adminKeyProblem() : null;
   if (problem) {
-    console.error(`[admin] ${problem}`);
+    if (!loggedKeyProblem) console.error(`[admin] ${problem}`);
+    loggedKeyProblem = true;
     return NextResponse.json(
       { error: "The admin key isn't set up correctly on the server." },
       { status: 503 },
     );
   }
-  if (!req.headers.get("x-admin-token")) {
-    return NextResponse.json({ error: "Admin key required." }, { status: 401 });
-  }
   const locked = adminLockout(req);
   if (locked) return locked;
-  recordAdminFailure(req);
+  if (isAdmin(req)) return null;
+  if (req.headers.get("x-admin-token")) recordAdminFailure(req);
   return NextResponse.json({ error: "Admin key required." }, { status: 401 });
 }

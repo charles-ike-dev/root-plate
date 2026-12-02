@@ -8,6 +8,8 @@ import { NextResponse } from "next/server";
 const hits = new Map<string, number[]>();
 
 const HOUR = 60 * 60 * 1000;
+/** Most visitors (keys) the counts keep in memory. */
+const MAX_KEYS = 10_000;
 const DAY = 24 * HOUR;
 
 const num = (v: string | undefined, fallback: number) => {
@@ -40,8 +42,14 @@ function take(key: string, limit: number, windowMs: number): { ok: boolean; retr
   }
   recent.push(now);
   hits.set(key, recent);
-  if (hits.size > 10_000) {
+  if (hits.size > MAX_KEYS) {
     for (const [k, v] of hits) if (!v.some((t) => now - t < DAY)) hits.delete(k);
+    // Still too many (say, a flood of made-up addresses): drop the oldest, so memory
+    // stays bounded. Map keeps insertion order, oldest first.
+    for (const k of hits.keys()) {
+      if (hits.size <= MAX_KEYS) break;
+      hits.delete(k);
+    }
   }
   return { ok: true, retryAfter: 0 };
 }

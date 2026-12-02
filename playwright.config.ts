@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { E2E_ADMIN_KEY } from "./e2e/fake-api";
 
 const PORT = 3100;
 
@@ -41,7 +42,7 @@ export default defineConfig({
     env: {
       NEXT_TELEMETRY_DISABLED: "1",
       E2E_DEV_PAGES: "1",
-      ADMIN_TOKEN: "e2e-admin-key-0123456789-abcdefghijklmn",
+      ADMIN_TOKEN: E2E_ADMIN_KEY,
     },
   },
 });
