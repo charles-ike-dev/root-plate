@@ -246,3 +246,19 @@ test("Back to analysis works after Corrections was refreshed, and Ctrl-click kee
   await expect(page).toHaveURL(/\/analyse\/result$/);
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
 });
+
+test("Back to analysis after a refresh of Corrections returns to questions in progress", async ({
+  page,
+}) => {
+  await fakeApi(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: START }).click();
+  await page.getByRole("radio", { name: "Dinner", exact: true }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByText("Question 2 of")).toBeVisible();
+  await page.getByRole("link", { name: "Corrections" }).click();
+  await page.reload();
+  await page.getByRole("link", { name: "Back to analysis" }).click();
+  await expect(page).toHaveURL(/\/analyse\/questions$/);
+  await expect(page.getByText("Question 2 of")).toBeVisible();
+});

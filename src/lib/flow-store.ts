@@ -107,10 +107,15 @@ export function flowForUrl(meal: FlowState | null): FlowState {
 
 function current(): Snapshot {
   if (!snapshot) {
-    snapshot = { flow: flowForUrl(loadFlow()), photo: null };
-    // Built while the address still shows another page (a client navigation into the
-    // flow updates it only at commit): the step is worked out again on mount.
-    if (stepFromPath(location.pathname) === null) remount = true;
+    if (stepFromPath(location.pathname) === null) {
+      // Built while the address still shows another page (a client navigation into the
+      // flow updates it only at commit): the meal as saved, at its own step; the step
+      // for the URL is worked out on mount (syncOnMount), once the URL is right.
+      snapshot = { flow: loadFlow() ?? initialFlow, photo: null };
+      remount = true;
+    } else {
+      snapshot = { flow: flowForUrl(loadFlow()), photo: null };
+    }
   }
   return snapshot;
 }
