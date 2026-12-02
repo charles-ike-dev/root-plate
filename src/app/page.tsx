@@ -1,4 +1,5 @@
 import { preload } from "react-dom";
+import { FlowErrorBoundary } from "@/components/flow/FlowErrorBoundary";
 import { MealFlow } from "@/components/flow/MealFlow";
 
 // Icons on the start screen, fetched early so their buttons don't paint without them.
@@ -9,5 +10,9 @@ export default function Home() {
   for (const name of START_ICONS) {
     preload(`/icons/${name}.svg`, { as: "image", type: "image/svg+xml", crossOrigin: "anonymous" });
   }
-  return <MealFlow />;
+  return (
+    <FlowErrorBoundary>
+      <MealFlow />
+    </FlowErrorBoundary>
+  );
 }

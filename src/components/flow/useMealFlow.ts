@@ -2,14 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import {
-  ApiError,
-  GENERIC_ERROR,
-  analyzeMeal,
-  describePhoto,
-  isAbort,
-  sendCorrections,
-} from "@/lib/api-client";
+import { ApiError, GENERIC_ERROR, analyzeMeal, describePhoto, isAbort } from "@/lib/api-client";
 import {
   connectHistory,
   dispatchFlow,
@@ -140,11 +133,8 @@ export function useMealFlow() {
   ) {
     return run(nameFixes ? "Re-analyzing…" : "Analyzing your meal…", async (signal) => {
       const note = nameFixes?.length ? await sendFixes(nameFixes, text, signal) : null;
-      if (dishFix) {
-        await sendCorrections({ fixes: [dishFix], context: text }, signal).catch((e) => {
-          if (isAbort(e)) throw e;
-        });
-      }
+      // Recorded like the other fixes, so a retry or a second try doesn't send it again.
+      if (dishFix) await sendFixes([dishFix], text, signal);
       try {
         const image = await photoFile();
         const analysis = await analyzeMeal({ text, image, nameFixes }, signal);
@@ -186,10 +176,17 @@ export function useMealFlow() {
       cancel();
       dispatchFlow({ type: "start-questions" });
     },
-    openQuestions: (at?: number) => dispatchFlow({ type: "open-questions", at }),
+    // An error belongs to its step, so moving on clears it.
+    openQuestions: (at?: number) => {
+      setError(null);
+      dispatchFlow({ type: "open-questions", at });
+    },
     progress: (answers: Answers, index: number) =>
       dispatchFlow({ type: "progress", answers, index }),
-    answered: (answers: Answers) => dispatchFlow({ type: "answered", answers }),
+    answered: (answers: Answers) => {
+      setError(null);
+      dispatchFlow({ type: "answered", answers });
+    },
     reset: () => {
       cancel();
       resetFlow();

@@ -78,7 +78,8 @@ src/
     resize-image.ts    Shrinks photos in the browser before upload
     flow.ts            The analysis flow's steps and state (a reducer)
     flow-store.ts      Holds the flow, keeps it across a refresh, and ties steps to Back
-    flow-storage.ts    Saves the flow (sessionStorage) and the photo (IndexedDB)
+    flow-storage.ts    Saves the flow for a refresh (sessionStorage)
+    photo-store.ts     Saves the flow's photo for a refresh (IndexedDB)
     api-client.ts      Typed browser client for the API routes
     portions.ts        Portion maths for the results
 public/                App icons

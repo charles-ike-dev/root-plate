@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { STEPS, flowReducer, initialFlow, type FlowAction, type FlowState } from "./flow";
-import { deletePhoto, loadFlow, loadPhoto, prunePhotos, saveFlow, savePhoto } from "./flow-storage";
+import { loadFlow, saveFlow } from "./flow-storage";
+import { holdPhoto, loadPhoto, prunePhotos, releasePhoto, savePhoto } from "./photo-store";
 
 /**
  * The analysis flow for this tab, kept outside React so it can be restored after a
@@ -33,12 +34,6 @@ function endRewind() {
 /** Settles once a photo being restored after a refresh is back (or isn't coming). */
 let restoring: Promise<void> = Promise.resolve();
 const listeners = new Set<() => void>();
-/**
- * Photos added in this page. Only these are deleted when the flow drops them: a photo
- * restored after a refresh may also belong to a duplicated tab (which copies
- * sessionStorage), so it is left for the daily clean-up instead.
- */
-const ownPhotos = new Set<string>();
 
 function readEntry(state: unknown): Entry | null {
   const e = (state as Record<string, Entry> | null)?.[KEY];
@@ -98,8 +93,11 @@ function apply(action: FlowAction, mode: "push" | "replace" = "push") {
   // A flow without a photo (after a reset, or the questions from the start) shows none,
   // and a photo the flow no longer uses is deleted from the browser.
   set({ flow, photo: flow.photoId ? current().photo : photoView(null) });
-  const dropped = before.photoId !== flow.photoId ? before.photoId : null;
-  if (dropped && ownPhotos.delete(dropped)) void deletePhoto(dropped);
+  // (Kept while a duplicated tab still uses it: see lib/photo-store.ts. A photo that
+  // failed to load may only be slow to open, so it is left for the daily clean-up.)
+  if (before.photoId && before.photoId !== flow.photoId && action.type !== "photo-lost") {
+    releasePhoto(before.photoId);
+  }
   if (entry && flow.step !== entry.step) {
     const push = mode === "push";
     writeEntry({ step: flow.step, index: entry.index + (push ? 1 : 0) }, push);
@@ -117,7 +115,6 @@ const newId = () =>
 /** Starts a new flow with this photo and keeps the photo for a refresh. */
 export function startWithPhoto(file: File) {
   const photoId = newId();
-  ownPhotos.add(photoId);
   set({ photo: photoView(file) });
   apply({ type: "photo", photoId });
   void savePhoto(photoId, file);
@@ -166,6 +163,7 @@ export function connectHistory(
   if (here?.step !== flow.step) writeEntry(entry, false);
 
   const id = flow.photoId;
+  if (id) holdPhoto(id);
   if (id && !current().photo) {
     restoring = loadPhoto(id).then((file) => {
       // Only if the flow still wants this photo (no reset or new photo meanwhile).
@@ -176,7 +174,7 @@ export function connectHistory(
       apply({ type: "photo-lost" }, "replace");
     });
   }
-  void prunePhotos(id);
+  void prunePhotos();
 
   const path = location.pathname;
   const onPop = (e: PopStateEvent) => {
@@ -196,16 +194,9 @@ export function connectHistory(
     if (!readEntry(e.state)) writeEntry(entry, false);
     apply({ type: "go", step: to.step }, "replace");
   };
-  // A tab in use keeps its photo from being deleted as unused by another tab.
-  const onVisible = () => {
-    const photoId = getFlow().photoId;
-    if (document.visibilityState === "visible" && photoId) void loadPhoto(photoId);
-  };
   addEventListener("popstate", onPop);
-  document.addEventListener("visibilitychange", onVisible);
   return () => {
     removeEventListener("popstate", onPop);
-    document.removeEventListener("visibilitychange", onVisible);
     entry = null;
     endRewind();
   };

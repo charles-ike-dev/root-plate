@@ -1,5 +1,6 @@
 import type { Analysis, Nutrients } from "@/lib/schema";
 import { kcalText } from "@/lib/portions";
+import { Button } from "@/components/Button";
 import { Card } from "@/components/ui";
 import { FlameIcon } from "@/components/icons";
 import { NutrientSummary } from "./NutrientSummary";
@@ -67,13 +68,9 @@ export function Summary({
               Calories and nutrients are adjusted for your portions. The health score is for the
               original estimate.
             </span>
-            <button
-              type="button"
-              onClick={onResetPortions}
-              className="font-semibold text-info hover:underline"
-            >
+            <Button variant="ghost" size="small" onClick={onResetPortions}>
               Reset portions
-            </button>
+            </Button>
           </p>
         )}
       </div>

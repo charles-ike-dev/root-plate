@@ -1,5 +1,6 @@
 import type { Food } from "@/lib/schema";
 import { PORTION_STEPS, kcalText } from "@/lib/portions";
+import { Button } from "@/components/Button";
 import { MinusIcon, PlusIcon } from "@/components/icons";
 import { FoodName, WrongNameButton } from "./NameCorrection";
 
@@ -43,30 +44,28 @@ export function FoodCard({
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <div className="inline-flex items-center rounded-xl border border-line bg-surface-2 p-1">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="small"
             onClick={() => onStep(-1)}
             disabled={scale === PORTION_STEPS[0]}
             aria-label={`Smaller portion of ${food.name}`}
-            className="grid size-8 place-items-center rounded-lg text-ink transition hover:bg-surface disabled:opacity-30"
-          >
-            <MinusIcon className="size-4" />
-          </button>
+            icon={<MinusIcon />}
+          />
           <span className="min-w-24 px-2 text-center text-small" aria-live="polite">
             <span className="font-semibold tabular-nums">
               {Math.round(food.portion.grams * scale)} g
             </span>
             {scale !== 1 && <span className="text-muted"> · ×{scale}</span>}
           </span>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="small"
             onClick={() => onStep(1)}
             disabled={scale === PORTION_STEPS[PORTION_STEPS.length - 1]}
             aria-label={`Larger portion of ${food.name}`}
-            className="grid size-8 place-items-center rounded-lg text-ink transition hover:bg-surface disabled:opacity-30"
-          >
-            <PlusIcon className="size-4" />
-          </button>
+            icon={<PlusIcon />}
+          />
         </div>
         <span className="text-small font-semibold tabular-nums">
           {kcalText({ low: food.kcal.low * scale, high: food.kcal.high * scale })} kcal
