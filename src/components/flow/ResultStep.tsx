@@ -11,6 +11,16 @@ const NOTES: Record<CorrectionNote, string> = {
   "not-saved": "We used your names for this meal, but couldn't send them for review right now.",
 };
 
+// Each analysis object gets a number the first time it is shown (a re-analysis with
+// the same food names is still a new result).
+const analysisKeys = new WeakMap<Analysis, number>();
+let lastKey = 0;
+function analysisKey(analysis: Analysis) {
+  let key = analysisKeys.get(analysis);
+  if (key === undefined) analysisKeys.set(analysis, (key = ++lastKey));
+  return key;
+}
+
 /** The results, what happened to any corrected names, and a way to start again. */
 export function ResultStep({
   analysis,
@@ -40,7 +50,8 @@ export function ResultStep({
         </p>
       )}
       <ResultCard
-        key={JSON.stringify(analysis.foods.map((f) => f.name))}
+        // A new card for each analysis, so edits and portions never carry over to it.
+        key={analysisKey(analysis)}
         analysis={analysis}
         photo={preview}
         busy={busy}
