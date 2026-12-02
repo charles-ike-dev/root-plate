@@ -172,16 +172,26 @@ test("Back to the page first loaded changes the step without reloading", async (
   expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1);
 });
 
-test("the questions URL opened later starts a new meal, not the saved photo meal", async ({
+test("the questions URL opened later keeps the meal in progress and shows the start", async ({
   page,
 }) => {
   await fakeApi(page);
   await toResult(page);
   await page.goto("/analyse/questions");
-  await expect(page.getByText("Question 1 of")).toBeVisible();
-  // No "Sorry we got that wrong" intro with the old photo.
+  await expect(page.getByRole("button", { name: START })).toBeVisible();
   await expect(page.getByText("Sorry we got that wrong")).toHaveCount(0);
-  await expect(page.getByRole("img", { name: "Your meal" })).toHaveCount(0);
+  // The meal is still there: its result opens again.
+  await page.goto("/analyse/result");
+  await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
+});
+
+test("Back to analysis on Corrections returns to the meal's step", async ({ page }) => {
+  await fakeApi(page);
+  await toResult(page);
+  await page.getByRole("link", { name: "Corrections" }).click();
+  await page.getByRole("link", { name: "Back to analysis" }).click();
+  await expect(page).toHaveURL(/\/analyse\/result$/);
+  await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
 });
 
 test("after a refresh, Back shows the previous step's title", async ({ page }) => {

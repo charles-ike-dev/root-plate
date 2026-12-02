@@ -45,8 +45,6 @@ let entry: Entry | null = null;
 /** Set when the flow leaves the screen: the next mount works out its step again. */
 let remount = false;
 /** A meal's photo that flowForUrl replaced with a new meal, released on connecting. */
-let droppedPhoto: string | null = null;
-let droppedView: string | null = null;
 /** Set while "start again" rewinds history to the flow's first entry (index 0). */
 let rewinding = false;
 let rewindTimer: ReturnType<typeof setTimeout> | undefined;
@@ -68,31 +66,39 @@ function writeEntry(next: Entry, push: boolean) {
   // A query string or hash (say, a campaign link) is kept while the page stays the same.
   const path = STEP_PATHS[next.step];
   const url = path === location.pathname ? path + location.search + location.hash : path;
-  // Only our key, also when replacing: Next.js then copies its own keys and updates its
-  // router to the URL (state that already has its keys would skip that, and a pending
-  // Back or Forward would put the old URL back).
+  // Without Next.js's own keys, also when replacing: it then copies them in and updates
+  // its router to the URL (state that already has them would skip that, and a pending
+  // Back or Forward would put the old URL back). Other keys on the entry are kept.
   if (push) history.pushState({ [KEY]: next }, "", url);
-  else history.replaceState({ [KEY]: next }, "", url);
+  else history.replaceState({ ...withoutNextKeys(history.state), [KEY]: next }, "", url);
+}
+
+function withoutNextKeys(state: unknown): Record<string, unknown> {
+  const rest = { ...(state as Record<string, unknown> | null) };
+  delete rest.__NA;
+  delete rest.__PRIVATE_NEXTJS_INTERNALS_TREE;
+  return rest;
 }
 
 /**
  * The flow to show for the URL and history entry, from a meal (saved, or kept in memory
  * while the flow wasn't on screen). The URL says the step, unless the entry belongs to
- * another meal. The questions opened anew (no entry of ours) start a new meal, as "No
- * photo? Answer a few questions" does, unless the meal was itself in the questions;
- * other steps can only show the meal they're given.
+ * another meal. The questions opened anew (no entry of ours, say a bookmark) never touch
+ * a meal in progress: with one, they show the start, like "/", with the meal kept for
+ * Back; with none, they open as a new meal. Other steps can only show the given meal.
  */
-function flowForUrl(meal: FlowState | null): FlowState {
+export function flowForUrl(meal: FlowState | null): FlowState {
   const here = readEntry(history.state);
   const otherMeal = !!here && here.flow !== meal?.id;
   const path = stepFromPath(location.pathname);
   // Entries written before steps had URLs are all at "/": their own step counts.
   const legacy = !!here && !otherMeal && path === "start" && here.step !== "start";
-  const step = otherMeal ? "start" : legacy ? here.step : (path ?? "start");
-  const fresh = step === "questions" && !here && meal?.step !== "questions";
-  if (fresh && meal?.photoId) droppedPhoto = meal.photoId;
+  let step = otherMeal ? "start" : legacy ? here.step : (path ?? "start");
+  if (step === "questions" && !here && meal?.step !== "questions" && hasMeal(meal)) {
+    step = "start";
+  }
   return withId(
-    meal && !fresh
+    meal
       ? flowReducer(meal, { type: "restore", state: { ...meal, step } })
       : step === "questions"
         ? { ...initialFlow, step }
@@ -114,12 +120,16 @@ function current(): Snapshot {
 export function syncOnMount(): boolean {
   if (!remount || !snapshot) return false;
   remount = false;
-  const flow = flowForUrl(snapshot.flow);
-  const keep = flow.photoId === snapshot.flow.photoId;
-  // A dropped photo's preview is freed when the flow connects (see droppedPhoto).
-  if (!keep && snapshot.photo) droppedView = snapshot.photo.url;
-  set({ flow, photo: keep ? snapshot.photo : null });
+  set({ flow: flowForUrl(snapshot.flow) });
   return true;
+}
+
+/** Whether a flow holds a meal worth keeping (a photo, answers or a result). */
+function hasMeal(flow: FlowState | null): boolean {
+  return (
+    !!flow &&
+    (!!flow.photoId || !!flow.detection || !!flow.analysis || Object.keys(flow.answers).length > 0)
+  );
 }
 
 /**
@@ -281,9 +291,12 @@ export function connectHistory(
       // says the step. With nothing to show there, it is the start, and the URL follows.
       entry = { step: flow.step, index: 0, flow: flow.id };
       const wanted = stepFromPath(location.pathname) ?? "start";
-      if (wanted === "questions" && flow.step !== "questions") {
-        // The questions opened anew from a link: a new meal (see current()).
+      if (wanted === "questions" && flow.step !== "questions" && !hasMeal(flow)) {
+        // The questions opened anew from a link, with no meal in progress: a new meal.
         apply({ type: "start-questions", id: newId() }, "replace");
+      } else if (wanted === "questions" && flow.step !== "questions") {
+        // ... with a meal in progress: the start, with the meal kept (see flowForUrl).
+        apply({ type: "go", step: "start" }, "replace");
       } else if (wanted !== flow.step) {
         apply({ type: "go", step: wanted }, "replace");
       }
@@ -319,9 +332,6 @@ export function connectHistory(
     });
     restoring = { id, done };
   }
-  if (droppedPhoto && droppedPhoto !== id) void releasePhoto(droppedPhoto);
-  if (droppedView) URL.revokeObjectURL(droppedView);
-  droppedPhoto = droppedView = null;
   void finishDrops(id);
   void prunePhotos();
 

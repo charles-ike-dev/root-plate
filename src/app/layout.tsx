@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/Toast";
-import { SITE_TITLE } from "@/lib/site";
+import { SITE_TITLE, TITLE_SUFFIX } from "@/lib/site";
 
 const jakarta = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
@@ -12,7 +12,7 @@ const jakarta = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: {
     default: SITE_TITLE,
-    template: "%s · Rootplate",
+    template: `%s${TITLE_SUFFIX}`,
   },
   applicationName: "Rootplate",
   description:

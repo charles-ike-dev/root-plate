@@ -3,7 +3,7 @@
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { STEP_TITLES, stepFromPath } from "@/lib/flow";
-import { SITE_TITLE } from "@/lib/site";
+import { SITE_TITLE, TITLE_SUFFIX } from "@/lib/site";
 import { Disclaimer } from "@/components/Disclaimer";
 import { ErrorBanner, SiteHeader } from "@/components/ui";
 import { AnalysingStep } from "./AnalysingStep";
@@ -42,7 +42,7 @@ export function MealFlow() {
   // leaving the flow the watch stops before the next page's title goes in.
   useLayoutEffect(() => {
     const title = STEP_TITLES[titleStep];
-    const ours = title ? `${title} · Rootplate` : SITE_TITLE;
+    const ours = title ? title + TITLE_SUFFIX : SITE_TITLE;
     document.title = ours;
     const watch = new MutationObserver(() => {
       if (document.title !== ours) document.title = ours;
