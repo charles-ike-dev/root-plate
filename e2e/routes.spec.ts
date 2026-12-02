@@ -133,6 +133,12 @@ test("a query string on arrival is kept; a section hash is dropped once scrolled
 }) => {
   await page.goto("/?utm_source=newsletter#how-it-works");
   await expect(page.getByRole("button", { name: START })).toBeVisible();
+  // A hash that isn't a section of the page stays (another query string, so the
+  // browser loads the page rather than only jumping to a fragment).
+  await page.goto("/?ref=other#top");
+  await expect(page.getByRole("main")).toHaveAttribute("data-ready", "true");
+  await expect(page).toHaveURL(/\?ref=other#top$/);
+  await page.goto("/?utm_source=newsletter#how-it-works");
   await expect(page).toHaveURL(/\/\?utm_source=newsletter$/);
   // A hash that isn't valid percent-encoding doesn't break the flow.
   await page.goto("/#50%off");

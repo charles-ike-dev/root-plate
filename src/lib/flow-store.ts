@@ -63,8 +63,8 @@ function readEntry(state: unknown): Entry | null {
 function writeEntry(next: Entry, push: boolean) {
   entry = next;
   // Next.js copies its own keys into the new state, so only ours are passed.
-  // A query string (say, a campaign link) is kept while the page stays the same. A hash
-  // is too, but connectHistory drops a section hash once it has scrolled to it.
+  // A query string or hash (say, a campaign link) is kept while the page stays the
+  // same; connectHistory drops only a hash naming a section, once scrolled to it.
   const path = STEP_PATHS[next.step];
   const url = path === location.pathname ? path + location.search + location.hash : path;
   // Without Next.js's own keys, also when replacing: it then copies them in and updates
@@ -366,12 +366,17 @@ export function connectHistory(
       } catch {
         // A hash that isn't valid percent-encoding (say "#50%off"): used as it is.
       }
-      scrollToSection(id);
-      // Scrolled once: dropped from the address, so it can't go stale (a refresh
-      // restores the scroll position instead).
-      // (Without Next.js's own keys, so its router takes the new address too.)
-      const url = location.pathname + location.search;
-      history.replaceState(withoutNextKeys(history.state), "", url);
+      // Once the step has rendered: a section of the page is scrolled to, then dropped
+      // from the address so it can't go stale (a refresh restores the scroll position
+      // instead). Any other hash is left alone.
+      requestAnimationFrame(() => {
+        const section = document.getElementById(id);
+        if (!section) return;
+        section.scrollIntoView({ behavior: motion() });
+        // (Without Next.js's own keys, so its router takes the new address too.)
+        const url = location.pathname + location.search;
+        history.replaceState(withoutNextKeys(history.state), "", url);
+      });
     }
     const flow = getFlow();
     const here = readEntry(history.state);
