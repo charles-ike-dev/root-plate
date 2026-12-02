@@ -85,7 +85,10 @@ function writeEntry(next: Entry, push: boolean) {
 function flowForUrl(meal: FlowState | null): FlowState {
   const here = readEntry(history.state);
   const otherMeal = !!here && here.flow !== meal?.id;
-  const step = otherMeal ? "start" : (stepFromPath(location.pathname) ?? "start");
+  const path = stepFromPath(location.pathname);
+  // Entries written before steps had URLs are all at "/": their own step counts.
+  const legacy = !!here && !otherMeal && path === "start" && here.step !== "start";
+  const step = otherMeal ? "start" : legacy ? here.step : (path ?? "start");
   const fresh = step === "questions" && !here && meal?.step !== "questions";
   if (fresh && meal?.photoId) droppedPhoto = meal.photoId;
   return withId(
@@ -98,20 +101,24 @@ function flowForUrl(meal: FlowState | null): FlowState {
 }
 
 function current(): Snapshot {
-  if (!snapshot) {
-    snapshot = { flow: flowForUrl(loadFlow()), photo: null };
-  } else if (remount) {
-    // Back on screen after another page (say, a link back from Corrections): the same
-    // meal and photo, at the step the URL now asks for. Worked out here, before the
-    // first paint, so the step it left on never flashes.
-    remount = false;
-    const flow = flowForUrl(snapshot.flow);
-    const keep = flow.photoId === snapshot.flow.photoId;
-    // A dropped photo's preview is freed when the flow connects (see droppedPhoto).
-    if (!keep && snapshot.photo) droppedView = snapshot.photo.url;
-    snapshot = { flow, photo: keep ? snapshot.photo : null };
-  }
+  if (!snapshot) snapshot = { flow: flowForUrl(loadFlow()), photo: null };
   return snapshot;
+}
+
+/**
+ * Called by the flow's layout effect when it is on screen again after another page
+ * (remounted, or revealed by Next.js's Activity): the same meal and photo, at the step
+ * the URL now asks for. A layout effect runs after Next.js has updated the URL and
+ * before the paint, so the step the flow left on never shows.
+ */
+export function syncOnMount() {
+  if (!remount || !snapshot) return;
+  remount = false;
+  const flow = flowForUrl(snapshot.flow);
+  const keep = flow.photoId === snapshot.flow.photoId;
+  // A dropped photo's preview is freed when the flow connects (see droppedPhoto).
+  if (!keep && snapshot.photo) droppedView = snapshot.photo.url;
+  set({ flow, photo: keep ? snapshot.photo : null });
 }
 
 /**
@@ -238,10 +245,11 @@ export function resetFlow() {
 /** Forgets the flow, in memory and saved (after it broke the page). */
 export function resetStore() {
   clearFlow();
-  const { flow, photo } = current();
-  if (flow.photoId) void releasePhoto(flow.photoId);
-  if (photo) URL.revokeObjectURL(photo.url);
+  // The snapshot as it is: working anything out from the flow that broke could throw.
+  if (snapshot?.flow.photoId) void releasePhoto(snapshot.flow.photoId);
+  if (snapshot?.photo) URL.revokeObjectURL(snapshot.photo.url);
   snapshot = { flow: initialFlow, photo: null };
+  remount = false;
 }
 
 /**
@@ -342,7 +350,7 @@ export function connectHistory(
   return () => {
     connected = false;
     // The meal and its photo stay in memory (storage may not have kept them); the next
-    // mount works out the step from the URL again (see current()).
+    // mount works out the step from the URL again (see syncOnMount).
     remount = true;
     removeEventListener("popstate", onPop);
     entry = null;

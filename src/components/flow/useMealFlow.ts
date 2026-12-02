@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ApiError, GENERIC_ERROR, analyzeMeal, describePhoto, isAbort } from "@/lib/api-client";
 import {
@@ -10,6 +10,7 @@ import {
   resetFlow,
   startQuestions as startNewQuestions,
   startWithPhoto,
+  syncOnMount,
   useFlowSnapshot,
 } from "@/lib/flow-store";
 import { PHOTO_ERRORS, photoProblem } from "@/lib/photo-rules";
@@ -49,6 +50,9 @@ export function useMealFlow() {
     setBusy(null);
     setError(null);
   }, []);
+
+  // Before the paint: the step for the URL when the flow is back on screen.
+  useLayoutEffect(() => syncOnMount(), []);
 
   useEffect(() => {
     const disconnect = connectHistory(
