@@ -11,12 +11,12 @@ import { NextResponse } from "next/server";
  *   made-up ones can push out a visitor's count early);
  * - adminFails: wrong admin keys per address, capped the same way (until addresses
  *   can be trusted, ROO-132, a flood of made-up ones can push a lockout out);
- * - global: the app-wide daily AI budget, never dropped.
+ * - dailyAi: the app-wide daily AI budget, never dropped.
  */
 type Counts = Map<string, number[]>;
 const visitors: Counts = new Map();
 const adminFails: Counts = new Map();
-const global: Counts = new Map();
+const dailyAi: Counts = new Map();
 
 const HOUR = 60 * 60 * 1000;
 /** Most keys each capped count keeps in memory. */
@@ -69,7 +69,7 @@ function take(
   // used first, and the cap below drops what hasn't been seen for longest.
   counts.delete(key);
   counts.set(key, recent);
-  if (counts !== global && counts.size > MAX_KEYS) {
+  if (counts !== dailyAi && counts.size > MAX_KEYS) {
     // Counts whose hits are all over an hour old first (every capped limit is hourly),
     // then the least recently used, down to 90% of the cap, so the next new addresses
     // don't each pay for another full sweep.
@@ -95,9 +95,9 @@ function tooMany(message: string, retryAfter: number) {
 export const ADMIN_FAILURES_PER_HOUR = 10;
 
 function adminLocked(retryAfter: number) {
-  const minutes = Math.max(1, Math.ceil(retryAfter / 60));
+  // The right key still works at once, so the message doesn't tell the admin to wait.
   return tooMany(
-    `Too many wrong admin keys. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+    "Too many wrong admin keys from this address. Check the key and try again.",
     retryAfter,
   );
 }
@@ -130,7 +130,7 @@ export function rateLimit(req: Request, route: keyof typeof LIMITS): NextRespons
     );
   }
   if (route !== "corrections") {
-    const daily = take(global, "ai", DAILY_AI_LIMIT, DAY);
+    const daily = take(dailyAi, "ai", DAILY_AI_LIMIT, DAY);
     if (!daily.ok) {
       return tooMany("The app is very busy today. Please try again tomorrow.", daily.retryAfter);
     }

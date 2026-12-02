@@ -4,8 +4,9 @@ import { E2E_ADMIN_KEY as KEY } from "./fake-api";
 test("wrong admin keys after 10 from one address get a 429; the right key always works", async ({
   request,
 }, testInfo) => {
-  // Its own address per project, so this lockout can't affect other tests.
-  const ip = `203.0.113.${testInfo.project.name === "mobile" ? 10 : 20}`;
+  // A fresh address for each run (and project), so earlier runs against the same
+  // server, and other tests, never share its count.
+  const ip = `198.18.${testInfo.project.name === "mobile" ? 1 : 2}.${Math.floor(Math.random() * 250) + 1}`;
   const get = (key: string) =>
     request.get("/api/corrections", { headers: { "x-admin-token": key, "x-forwarded-for": ip } });
 

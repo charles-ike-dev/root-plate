@@ -36,7 +36,16 @@ async function serverMessage(res: Response): Promise<string | undefined> {
   return typeof body?.error === "string" ? body.error : undefined;
 }
 
+/** The list, or why it isn't there. Never rejects (a reply that isn't JSON is an error). */
 async function fetchCorrections(): Promise<ListResult> {
+  try {
+    return await loadList();
+  } catch {
+    return { kind: "error" };
+  }
+}
+
+async function loadList(): Promise<ListResult> {
   const res = await request("/api/corrections").catch(() => null);
   if (res?.status === 401 || res?.status === 429) {
     // A rejected key isn't kept, so reloading doesn't send it again (and count again).
@@ -181,17 +190,20 @@ export default function CorrectionsPage() {
             </form>
           </Card>
         ) : failed ? (
-          <Button
-            variant="secondary"
-            onClick={() => {
-              // Back to the loading state (one request at a time), then the answer.
-              setFailed(false);
-              setError(null);
-              fetchCorrections().then(apply);
-            }}
-          >
-            Try again
-          </Button>
+          <Card className="space-y-4 text-center">
+            <p className="text-small text-muted">The corrections couldn&apos;t be loaded.</p>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                // Back to the loading state (one request at a time), then the answer.
+                setFailed(false);
+                setError(null);
+                fetchCorrections().then(apply);
+              }}
+            >
+              Try again
+            </Button>
+          </Card>
         ) : items === null ? (
           <ul className="space-y-3" aria-label="Loading">
             {[0, 1, 2].map((i) => (

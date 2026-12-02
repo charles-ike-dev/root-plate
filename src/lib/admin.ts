@@ -5,8 +5,8 @@ import { adminLockout, recordAdminFailure } from "./rate-limit";
 /**
  * Admin access for reviewing corrections. Set ADMIN_TOKEN (at least 32 characters) in
  * the environment; the corrections page asks for it and sends it as the x-admin-token
- * header. Without ADMIN_TOKEN, admin actions are allowed in development only, and in
- * production the server serves nothing at all (see src/instrumentation.ts).
+ * header. Without ADMIN_TOKEN, admin actions are allowed in development only, and
+ * production won't start (see src/instrumentation.ts).
  * Replacing the key with an admin role on the account is ROO-33 (43).
  */
 export const MIN_ADMIN_KEY_LENGTH = 32;
@@ -34,7 +34,7 @@ export function adminKeyProblem(): string | null {
 export function isAdmin(req: Request): boolean {
   const token = configuredKey();
   if (!token) return process.env.NODE_ENV !== "production";
-  // A key too short to be safe is never accepted (production serves nothing with one).
+  // A key too short to be safe is never accepted (production won't start with one).
   if (adminKeyProblem()) return false;
   const given = req.headers.get("x-admin-token") ?? "";
   const hash = (s: string) => createHash("sha256").update(s).digest();
