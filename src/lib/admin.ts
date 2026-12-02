@@ -29,8 +29,9 @@ export function adminKeyProblem(): string | null {
   if (token.length < MIN_ADMIN_KEY_LENGTH) {
     return `ADMIN_TOKEN must be at least ${MIN_ADMIN_KEY_LENGTH} characters (a long random string).`;
   }
-  // Long but not random ("aaaa…"): too easy to guess. A random hex key has 16 kinds.
-  if (new Set(token).size < MIN_DISTINCT_CHARACTERS) {
+  // Long but not random ("aaaa…", "abcdabcd…"): too easy to guess. This only catches
+  // the obvious mistakes; a real key comes from `openssl rand -hex 32`.
+  if (new Set(token).size < MIN_DISTINCT_CHARACTERS || /^(.{1,16})\1+$/.test(token)) {
     return `ADMIN_TOKEN must be a random string (at least ${MIN_DISTINCT_CHARACTERS} different characters).`;
   }
   return null;
