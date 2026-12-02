@@ -194,8 +194,15 @@ export function connectHistory(
 ) {
   const flow = current().flow;
   const here = readEntry(history.state);
-  entry = { step: flow.step, index: here?.index ?? 0, flow: flow.id };
-  if (here?.step !== flow.step || here?.flow !== flow.id) writeEntry(entry, false);
+  if (here && here.flow === flow.id && here.step !== flow.step) {
+    // Back on this page from another one (say, Corrections), on an entry of this meal:
+    // show that entry's step, as Back or Forward within the page would.
+    entry = { ...here };
+    apply({ type: "go", step: here.step }, "replace");
+  } else {
+    entry = { step: flow.step, index: here?.index ?? 0, flow: flow.id };
+    if (here?.step !== flow.step || here?.flow !== flow.id) writeEntry(entry, false);
+  }
 
   // A restore that lands after disconnecting (say, the page broke) must not save again.
   let connected = true;

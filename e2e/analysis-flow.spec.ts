@@ -140,6 +140,23 @@ test("Back and Forward move between steps, and a refresh keeps answers", async (
   await expect(review).toBeVisible();
 });
 
+test("coming back from another page shows the step of the entry landed on", async ({ page }) => {
+  await fakeApi(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: /No photo\? Answer a few questions/ }).click();
+  await answerQuestions(page);
+  await page.getByRole("button", { name: "Analyze my meal" }).click();
+  await expectResult(page, "Harira");
+
+  await page.getByRole("link", { name: "Corrections" }).click();
+  await expect(page).toHaveURL(/\/corrections$/);
+  // Two entries back from Corrections is the Review step, not the result.
+  await page.evaluate(() => history.go(-2));
+  await expect(page.getByRole("heading", { name: "Here's what we understood" })).toBeVisible();
+  await page.goForward();
+  await expectResult(page, "Harira");
+});
+
 test("an answer changed and then reached with Back is the one analysed", async ({ page }) => {
   const calls = await fakeApi(page);
   await page.goto("/");
