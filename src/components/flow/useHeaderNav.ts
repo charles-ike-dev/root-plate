@@ -15,13 +15,15 @@ export function useHeaderNav(flow: FlowState, cancel: () => void) {
   // Bumped when Back moves to the previous question, so the questionnaire (which keeps
   // its own question while open) opens again at the flow's question.
   const [questionsKey, setQuestionsKey] = useState(0);
-  // When the flow header's Back or Close was last used. The guest header's wordmark and
-  // info link appear where those buttons were, so a quick second tap must not count.
+  // When the flow header's Back or Close last left a step. The guest header's wordmark
+  // and info link appear where those buttons were, so a quick second tap must not count.
   const backAt = useRef(0);
+  const tooSoon = () => performance.now() - backAt.current < GHOST_TAP_MS;
 
   return {
     /** The flow header's Close: leaves the flow and starts again. */
     close: () => {
+      if (tooSoon()) return;
       backAt.current = performance.now();
       cancel();
       resetFlow();
@@ -32,12 +34,16 @@ export function useHeaderNav(flow: FlowState, cancel: () => void) {
      * Returns whether it left the step (its buttons then go away).
      */
     back: (): boolean => {
-      backAt.current = performance.now();
+      // Right after a Back that left a step, a second tap is part of a double tap (the
+      // flow header can stay, say from Review to Questions). Quick taps from question to
+      // question are each a Back.
+      if (tooSoon()) return false;
       if (flow.step === "questions" && flow.questionIndex > 0) {
         dispatchFlow({ type: "progress", answers: flow.answers, index: flow.questionIndex - 1 });
         setQuestionsKey((k) => k + 1);
         return false;
       }
+      backAt.current = performance.now();
       cancel();
       stepBack();
       return true;
@@ -49,7 +55,7 @@ export function useHeaderNav(flow: FlowState, cancel: () => void) {
      * Close is ignored: the guest header appears where those buttons were.
      */
     headerLink: (href: string, from: "wordmark" | "nav") => {
-      if (performance.now() - backAt.current < GHOST_TAP_MS) return;
+      if (tooSoon()) return;
       if (from === "wordmark") {
         cancel();
         return resetFlow();

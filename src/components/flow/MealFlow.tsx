@@ -41,7 +41,6 @@ export function MealFlow() {
   const analyzing = !!m.busy && (step === "confirm" || step === "review");
   // Phones and tablets show the flow header on these steps (not while analysing, whose
   // frame has the standard header); desktop keeps the guest header.
-  const flowTitle = flowHeaderTitle(step, m.flow.questionIndex, analyzing);
   // The server renders the empty flow, so on a step's own URL (say, a refreshed result)
   // the main area waits for the browser's saved flow instead of flashing the start.
   const hydrated = useSyncExternalStore(
@@ -52,6 +51,8 @@ export function MealFlow() {
   const pathname = usePathname();
   const pathStep = stepFromPath(pathname);
   const waiting = !hydrated && pathStep !== null && pathStep !== "start";
+  // While waiting, the URL's step picks the header, so it doesn't swap after loading.
+  const flowTitle = flowHeaderTitle(waiting ? pathStep : step, m.flow.questionIndex, analyzing);
   const titleStep = waiting ? pathStep : step;
 
   // Steps change the URL without loading a page, so the tab title follows here. History
@@ -100,7 +101,7 @@ export function MealFlow() {
         aria-busy={waiting || undefined}
         // Set once React has hydrated the page, so browser tests know it responds.
         data-ready={hydrated || undefined}
-        className="mx-auto w-full flex-1 space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12"
+        className="mx-auto w-full flex-1 space-y-6 px-4 pt-8 pb-16 outline-none sm:max-w-flow sm:px-0 sm:pt-12"
       >
         {waiting ? (
           <p className="text-center text-small text-muted">Loading your meal…</p>

@@ -19,8 +19,8 @@ export function FlowHeader({
 }: {
   title: ReactNode;
   onBack: () => void;
-  /** Leaves the flow (the close button), unless `action` replaces it. */
-  onClose: () => void;
+  /** Leaves the flow (the close button). Not needed when `action` replaces it. */
+  onClose?: () => void;
   /** A step's own right-hand action, in place of the close button. */
   action?: ReactNode;
   className?: string;
@@ -34,16 +34,17 @@ export function FlowHeader({
         <ArrowLeftIcon className="size-5" />
       </button>
       <h1 className="min-w-0 flex-1 truncate px-1 text-center text-label text-ink">{title}</h1>
-      {action ?? (
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close and start again"
-          className={iconButton}
-        >
-          <XIcon className="size-5" />
-        </button>
-      )}
+      {action ??
+        (onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close and start again"
+            className={iconButton}
+          >
+            <XIcon className="size-5" />
+          </button>
+        ))}
     </header>
   );
 }
