@@ -29,6 +29,16 @@ describe("icon set", () => {
     expect(html(<Icon name="info" className="size-4" />)).toContain('class="icon size-4"');
   });
 
+  it("finds a size class anywhere in the list, not only first", () => {
+    // A second, larger default would win in Tailwind's order and draw it at 20px.
+    expect(html(<Icon name="info" className="mt-px size-4 shrink-0" />)).toContain(
+      'class="icon mt-px size-4 shrink-0"',
+    );
+    expect(html(<Icon name="info" className="text-good h-3 w-3" />)).not.toContain("size-5");
+    // A class that only contains "size-" in its name doesn't count.
+    expect(html(<Icon name="info" className="fontsize-4" />)).toContain("size-5");
+  });
+
   it("is hidden from screen readers unless it has a label", () => {
     expect(html(<CheckIcon />)).toContain('aria-hidden="true"');
     const labelled = html(<CheckIcon label="Saved" />);

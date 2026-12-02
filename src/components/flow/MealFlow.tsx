@@ -106,7 +106,8 @@ export function MealFlow() {
         aria-busy={waiting || undefined}
         // Set once React has hydrated the page, so browser tests know it responds.
         data-ready={hydrated || undefined}
-        className="mx-auto w-full flex-1 space-y-6 px-4 pt-8 pb-16 outline-none sm:max-w-flow sm:px-0 sm:pt-12"
+        // A flex column with gaps: a hidden child (the disclaimer on desktop) adds no space.
+        className="mx-auto flex w-full flex-1 flex-col gap-6 px-4 pt-8 pb-16 outline-none sm:max-w-flow sm:px-0 sm:pt-12"
       >
         {waiting ? (
           <p className="text-center text-small text-muted">Loading your meal…</p>
@@ -170,12 +171,8 @@ export function MealFlow() {
               />
             )}
 
-            {step !== "result" && (
-              <Disclaimer
-                id="about-the-estimates"
-                className="mx-auto max-w-lg scroll-mt-24 justify-center pt-4"
-              />
-            )}
+            {/* Inside the content on phones and tablets; the footer shows it on desktop. */}
+            {step !== "result" && <Disclaimer className="pt-4 lg:hidden" />}
           </>
         )}
       </main>

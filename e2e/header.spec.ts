@@ -54,7 +54,7 @@ test("the info button on phones shows About the estimates", async ({ page }) => 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.getByRole("banner").getByRole("link", { name: "About the estimates" }).click();
-  await expect(page.locator("#about-the-estimates")).toBeInViewport();
+  await expect(page.locator('[data-section="about-the-estimates"]:visible')).toBeInViewport();
 });
 
 test("the wordmark starts again from any step", async ({ page }) => {
@@ -145,6 +145,6 @@ test("the info button on a result scrolls to its disclaimer and stays on the res
   await page.getByRole("button", { name: "Yes, analyze it" }).click();
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
   await page.getByRole("banner").getByRole("link", { name: "About the estimates" }).click();
-  await expect(page.locator("#about-the-estimates")).toBeInViewport();
+  await expect(page.locator('[data-section="about-the-estimates"]:visible')).toBeInViewport();
   await expect(page).toHaveURL(/\/analyse\/result$/);
 });

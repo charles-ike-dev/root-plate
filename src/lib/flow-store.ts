@@ -11,6 +11,7 @@ import {
   type FlowState,
 } from "./flow";
 import { clearFlow, loadFlow, saveFlow } from "./flow-storage";
+import { findSection, scrollBehavior, scrollToVisibleSection } from "@/lib/sections";
 import {
   finishDrops,
   holdPhoto,
@@ -226,7 +227,7 @@ function apply(action: FlowAction, mode: "push" | "replace" = "push", toTop = tr
     const push = mode === "push" && flow.step !== entry.step && !rewinding;
     writeEntry({ step: flow.step, index: entry.index + (push ? 1 : 0), flow: flow.id }, push);
   }
-  if (toTop && flow.step !== before.step) window.scrollTo({ top: 0, behavior: motion() });
+  if (toTop && flow.step !== before.step) window.scrollTo({ top: 0, behavior: scrollBehavior() });
 }
 
 export const dispatchFlow = (action: FlowAction) => apply(action);
@@ -270,22 +271,17 @@ function urlFollows() {
 /** Shows the start (the meal kept, as Back would), scrolled to one of its sections. */
 export function showStart(section?: string) {
   // A section already on screen (the result's own disclaimer, say): just scroll to it.
-  if (section && document.getElementById(section)) return scrollToSection(section);
+  if (section && findSection(section)) return scrollToSection(section);
   const was = getFlow().step;
   // One scroll only: to the section if there is one, else to the top.
   apply({ type: "go", step: "start" }, "push", !section);
   if (section) scrollToSection(section);
-  else if (was === "start") window.scrollTo({ top: 0, behavior: motion() });
+  else if (was === "start") window.scrollTo({ top: 0, behavior: scrollBehavior() });
 }
 
 /** Scrolls to a section of the page once the step on screen has rendered it. */
 function scrollToSection(id: string) {
-  requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: motion() }));
-}
-
-/** Smooth scrolling, unless the person asked for reduced motion. */
-function motion(): ScrollBehavior {
-  return matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  requestAnimationFrame(() => scrollToVisibleSection(id));
 }
 
 /** Starts the questions as a new meal. */
@@ -380,9 +376,7 @@ export function connectHistory(
       // from the address so it can't go stale (a refresh restores the scroll position
       // instead). Any other hash is left alone.
       requestAnimationFrame(() => {
-        const section = document.getElementById(id);
-        if (!section) return;
-        section.scrollIntoView({ behavior: motion() });
+        if (!scrollToVisibleSection(id)) return;
         // (Without Next.js's own keys, so its router takes the new address too.)
         const url = location.pathname + location.search;
         history.replaceState(withoutNextKeys(history.state), "", url);

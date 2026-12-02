@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/Toast";
+import { SiteFooter } from "@/components/shell/SiteFooter";
 import { SITE_TITLE, TITLE_SUFFIX } from "@/lib/site";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -32,7 +33,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${jakarta.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          {children}
+          {/* On every page: the desktop footer with the health disclaimer. */}
+          <SiteFooter />
+        </ToastProvider>
       </body>
     </html>
   );

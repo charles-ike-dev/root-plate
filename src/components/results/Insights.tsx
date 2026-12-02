@@ -31,7 +31,7 @@ export function HealthSection({ health }: { health: Analysis["health"] }) {
           <ul className="space-y-2 text-small">
             {health.pros.map((p, i) => (
               <li key={i} className="flex gap-2">
-                <PlusIcon className="mt-0.5 size-4 text-good" />
+                <PlusIcon className="mt-0.5 size-4 shrink-0 text-good" />
                 {p}
               </li>
             ))}
@@ -42,7 +42,7 @@ export function HealthSection({ health }: { health: Analysis["health"] }) {
           <ul className="space-y-2 text-small">
             {health.cons.map((c, i) => (
               <li key={i} className="flex gap-2">
-                <MinusIcon className="mt-0.5 size-4 text-bad" />
+                <MinusIcon className="mt-0.5 size-4 shrink-0 text-bad" />
                 {c}
               </li>
             ))}

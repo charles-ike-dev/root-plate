@@ -45,7 +45,7 @@ export type IconProps = {
 export function Icon({ name, className = "", label }: IconProps & { name: IconName }) {
   // A mask span has no content of its own, so it always needs a size: keep the 20px
   // default unless the caller set one.
-  const sized = /(^|s)(size|w|h)-/.test(className);
+  const sized = /(^|\s)(size|w|h)-/.test(className);
   return (
     <span
       className={`icon ${sized ? "" : "size-5 "}${className}`.trim()}

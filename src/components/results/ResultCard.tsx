@@ -33,7 +33,7 @@ export function ResultCard({
   if (analysis.notFood) {
     // Every result shows the health disclaimer, this one too.
     return (
-      <div className="animate-rise space-y-4">
+      <div className="flex animate-rise flex-col gap-4">
         <Card className="text-center">
           <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-surface-2 text-muted">
             <SearchIcon className="size-6" />
@@ -41,7 +41,7 @@ export function ResultCard({
           <p className="text-h3">No food found</p>
           <p className="mt-1 text-small text-muted">Try another photo or describe what you ate.</p>
         </Card>
-        <Disclaimer id="about-the-estimates" className="scroll-mt-24 px-1" />
+        <Disclaimer className="px-1 lg:hidden" />
       </div>
     );
   }
@@ -55,7 +55,8 @@ export function ResultCard({
   const scale = (i: number) => scales[i] ?? 1;
 
   return (
-    <div className="animate-rise space-y-4">
+    // A flex column with gaps: the disclaimer, hidden on desktop, adds no space there.
+    <div className="flex animate-rise flex-col gap-4">
       <Summary
         analysis={analysis}
         names={analysis.foods.map((f, i) => edits[i]?.trim() || f.name)}
@@ -89,7 +90,7 @@ export function ResultCard({
       <CompatibilitySection compatibility={analysis.compatibility} />
       <PairingsSection pairings={analysis.pairings} />
 
-      <Disclaimer id="about-the-estimates" className="scroll-mt-24 px-1" />
+      <Disclaimer className="px-1 lg:hidden" />
     </div>
   );
 }
