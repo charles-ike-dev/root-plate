@@ -32,6 +32,8 @@ export class FlowErrorBoundary extends Component<{ children: ReactNode }, { fail
         <GuestHeader
           onFlowLink={(href) => {
             const to = new URL(href, location.href);
+            // A query string on arrival (a campaign link, say) stays on this page.
+            if (to.pathname === location.pathname && !to.search) to.search = location.search;
             if (to.pathname !== location.pathname || to.search !== location.search) {
               return location.assign(to);
             }

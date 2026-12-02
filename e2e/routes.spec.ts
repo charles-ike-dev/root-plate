@@ -141,7 +141,7 @@ test("a query string on arrival is kept; a section hash is dropped once scrolled
   await expect(page).toHaveURL(/\/analyse\/questions$/);
 });
 
-test("leaving the flow resets the tab title", async ({ page }) => {
+test("Corrections has its own title after the flow (a new page load)", async ({ page }) => {
   await fakeApi(page);
   await toResult(page);
   await page.goto("/admin/corrections");
@@ -156,7 +156,7 @@ test("a step's URL doesn't send the start screen before the saved flow loads", a
   expect(await (await page.request.get("/")).text()).toContain("Answer a few questions");
 });
 
-test("Back from another page shows the step's title, not the first page's", async ({ page }) => {
+test("Back across documents shows the step's title, not the first page's", async ({ page }) => {
   await fakeApi(page);
   // The first page loaded is / (its own title is the site's); the result came by pushState.
   await toResult(page);
@@ -211,7 +211,7 @@ test("after a refresh, Back shows the previous step's title", async ({ page }) =
   await expect(page).toHaveTitle("Confirm your meal · Rootplate");
 });
 
-test("a link back into the flow never paints the step it left on", async ({ page }) => {
+test("a link from Corrections into the flow never paints a saved meal's step", async ({ page }) => {
   await fakeApi(page);
   await toResult(page);
   await page.goto("/admin/corrections");

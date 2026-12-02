@@ -363,7 +363,9 @@ export function connectHistory(
       scrollToSection(id);
       // Scrolled once: dropped from the address, so it can't go stale (a refresh
       // restores the scroll position instead).
-      history.replaceState(history.state, "", location.pathname + location.search);
+      // (Without Next.js's own keys, so its router takes the new address too.)
+      const url = location.pathname + location.search;
+      history.replaceState(withoutNextKeys(history.state), "", url);
     }
     const flow = getFlow();
     const here = readEntry(history.state);
