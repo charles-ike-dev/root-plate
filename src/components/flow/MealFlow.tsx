@@ -24,10 +24,15 @@ const focusMain = () =>
   requestAnimationFrame(() => document.getElementById("main")?.focus({ preventScroll: true }));
 
 /** The flow header's title for a step, or null where the standard header shows. */
-function flowHeaderTitle(step: string, questionIndex: number, analyzing: boolean) {
+function flowHeaderTitle(step: string, questionIndex: number | null, analyzing: boolean) {
   if (analyzing) return null;
   if (step === "confirm") return "Confirm your meal";
-  if (step === "questions") return `Question ${questionIndex + 1} of ${QUESTIONS.length}`;
+  if (step === "questions") {
+    // null: the question isn't known yet (the saved flow is still loading).
+    return questionIndex === null
+      ? "Questions"
+      : `Question ${questionIndex + 1} of ${QUESTIONS.length}`;
+  }
   if (step === "review") return "Review your answers";
   return null;
 }
@@ -52,7 +57,10 @@ export function MealFlow() {
   const pathStep = stepFromPath(pathname);
   const waiting = !hydrated && pathStep !== null && pathStep !== "start";
   // While waiting, the URL's step picks the header, so it doesn't swap after loading.
-  const flowTitle = flowHeaderTitle(waiting ? pathStep : step, m.flow.questionIndex, analyzing);
+  // (The question number isn't known yet while waiting: just "Questions" until then.)
+  const flowTitle = waiting
+    ? flowHeaderTitle(pathStep, null, false)
+    : flowHeaderTitle(step, m.flow.questionIndex, analyzing);
   const titleStep = waiting ? pathStep : step;
 
   // Steps change the URL without loading a page, so the tab title follows here. History
@@ -82,10 +90,7 @@ export function MealFlow() {
           title={flowTitle}
           // Focus moves on only when the step changes (Back and Close then go away).
           onBack={() => m.back() && focusMain()}
-          onClose={() => {
-            m.close();
-            focusMain();
-          }}
+          onClose={() => m.close() && focusMain()}
           className="lg:hidden"
         />
       )}

@@ -24,11 +24,12 @@ export function useHeaderNav(flow: FlowState, cancel: () => void) {
 
   return {
     /** The flow header's Close: leaves the flow and starts again. */
-    close: () => {
-      if (tooSoon()) return;
+    close: (): boolean => {
+      if (tooSoon()) return false;
       backAt.current = performance.now();
       cancel();
       resetFlow();
+      return true;
     },
     /**
      * The flow header's Back, answers kept: the previous question inside the questions
