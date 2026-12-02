@@ -57,7 +57,9 @@ export function MealFlow() {
         aria-busy={waiting || undefined}
         className="mx-auto w-full flex-1 space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12"
       >
-        {waiting ? null : (
+        {waiting ? (
+          <p className="text-center text-small text-muted">Loading your meal…</p>
+        ) : (
           <>
             {step === "start" && (
               <StartStep

@@ -78,9 +78,11 @@ function current(): Snapshot {
     const here = readEntry(history.state);
     const otherMeal = !!here && here.flow !== saved?.id;
     const step = otherMeal ? "start" : (stepFromPath(location.pathname) ?? "start");
-    // With no meal saved, only the questions can open directly, as a new meal.
+    // The questions opened anew (no entry of ours) start a new meal, unless the saved
+    // meal was itself in the questions; other steps can only show the saved meal.
+    const fresh = step === "questions" && !here && saved?.step !== "questions";
     const flow = withId(
-      saved
+      saved && !fresh
         ? flowReducer(saved, { type: "restore", state: { ...saved, step } })
         : step === "questions"
           ? { ...initialFlow, step }
@@ -175,6 +177,14 @@ function rewindMissed() {
   if (entry) writeEntry({ step: flow.step, index: entry.index, flow: flow.id }, false);
 }
 
+/** Makes the address bar show the step on screen (rewriting this entry if needed). */
+function urlFollows() {
+  const flow = getFlow();
+  if (entry && stepFromPath(location.pathname) !== flow.step) {
+    writeEntry({ step: flow.step, index: entry.index, flow: flow.id }, false);
+  }
+}
+
 /** Starts the questions as a new meal. */
 export const startQuestions = () => apply({ type: "start-questions", id: newId() });
 
@@ -226,28 +236,44 @@ export function connectHistory(
   const flow = current().flow;
   // A meal opened from a URL (the questions, directly) is saved, so a refresh keeps it.
   saveFlow(flow);
-  const here = readEntry(history.state);
-  if (!here) {
-    // A new entry (a first load, or a link into the flow from another page): the URL
-    // says the step. With nothing to show there, it is the start, and the URL follows.
-    entry = { step: flow.step, index: 0, flow: flow.id };
-    const wanted = stepFromPath(location.pathname) ?? "start";
-    if (wanted !== flow.step) apply({ type: "go", step: wanted }, "replace");
-    const now = getFlow();
-    writeEntry({ step: now.step, index: 0, flow: now.id }, false);
-  } else if (here.flow !== flow.id || here.step !== flow.step) {
-    // Back on this page from another one (say, Corrections): show what Back or Forward
-    // within the page would, the entry's step for this meal, the start for another.
-    entry = { ...here };
-    apply({ type: "go", step: here.flow === flow.id ? here.step : "start" }, "replace");
-  } else {
-    entry = { ...here };
-    // A refresh: the entry matches. Only the URL may differ (a hand-edited address).
-    if (stepFromPath(location.pathname) !== flow.step) writeEntry(entry, false);
-  }
-
   // A restore that lands after disconnecting (say, the page broke) must not save again.
   let connected = true;
+
+  // The first history write waits a moment: on a first load this effect runs before
+  // Next.js's own (children first), which patches history.replaceState to keep its keys
+  // and router in step; a write before that would drop them, and Back would reload.
+  queueMicrotask(() => {
+    if (!connected) return;
+    const flow = getFlow();
+    const here = readEntry(history.state);
+    if (!here) {
+      // A new entry (a first load, or a link into the flow from another page): the URL
+      // says the step. With nothing to show there, it is the start, and the URL follows.
+      entry = { step: flow.step, index: 0, flow: flow.id };
+      const wanted = stepFromPath(location.pathname) ?? "start";
+      if (wanted === "questions" && flow.step !== "questions") {
+        // The questions opened anew from a link: a new meal (see current()).
+        apply({ type: "start-questions", id: newId() }, "replace");
+      } else if (wanted !== flow.step) {
+        apply({ type: "go", step: wanted }, "replace");
+      }
+      const now = getFlow();
+      writeEntry({ step: now.step, index: 0, flow: now.id }, false);
+    } else if (here.flow !== flow.id || here.step !== flow.step) {
+      // Back on this page from another one (say, Corrections): show what Back or
+      // Forward within the page would, the entry's step for this meal, the start for
+      // another.
+      entry = { ...here };
+      apply({ type: "go", step: here.flow === flow.id ? here.step : "start" }, "replace");
+      urlFollows();
+    } else {
+      // A refresh: the entry matches. Only the URL may differ (a hand-edited address,
+      // or an entry written before steps had URLs).
+      entry = { ...here };
+      urlFollows();
+    }
+  });
+
   const id = flow.photoId;
   if (id) holdPhoto(id);
   if (id && !current().photo) {
@@ -286,6 +312,7 @@ export function connectHistory(
     entry = { step, index: to.index, flow: flow.id };
     if (step !== to.step || to.flow !== flow.id) writeEntry(entry, false);
     apply({ type: "go", step }, "replace");
+    urlFollows();
   };
   addEventListener("popstate", onPop);
   return () => {

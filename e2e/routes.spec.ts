@@ -159,3 +159,27 @@ test("Back from another page shows the step's title, not the first page's", asyn
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
   await expect(page).toHaveTitle("Your results · Rootplate");
 });
+
+test("Back to the page first loaded changes the step without reloading", async ({ page }) => {
+  await fakeApi(page);
+  await page.goto("/");
+  await page.evaluate(() => ((window as unknown as { marker: number }).marker = 1));
+  await page.locator('input[type="file"]:not([capture])').setInputFiles(MEAL_PHOTO);
+  await expect(page).toHaveURL(/\/analyse\/confirm$/);
+  await page.goBack();
+  await expect(page.getByRole("button", { name: START })).toBeVisible();
+  // A reload would have cleared the marker.
+  expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1);
+});
+
+test("the questions URL opened later starts a new meal, not the saved photo meal", async ({
+  page,
+}) => {
+  await fakeApi(page);
+  await toResult(page);
+  await page.goto("/analyse/questions");
+  await expect(page.getByText("Question 1 of")).toBeVisible();
+  // No "Sorry we got that wrong" intro with the old photo.
+  await expect(page.getByText("Sorry we got that wrong")).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "Your meal" })).toHaveCount(0);
+});
