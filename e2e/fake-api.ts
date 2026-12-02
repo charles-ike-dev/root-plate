@@ -1,6 +1,9 @@
 import { expect, type Page, type Request } from "@playwright/test";
 import type { Analysis, Detection } from "@/lib/schema";
 
+/** The admin key the browser tests' server gets (playwright.config.ts). */
+export const E2E_ADMIN_KEY = "e2e-admin-key-0123456789-abcdefghijklmn";
+
 /** Saved answers that match the schemas in src/lib/schema.ts. */
 export const detection: Detection = {
   isFood: true,

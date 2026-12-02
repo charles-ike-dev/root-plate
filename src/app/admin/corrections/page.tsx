@@ -1,50 +1,51 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BackToAnalysis } from "@/components/flow/BackToAnalysis";
 import type { Correction, CorrectionStatus } from "@/lib/corrections";
 import { Card, ErrorBanner } from "@/components/ui";
 import { GuestHeader } from "@/components/shell/GuestHeader";
 import { Button } from "@/components/Button";
-import { ArrowRightIcon, BookIcon, CheckIcon, TrashIcon } from "@/components/icons";
+import {
+  fetchCorrections,
+  forgetKey,
+  readKey,
+  request,
+  serverMessage,
+  type ListResult,
+} from "./admin-client";
+import { KeyForm } from "./KeyForm";
+import { CorrectionList } from "./CorrectionList";
 
-const KEY_STORAGE = "rootplate-admin-key";
-
-function readKey(): string {
-  try {
-    return sessionStorage.getItem(KEY_STORAGE) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function request(url: string, init: RequestInit = {}) {
-  return fetch(url, {
-    ...init,
-    headers: { ...init.headers, "x-admin-token": readKey(), "Content-Type": "application/json" },
-  });
-}
-
-type ListResult = { kind: "ok"; items: Correction[] } | { kind: "auth" } | { kind: "error" };
-
-async function fetchCorrections(): Promise<ListResult> {
-  const res = await request("/api/corrections").catch(() => null);
-  if (res?.status === 401) return { kind: "auth" };
-  if (!res?.ok) return { kind: "error" };
-  return { kind: "ok", items: (await res.json()).corrections };
-}
+const KEY_STOPPED = "The admin key no longer works. Enter it again.";
 
 export default function CorrectionsPage() {
   const [items, setItems] = useState<Correction[] | null>(null);
   const [needsKey, setNeedsKey] = useState(false);
-  const [keyInput, setKeyInput] = useState("");
   const [tab, setTab] = useState<CorrectionStatus>("pending");
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  // Approve/Delete requests still waiting for an answer, how many have started, and
+  // whether the list on screen may be wrong (an action failed).
+  const inFlight = useRef(0);
+  const started = useRef(0);
+  const stale = useRef(false);
+  // The key form is shown: it loads the list itself once a key works.
+  const asking = useRef(false);
 
   const apply = useCallback((r: ListResult) => {
+    asking.current = r.kind === "auth";
     setNeedsKey(r.kind === "auth");
-    setItems(r.kind === "ok" ? r.items : r.kind === "error" ? [] : null);
-    setError(r.kind === "error" ? "Could not load corrections. Refresh to try again." : null);
+    // A list that couldn't be loaded shows only the error, not an empty queue.
+    setItems(r.kind === "ok" ? r.items : null);
+    setFailed(r.kind === "error");
+    setError((prev) => {
+      if (r.kind === "error") return r.message ?? "Could not load corrections.";
+      if (r.kind === "ok") return null;
+      // Asking for the key: a late reply without a reason keeps the one already shown
+      // (too many wrong keys, the key no longer works).
+      return r.message ?? prev;
+    });
   }, []);
 
   useEffect(() => {
@@ -52,26 +53,63 @@ export default function CorrectionsPage() {
   }, [apply]);
 
   async function update(id: string, action: "approve" | "delete") {
-    const before = items;
     setItems((prev) =>
       action === "delete"
         ? (prev?.filter((c) => c.id !== id) ?? null)
         : (prev?.map((c) => (c.id === id ? { ...c, status: "approved" } : c)) ?? null),
     );
     const url = `/api/corrections?id=${encodeURIComponent(id)}`;
+    inFlight.current++;
+    started.current++;
+    const key = readKey();
     const res = await (
       action === "delete"
-        ? request(url, { method: "DELETE" })
-        : request(url, { method: "PATCH", body: JSON.stringify({ status: "approved" }) })
+        ? request(url, { method: "DELETE" }, key)
+        : request(url, { method: "PATCH", body: JSON.stringify({ status: "approved" }) }, key)
     ).catch(() => null);
+    // A refusal of a key replaced since (the admin typed a new one) is just a failure;
+    // one already forgotten (another action was refused first) still asks for the key.
+    // A 429 is about the key only with the server's message (not a proxy's page).
+    const message = res?.status === 429 ? await serverMessage(res) : undefined;
+    inFlight.current--; // only now: the answer is all in
+    const now = readKey();
+    if ((res?.status === 401 || message) && (now === key || now === "")) {
+      // The key stopped working (changed on the server, or locked out): ask for it again.
+      forgetKey(key);
+      stale.current = false; // the key form loads the list again anyway
+      apply({ kind: "auth", message: message ?? KEY_STOPPED });
+      return;
+    }
     if (!res?.ok) {
-      setItems(before);
+      stale.current = true;
       setError(`Could not ${action} that correction. Please try again.`);
     }
+    await reloadIfStale();
   }
 
-  const shown = items?.filter((c) => c.status === tab) ?? [];
-  const pendingCount = items?.filter((c) => c.status === "pending").length ?? 0;
+  /**
+   * After a failure, the list as the server has it, once every action has its answer
+   * (an earlier reload could miss a delete still on its way). An answer is dropped if
+   * an action started while it was on its way: the last action to settle reloads again.
+   * Never while the key form is shown (it loads the list itself, one key check at a time).
+   * A reload refused for the key shows the key form; one that fails keeps the list, with
+   * a warning that it may be out of date.
+   */
+  async function reloadIfStale() {
+    if (!stale.current || inFlight.current > 0) return;
+    stale.current = false;
+    if (asking.current) return;
+    const before = started.current;
+    const r = await fetchCorrections();
+    if (asking.current) return;
+    if (started.current !== before) {
+      stale.current = true;
+      return reloadIfStale();
+    }
+    if (r.kind === "ok") setItems(r.items);
+    else if (r.kind === "auth") apply({ ...r, message: r.message ?? KEY_STOPPED });
+    else setError("Something went wrong, and the list may be out of date. Refresh to check.");
+  }
 
   return (
     <>
@@ -90,42 +128,21 @@ export default function CorrectionsPage() {
         {error && <ErrorBanner message={error} onClose={() => setError(null)} />}
 
         {needsKey ? (
-          <Card>
-            <form
-              className="space-y-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                try {
-                  sessionStorage.setItem(KEY_STORAGE, keyInput.trim());
-                } catch {}
-                setKeyInput("");
-                fetchCorrections().then((r) => {
-                  apply(r);
-                  if (r.kind === "auth")
-                    setError("That key didn't work. Check the admin key and try again.");
-                });
+          <KeyForm onResult={apply} onError={setError} />
+        ) : failed ? (
+          <Card className="space-y-4 text-center">
+            <p className="text-small text-muted">The corrections couldn&apos;t be loaded.</p>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                // Back to the loading state (one request at a time), then the answer.
+                setFailed(false);
+                setError(null);
+                fetchCorrections().then(apply);
               }}
             >
-              <div>
-                <p className="text-h3">Admin key required</p>
-                <p className="mt-1 text-small text-muted">
-                  Only the app owner can review corrections. Enter the admin key set on the server
-                  settings.
-                </p>
-              </div>
-              <input
-                type="password"
-                autoFocus
-                value={keyInput}
-                onChange={(e) => setKeyInput(e.target.value)}
-                placeholder="Admin key"
-                aria-label="Admin key"
-                className="w-full rounded-xl border border-line-strong bg-surface px-4 py-3 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15"
-              />
-              <Button type="submit" disabled={!keyInput.trim()} className="w-full">
-                Unlock
-              </Button>
-            </form>
+              Try again
+            </Button>
           </Card>
         ) : items === null ? (
           <ul className="space-y-3" aria-label="Loading">
@@ -134,88 +151,7 @@ export default function CorrectionsPage() {
             ))}
           </ul>
         ) : (
-          <>
-            <div
-              role="tablist"
-              className="inline-flex rounded-xl bg-surface-2 p-1 text-small font-semibold"
-            >
-              {(["pending", "approved"] as const).map((t) => (
-                <button
-                  key={t}
-                  role="tab"
-                  aria-selected={tab === t}
-                  onClick={() => setTab(t)}
-                  className={`rounded-lg px-4 py-2 transition ${
-                    tab === t ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink"
-                  }`}
-                >
-                  {t === "pending" ? "Waiting for review" : "Approved"}
-                  {t === "pending" && pendingCount > 0 && (
-                    <span className="ml-2 rounded-full bg-warn-soft px-2 py-0.5 text-caption font-semibold text-warn">
-                      {pendingCount}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-
-            {shown.length === 0 ? (
-              <Card className="text-center">
-                <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-brand-soft text-brand">
-                  <BookIcon className="size-6" />
-                </span>
-                <p className="text-h3">
-                  {tab === "pending" ? "Nothing to review" : "No approved corrections yet"}
-                </p>
-                <p className="mx-auto mt-1 max-w-sm text-small text-muted">
-                  When someone fixes a food name, it shows up here for you to approve.
-                </p>
-              </Card>
-            ) : (
-              <ul className="space-y-3">
-                {shown.map((c) => (
-                  <li
-                    key={c.id}
-                    className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="flex flex-wrap items-center gap-2">
-                        <span className="text-muted line-through decoration-bad/60">
-                          {c.original}
-                        </span>
-                        <ArrowRightIcon className="size-4 text-muted" />
-                        <span className="font-semibold">{c.corrected}</span>
-                      </p>
-                      <p className="mt-1 truncate text-caption text-muted">
-                        {new Date(c.createdAt).toLocaleDateString(undefined, {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })}
-                        {c.context && ` · “${c.context.slice(0, 80)}”`}
-                      </p>
-                    </div>
-                    {c.status === "pending" && (
-                      <button
-                        onClick={() => update(c.id, "approve")}
-                        className="inline-flex items-center gap-1 rounded-lg bg-good-soft px-3 py-2 text-small font-semibold text-good transition hover:brightness-95"
-                      >
-                        <CheckIcon className="size-4" />
-                        Approve
-                      </button>
-                    )}
-                    <button
-                      onClick={() => update(c.id, "delete")}
-                      aria-label={`Delete correction ${c.original} to ${c.corrected}`}
-                      className="rounded-lg p-2 text-muted transition hover:bg-bad-soft hover:text-bad"
-                    >
-                      <TrashIcon className="size-4" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
+          <CorrectionList items={items} tab={tab} onTab={setTab} onAction={update} />
         )}
       </main>
     </>

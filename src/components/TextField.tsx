@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
 
 /**
  * A labelled text input, from the Figma form fields (sign in, email dialog) and the
@@ -24,6 +24,8 @@ export function TextField({
   /** Error message under the field; also marks the input as invalid. */
   error?: ReactNode;
   className?: string;
+  /** The input element (React 19 passes ref as a prop; it reaches the input with the rest). */
+  ref?: Ref<HTMLInputElement>;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "className">) {
   const autoId = useId();
   const inputId = id ?? autoId;
@@ -63,7 +65,7 @@ export function TextField({
             type="button"
             onClick={() => setShown((s) => !s)}
             aria-controls={inputId}
-            aria-label={shown ? "Hide password" : "Show password"}
+            aria-label={`${shown ? "Hide" : "Show"} ${typeof label === "string" ? label : "password"}`}
             disabled={input.disabled}
             className="absolute inset-y-2 right-2 rounded-lg px-3 text-small-b text-brand-strong transition hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
           >

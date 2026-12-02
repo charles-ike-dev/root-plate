@@ -105,11 +105,28 @@ describe("daily limit for all AI calls", () => {
 describe("clientId", () => {
   // Current behaviour, which a visitor can spoof with a made-up header.
   // ROO-132 (17.1) changes this to the address the host guarantees.
-  it("currently uses the first x-forwarded-for address, then x-real-ip, then 'local'", async () => {
+  it("currently uses the first x-forwarded-for address, then x-real-ip, then one shared count", async () => {
     const { clientId } = await load();
     const h = (headers: Record<string, string>) => new Request("http://test", { headers });
     expect(clientId(h({ "x-forwarded-for": " 9.9.9.9 , 10.0.0.1" }))).toBe("9.9.9.9");
     expect(clientId(h({ "x-real-ip": "8.8.8.8" }))).toBe("8.8.8.8");
-    expect(clientId(h({}))).toBe("local");
+    expect(clientId(h({}))).toBe("unknown-address");
+  });
+});
+
+describe("memory stays bounded without losing the counts that matter", () => {
+  it("a flood of made-up addresses can't reset the daily AI budget or a lockout", async () => {
+    const { rateLimit, adminLockout, recordAdminFailure, ADMIN_FAILURES_PER_HOUR } = await load({
+      DAILY_AI_CALL_LIMIT: "1",
+    });
+    expect(rateLimit(req("1.1.1.1"), "analyze")).toBeNull();
+    expect(rateLimit(req("2.2.2.2"), "analyze")?.status).toBe(429);
+    for (let i = 0; i < ADMIN_FAILURES_PER_HOUR; i++) recordAdminFailure(req("6.6.6.6"));
+    expect(adminLockout(req("6.6.6.6"))?.status).toBe(429);
+
+    // More visitors than the cap keeps: the oldest visitors are dropped, nothing else.
+    for (let i = 0; i < 10_050; i++) rateLimit(req(`10.0.${i >> 8}.${i & 255}`), "corrections");
+    expect(rateLimit(req("3.3.3.3"), "analyze")?.status).toBe(429);
+    expect(adminLockout(req("6.6.6.6"))?.status).toBe(429);
   });
 });

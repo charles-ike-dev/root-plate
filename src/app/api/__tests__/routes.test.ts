@@ -116,7 +116,7 @@ let dir: string;
 beforeEach(async () => {
   parse.mockReset();
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
-  vi.stubEnv("ADMIN_TOKEN", "admin-secret");
+  vi.stubEnv("ADMIN_TOKEN", "admin-secret-for-tests-0123456789abcdef");
   // Corrections live in a temporary folder, never in the real data/corrections.json.
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "rootplate-routes-"));
   vi.spyOn(process, "cwd").mockReturnValue(dir);
@@ -410,7 +410,7 @@ describe("rate limits", () => {
 // --- /api/corrections -----------------------------------------------------------
 
 describe("/api/corrections", () => {
-  const admin = { "x-admin-token": "admin-secret" };
+  const admin = { "x-admin-token": "admin-secret-for-tests-0123456789abcdef" };
 
   // Each call loads fresh modules, so the corrections write queue isn't shared between
   // calls: always await one submit before the next (no Promise.all over submit).
