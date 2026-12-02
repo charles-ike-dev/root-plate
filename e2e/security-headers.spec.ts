@@ -8,7 +8,7 @@ const MEAL_PHOTO = path.join(__dirname, "fixtures", "meal.png");
 async function watchViolations(page: Page) {
   const seen: string[] = [];
   page.on("console", (m) => {
-    if (/Content Security Policy|Permissions policy/i.test(m.text())) seen.push(m.text());
+    if (/Content Security Policy|Permissions[- ]policy/i.test(m.text())) seen.push(m.text());
   });
   await page.exposeFunction("reportViolation", (v: string) => seen.push(v));
   await page.addInitScript(() => {
@@ -44,7 +44,8 @@ test("the photo journey, questions and admin page run with no policy errors", as
   const violations = await watchViolations(page);
   await fakeApi(page);
 
-  // Questions first: opened anew with a meal in progress, it shows the start instead.
+  // Questions first, while no meal is in progress, so they start a new one (with a meal
+  // in progress, a new visit shows the start instead).
   await page.goto("/analyse/questions");
   await expect(page.getByRole("main").getByText("Question 1 of")).toBeVisible();
 

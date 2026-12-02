@@ -43,6 +43,13 @@ describe("the security headers", () => {
     expect(headers["Permissions-Policy"]).toContain("microphone=()");
   });
 
+  it("leave out HSTS in development", () => {
+    expect(securityHeaders(true).map((h) => h.key)).not.toContain("Strict-Transport-Security");
+    expect(securityHeaders(false).find((h) => h.key === "Strict-Transport-Security")?.value).toBe(
+      "max-age=63072000",
+    );
+  });
+
   it("keep API answers out of every cache", () => {
     expect(API_HEADERS).toEqual([{ key: "Cache-Control", value: "no-store" }]);
   });

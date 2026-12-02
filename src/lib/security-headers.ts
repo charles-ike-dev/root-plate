@@ -49,11 +49,14 @@ export function contentSecurityPolicy(dev = process.env.NODE_ENV === "developmen
 }
 
 /** Headers for every response. */
-export function securityHeaders(dev?: boolean): { key: string; value: string }[] {
+export function securityHeaders(
+  dev = process.env.NODE_ENV === "development",
+): { key: string; value: string }[] {
   return [
     { key: "Content-Security-Policy", value: contentSecurityPolicy(dev) },
-    // HTTPS only, for two years (browsers ignore it over plain HTTP, as in development).
-    { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+    // HTTPS only, for two years. Not in development (an HTTPS dev server would pin
+    // localhost to HTTPS), and not for subdomains: that is the domain owner's call.
+    ...(dev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000" }]),
     { key: "X-Content-Type-Options", value: "nosniff" },
     // Other sites see only the origin, never the page (a step, an admin page).
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
