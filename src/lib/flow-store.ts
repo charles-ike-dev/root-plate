@@ -111,14 +111,15 @@ function current(): Snapshot {
  * the URL now asks for. A layout effect runs after Next.js has updated the URL and
  * before the paint, so the step the flow left on never shows.
  */
-export function syncOnMount() {
-  if (!remount || !snapshot) return;
+export function syncOnMount(): boolean {
+  if (!remount || !snapshot) return false;
   remount = false;
   const flow = flowForUrl(snapshot.flow);
   const keep = flow.photoId === snapshot.flow.photoId;
   // A dropped photo's preview is freed when the flow connects (see droppedPhoto).
   if (!keep && snapshot.photo) droppedView = snapshot.photo.url;
   set({ flow, photo: keep ? snapshot.photo : null });
+  return true;
 }
 
 /**

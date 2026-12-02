@@ -193,3 +193,27 @@ test("after a refresh, Back shows the previous step's title", async ({ page }) =
   await expect(page.getByText("We think this is")).toBeVisible();
   await expect(page).toHaveTitle("Confirm your meal · Rootplate");
 });
+
+test("a link back into the flow never paints the step it left on", async ({ page }) => {
+  await fakeApi(page);
+  await toResult(page);
+  await page.getByRole("link", { name: "Corrections" }).click();
+  await expect(page).toHaveURL(/\/admin\/corrections$/);
+  // Check every frame from the click on: the old result must never be visible.
+  await page.evaluate(() => {
+    const w = window as unknown as { sawResult: boolean };
+    w.sawResult = false;
+    const check = () => {
+      for (const h of document.querySelectorAll("h2")) {
+        if (h.textContent === "Harira" && h.checkVisibility()) w.sawResult = true;
+      }
+      requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
+  });
+  await page.getByRole("banner").getByRole("link").first().click();
+  await expect(page.getByRole("button", { name: START })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { sawResult: boolean }).sawResult)).toBe(
+    false,
+  );
+});
