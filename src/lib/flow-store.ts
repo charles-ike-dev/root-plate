@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { STEPS, canShow, flowReducer, initialFlow, type FlowAction, type FlowState } from "./flow";
+import { STEPS, flowReducer, initialFlow, type FlowAction, type FlowState } from "./flow";
 import { loadFlow, loadPhoto, prunePhotos, saveFlow, savePhoto } from "./flow-storage";
 
 /**
@@ -67,17 +67,6 @@ const subscribe = (l: () => void) => {
 export const useFlowSnapshot = () => useSyncExternalStore(subscribe, current, () => SERVER);
 export const getFlow = () => current().flow;
 
-/** Applies an action, saves the flow, and gives a new step its own history entry. */
-export function dispatchFlow(action: FlowAction) {
-  const before = current().flow;
-  const flow = flowReducer(before, action);
-  saveFlow(flow);
-  // A flow without a photo (after a reset, or the questions from the start) shows none.
-  set({ flow, photo: flow.photoId ? current().photo : photoView(null) });
-  if (entry && flow.step !== entry.step)
-    writeEntry({ step: flow.step, index: entry.index + 1 }, true);
-}
-
 /** The preview for a file, freeing the previous one. */
 function photoView(file: File | null): Photo | null {
   const old = current().photo;
@@ -86,14 +75,38 @@ function photoView(file: File | null): Photo | null {
 }
 
 /**
+ * Applies an action and saves the flow. A new step gets its own history entry (or
+ * replaces the current one, for a step changed by Back or Forward) and starts at the top.
+ */
+function apply(action: FlowAction, mode: "push" | "replace" = "push") {
+  const before = current().flow;
+  const flow = flowReducer(before, action);
+  saveFlow(flow);
+  // A flow without a photo (after a reset, or the questions from the start) shows none.
+  set({ flow, photo: flow.photoId ? current().photo : photoView(null) });
+  if (entry && flow.step !== entry.step) {
+    const push = mode === "push";
+    writeEntry({ step: flow.step, index: entry.index + (push ? 1 : 0) }, push);
+  }
+  if (flow.step !== before.step) window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+export const dispatchFlow = (action: FlowAction) => apply(action);
+
+const newId = () =>
+  // randomUUID needs a secure context (HTTPS or localhost); a phone testing the dev
+  // server over the local network doesn't have one.
+  crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
+/**
  * Starts a new flow with this photo and keeps the photo for a refresh. The saved photo
  * isn't deleted on a reset (a duplicated tab may still show it): unused photos are
  * deleted after a day (see lib/flow-storage.ts).
  */
 export function startWithPhoto(file: File) {
-  const photoId = crypto.randomUUID();
+  const photoId = newId();
   set({ photo: photoView(file) });
-  dispatchFlow({ type: "photo", photoId });
+  apply({ type: "photo", photoId });
   void savePhoto(photoId, file);
 }
 
@@ -113,50 +126,60 @@ export function resetFlow() {
   } else if (at && at.step !== "start") {
     writeEntry({ step: "start", index: 0 }, false);
   }
-  dispatchFlow({ type: "reset" });
+  apply({ type: "reset" });
   if (at && at.index > 0) history.go(-at.index);
 }
 
 /**
  * Connects the flow to the browser history and restores the photo after a refresh.
- * `onTraverse` runs before Back or Forward changes the step (to cancel a request).
+ * `onTraverse` runs before Back or Forward changes the step (to cancel a request), and
+ * `onPhotoLost` when the photo of a flow waiting to be confirmed couldn't be restored.
  * Returns the cleanup for an effect.
  */
-export function connectHistory(onTraverse: () => void) {
+export function connectHistory(onTraverse: () => void, onPhotoLost: () => void) {
   const flow = current().flow;
   const here = readEntry(history.state);
   entry = { step: flow.step, index: here?.index ?? 0 };
   if (here?.step !== flow.step) writeEntry(entry, false);
+
   const id = flow.photoId;
   if (id && !current().photo) {
     restoring = loadPhoto(id).then((file) => {
       // Only if the flow still wants this photo (no reset or new photo meanwhile).
-      if (file && getFlow().photoId === id && !current().photo) set({ photo: photoView(file) });
+      if (getFlow().photoId !== id || current().photo) return;
+      if (file) return set({ photo: photoView(file) });
+      if (getFlow().step === "confirm") onPhotoLost();
+      apply({ type: "photo-lost" }, "replace");
     });
   }
   void prunePhotos(id);
 
   const onPop = (e: PopStateEvent) => {
-    const to = readEntry(e.state);
-    if (!to || !entry) return;
+    if (!entry) return;
+    // An entry without our key (say, Next.js replaced it) counts as the flow's start.
+    const to = readEntry(e.state) ?? { step: "start", index: 0 };
     if (rewinding) {
       rewinding = false;
       entry = { step: "start", index: to.index };
-      if (to.step !== "start") writeEntry(entry, false);
+      if (to.step !== "start" || !readEntry(e.state)) writeEntry(entry, false);
       return;
     }
     onTraverse();
-    // An entry whose data is gone (say, from before "start again") shows the start.
-    const step = canShow(to.step, getFlow()) ? to.step : "start";
-    entry = { step, index: to.index };
-    if (step !== to.step) writeEntry(entry, false);
-    const flow = flowReducer(getFlow(), { type: "go", step });
-    saveFlow(flow);
-    set({ flow });
+    // An entry whose data is gone (say, from before "start again") shows another step.
+    entry = { step: to.step, index: to.index };
+    if (!readEntry(e.state)) writeEntry(entry, false);
+    apply({ type: "go", step: to.step }, "replace");
+  };
+  // A tab in use keeps its photo from being deleted as unused by another tab.
+  const onVisible = () => {
+    const photoId = getFlow().photoId;
+    if (document.visibilityState === "visible" && photoId) void loadPhoto(photoId);
   };
   addEventListener("popstate", onPop);
+  document.addEventListener("visibilitychange", onVisible);
   return () => {
     removeEventListener("popstate", onPop);
+    document.removeEventListener("visibilitychange", onVisible);
     entry = null;
   };
 }

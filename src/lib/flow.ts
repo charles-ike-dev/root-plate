@@ -1,5 +1,5 @@
 import type { Analysis, Detection, NameFix } from "./schema";
-import { buildDescription, hasFoodInfo, type Answers } from "./questions";
+import { QUESTIONS, buildDescription, hasFoodInfo, isAnswered, type Answers } from "./questions";
 
 /**
  * The analysis flow as plain data, so it can be saved across a refresh and each step
@@ -62,6 +62,8 @@ export type FlowAction =
   | { type: "analysed"; analysis: Analysis; description: string; note: CorrectionNote | null }
   | { type: "fixes-sent"; saved: string[]; same: string[] }
   | { type: "clear-note" }
+  /** The photo couldn't be restored after a refresh. */
+  | { type: "photo-lost" }
   | { type: "go"; step: Step }
   | { type: "restore"; state: FlowState };
 
@@ -71,12 +73,22 @@ export function canShow(step: Step, s: FlowState): boolean {
     case "confirm":
       return !!s.detection?.isFood;
     case "review":
-      return hasFoodInfo(s.answers);
+      // What "Review answers" would accept: answers changed on the way back can break it.
+      return (
+        hasFoodInfo(s.answers) &&
+        QUESTIONS.every((q) => q.optional || isAnswered(q, s.answers[q.id]))
+      );
     case "result":
       return !!s.analysis;
     default:
       return true;
   }
+}
+
+/** The step to show for a wanted one: Review falls back to the questions, others to start. */
+export function stepToShow(step: Step, s: FlowState): Step {
+  if (canShow(step, s)) return step;
+  return step === "review" ? "questions" : "start";
 }
 
 const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
@@ -113,10 +125,13 @@ export function flowReducer(s: FlowState, a: FlowAction): FlowState {
       };
     case "clear-note":
       return { ...s, correctionNote: null };
+    case "photo-lost":
+      // Confirming a photo that can't be shown makes no sense: start again from a photo.
+      return { ...s, photoId: null, step: s.step === "confirm" ? "start" : s.step };
     case "go":
-      return { ...s, step: canShow(a.step, s) ? a.step : "start" };
+      return { ...s, step: stepToShow(a.step, s) };
     case "restore":
-      return { ...a.state, step: canShow(a.state.step, a.state) ? a.state.step : "start" };
+      return { ...a.state, step: stepToShow(a.state.step, a.state) };
   }
 }
 

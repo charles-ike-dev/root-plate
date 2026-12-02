@@ -162,6 +162,43 @@ test("Back from the confirm screen cancels the analysis in progress", async ({ p
   await expect(page.getByRole("alert").filter({ hasText: /./ })).toHaveCount(0);
 });
 
+test("an error belongs to its step: Back clears it", async ({ page }) => {
+  await fakeApi(page, {
+    analyze: [{ status: 429, json: { error: "Too many analyses right now." } }],
+  });
+  await page.goto("/");
+  await uploadPhoto(page);
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  const banner = page.getByRole("alert").filter({ hasText: "Too many analyses" });
+  await expect(banner).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
+  await expect(banner).toHaveCount(0);
+});
+
+test("the logo starts again, even while an analysis is running", async ({ page }) => {
+  await fakeApi(page);
+  let release = () => {};
+  await page.route("**/api/analyze", async (route) => {
+    await new Promise<void>((r) => (release = r));
+    await route.fulfill({ json: { analysis: analysisFor() } });
+  });
+  await page.goto("/");
+  await uploadPhoto(page);
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expect(page.getByText("Analyzing your meal…")).toBeVisible();
+
+  await page.getByRole("banner").getByRole("button").first().click();
+  await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
+  release();
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("heading", { name: "Harira" })).toHaveCount(0);
+  // Back from the fresh start leaves the app, as after "Analyze another meal".
+  await page.goBack();
+  await expect(page).toHaveURL("about:blank");
+});
+
 test("Analyze another meal starts again, and then Back leaves the app", async ({ page }) => {
   await fakeApi(page);
   await page.goto("/");

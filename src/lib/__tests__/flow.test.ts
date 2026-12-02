@@ -7,6 +7,7 @@ import {
   initialFlow,
   type FlowState,
 } from "@/lib/flow";
+import { QUESTIONS, type Answers } from "@/lib/questions";
 import type { Analysis, Detection } from "@/lib/schema";
 
 const food: Detection = {
@@ -16,7 +17,15 @@ const food: Detection = {
 };
 const notFood: Detection = { isFood: false, foods: [], description: "A cat." };
 const analysis = { notFood: false, foods: [] } as unknown as Analysis;
-const answers = { dish: { choices: [], other: "Harira" } };
+// Every question answered, as "Review answers" requires; the dish is Harira.
+const answers: Answers = Object.fromEntries(
+  QUESTIONS.map((q) => [
+    q.id,
+    q.id === "dish"
+      ? { choices: [], other: "Harira" }
+      : { choices: q.options ? [q.options[0]] : [], other: q.options ? "" : "x" },
+  ]),
+);
 
 const run = (...actions: Parameters<typeof flowReducer>[1][]) =>
   actions.reduce<FlowState>(flowReducer, initialFlow);
@@ -78,15 +87,39 @@ describe("flowReducer", () => {
     expect(s.sameFixes).toEqual(["c"]);
   });
 
-  it("only goes to a step that has what it needs, otherwise to start", () => {
+  it("only goes to a step that has what it needs, otherwise to start or the questions", () => {
     expect(run({ type: "go", step: "result" }).step).toBe("start");
-    expect(run({ type: "go", step: "review" }).step).toBe("start");
+    expect(run({ type: "go", step: "confirm" }).step).toBe("start");
+    expect(run({ type: "go", step: "review" }).step).toBe("questions");
     expect(run({ type: "go", step: "questions" }).step).toBe("questions");
     const done = run(
       { type: "analysed", analysis, description: "", note: null },
       { type: "go", step: "start" },
     );
     expect(flowReducer(done, { type: "go", step: "result" }).step).toBe("result");
+  });
+
+  it("sends Back to the questions when a required answer was cleared on the way", () => {
+    const meal = QUESTIONS.find((q) => !q.optional)!;
+    const cleared = { ...answers, [meal.id]: { choices: [], other: "" } };
+    const s = run({ type: "answered", answers }, { type: "progress", answers: cleared, index: 0 });
+    expect(flowReducer(s, { type: "go", step: "review" }).step).toBe("questions");
+  });
+
+  it("a photo lost after a refresh leaves confirm for start, and keeps other steps", () => {
+    const confirm = run({ type: "photo", photoId: "p1" }, { type: "detected", detection: food });
+    expect(flowReducer(confirm, { type: "photo-lost" })).toMatchObject({
+      photoId: null,
+      step: "start",
+    });
+    const result = run(
+      { type: "photo", photoId: "p1" },
+      { type: "analysed", analysis, description: "", note: null },
+    );
+    expect(flowReducer(result, { type: "photo-lost" })).toMatchObject({
+      photoId: null,
+      step: "result",
+    });
   });
 
   it("restores a saved flow, falling back to start when the step can't be shown", () => {

@@ -31,14 +31,18 @@ export function ResultCard({
   const [scales, setScales] = useState<Record<number, number>>({});
 
   if (analysis.notFood) {
+    // Every result shows the health disclaimer, this one too.
     return (
-      <Card className="animate-rise text-center">
-        <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-surface-2 text-muted">
-          <SearchIcon className="size-6" />
-        </span>
-        <p className="text-h3">No food found</p>
-        <p className="mt-1 text-small text-muted">Try another photo or describe what you ate.</p>
-      </Card>
+      <div className="animate-rise space-y-4">
+        <Card className="text-center">
+          <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-surface-2 text-muted">
+            <SearchIcon className="size-6" />
+          </span>
+          <p className="text-h3">No food found</p>
+          <p className="mt-1 text-small text-muted">Try another photo or describe what you ate.</p>
+        </Card>
+        <Disclaimer className="px-1" />
+      </div>
     );
   }
 

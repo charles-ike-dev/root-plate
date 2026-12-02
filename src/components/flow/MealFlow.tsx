@@ -20,7 +20,8 @@ export function MealFlow() {
 
   return (
     <>
-      <SiteHeader onHome={m.busy ? undefined : m.reset} />
+      {/* The logo starts again, cancelling a request in progress. */}
+      <SiteHeader onHome={m.reset} />
       <main className="mx-auto w-full max-w-2xl flex-1 space-y-6 px-4 pb-16 pt-8 sm:pt-12">
         {step === "start" && (
           <StartStep

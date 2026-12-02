@@ -8,7 +8,6 @@ import {
   isAbort,
   sendCorrections,
 } from "@/lib/api-client";
-import { correctionNoteFor, fixKey } from "@/lib/flow";
 import {
   connectHistory,
   dispatchFlow,
@@ -20,10 +19,13 @@ import {
 import { PHOTO_ERRORS, photoProblem } from "@/lib/photo-rules";
 import { resizeImage } from "@/lib/resize-image";
 import { buildDescription, type Answers } from "@/lib/questions";
+import { sendFixes } from "./send-fixes";
 import type { NameFix } from "@/lib/schema";
 
 export const NOT_FOOD =
   "We couldn't find any food in that photo. Try another one or answer our questions.";
+export const PHOTO_LOST =
+  "We couldn't keep your photo when the page reloaded. Please add it again.";
 
 /**
  * The analysis flow for the page: its state (see lib/flow-store.ts) plus the requests
@@ -35,26 +37,33 @@ export function useMealFlow() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
+  // Bumped by anything that leaves the current flow, so a photo still being resized
+  // doesn't replace a flow started in the meantime.
+  const pick = useRef(0);
 
   const cancel = () => {
+    pick.current++;
     request.current?.abort();
     request.current = null;
     setBusy(null);
+    setError(null);
   };
 
   useEffect(
     () =>
-      connectHistory(() => {
-        request.current?.abort();
-        request.current = null;
-        setBusy(null);
-      }),
+      connectHistory(
+        () => {
+          // Back or Forward: the request and any error belong to the step being left.
+          pick.current++;
+          request.current?.abort();
+          request.current = null;
+          setBusy(null);
+          setError(null);
+        },
+        () => setError(PHOTO_LOST),
+      ),
     [],
   );
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [flow.step]);
 
   /** Runs a request, cancelling any other. Only the latest request shows busy or errors. */
   async function run(label: string, work: (signal: AbortSignal) => Promise<void>) {
@@ -79,6 +88,7 @@ export function useMealFlow() {
 
   async function pickImage(file: File | undefined) {
     if (!file) return;
+    const token = ++pick.current;
     setError(null);
     // Resize first: it also converts readable images of other types (HEIC, AVIF, a GIF's
     // first frame) to JPEG. Then check, so a photo that can't be used is never uploaded.
@@ -86,9 +96,12 @@ export function useMealFlow() {
     try {
       small = await resizeImage(file);
     } catch {
-      setError(photoProblem({ type: file.type, size: 0 }) ?? PHOTO_ERRORS.unreadable);
+      if (token === pick.current) {
+        setError(photoProblem({ type: file.type, size: 0 }) ?? PHOTO_ERRORS.unreadable);
+      }
       return;
     }
+    if (token !== pick.current) return;
     const problem = photoProblem(small);
     if (problem) return setError(problem);
     startWithPhoto(small);
@@ -97,30 +110,6 @@ export function useMealFlow() {
       dispatchFlow({ type: "detected", detection });
       if (!detection.isFood) setError(NOT_FOOD);
     });
-  }
-
-  /** Sends fixes for review (best effort) and records which the server saved. */
-  async function sendFixes(fixes: NameFix[], context: string, signal: AbortSignal) {
-    let { savedFixes: saved, sameFixes: same } = flow;
-    // Fixes saved in an earlier try (say the analysis failed) aren't sent twice.
-    const unsaved = fixes.filter((f) => !saved.includes(fixKey(f)) && !same.includes(fixKey(f)));
-    if (unsaved.length) {
-      try {
-        const r = await sendCorrections({ fixes: unsaved, context }, signal);
-        const results =
-          r.results ?? unsaved.map(() => (r.saved > 0 && !r.refused ? "saved" : "refused"));
-        const keys = (kind: string) => unsaved.filter((_, i) => results[i] === kind).map(fixKey);
-        saved = [...saved, ...keys("saved")];
-        // The same name twice: nothing to save or resend, and nothing to thank for.
-        same = [...same, ...keys("same")];
-        dispatchFlow({ type: "fixes-sent", saved: keys("saved"), same: keys("same") });
-      } catch (err) {
-        // A failed save must not block the analysis, which passes the names directly.
-        if (isAbort(err)) throw err;
-        console.warn("The correction was not saved for other users:", err);
-      }
-    }
-    return correctionNoteFor(fixes, saved, same);
   }
 
   /**
@@ -178,7 +167,6 @@ export function useMealFlow() {
     analyzeFromAnswers,
     startQuestions: () => {
       cancel();
-      setError(null);
       dispatchFlow({ type: "start-questions" });
     },
     openQuestions: (at?: number) => dispatchFlow({ type: "open-questions", at }),
@@ -187,7 +175,6 @@ export function useMealFlow() {
     answered: (answers: Answers) => dispatchFlow({ type: "answered", answers }),
     reset: () => {
       cancel();
-      setError(null);
       resetFlow();
     },
   };
