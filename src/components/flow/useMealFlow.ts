@@ -9,6 +9,7 @@ import {
   photoFile,
   resetFlow,
   showStart,
+  stepBack,
   startQuestions as startNewQuestions,
   startWithPhoto,
   syncOnMount,
@@ -16,6 +17,7 @@ import {
 } from "@/lib/flow-store";
 import { PHOTO_ERRORS, photoProblem } from "@/lib/photo-rules";
 import { resizeImage } from "@/lib/resize-image";
+import { dishCorrection } from "@/lib/flow";
 import { buildDescription, type Answers } from "@/lib/questions";
 import { NOT_FOOD, PHOTO_LOST } from "./messages";
 import { sendFixes } from "./send-fixes";
@@ -158,17 +160,7 @@ export function useMealFlow() {
 
   function analyzeFromAnswers() {
     // Built now from the answers on screen, which Back and Forward may have changed.
-    const text = buildDescription(flow.answers);
-    // The person rejected the photo detection and named the dish: remember it.
-    const dish = flow.answers.dish?.other.trim();
-    const original = flow.detection?.isFood
-      ? flow.detection.foods.map((f) => f.name).join(" + ")
-      : "";
-    const dishFix =
-      dish && original && original.toLowerCase() !== dish.toLowerCase()
-        ? { original, corrected: dish }
-        : undefined;
-    return analyze(text, { dishFix });
+    return analyze(buildDescription(flow.answers), { dishFix: dishCorrection(flow) });
   }
 
   return {
@@ -199,6 +191,11 @@ export function useMealFlow() {
     reset: () => {
       cancel();
       resetFlow();
+    },
+    /** The flow header's Back: the previous step, answers kept. */
+    back: () => {
+      cancel();
+      stepBack();
     },
     showStart: (section?: string) => {
       // Only leaving a step cancels its request or clears its error; on the start

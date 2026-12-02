@@ -58,6 +58,8 @@ test("the info button on phones shows About the estimates", async ({ page }) => 
 });
 
 test("the wordmark starts again from any step", async ({ page }) => {
+  // Desktop: on phones the confirm step shows the flow header (its close button).
+  await page.setViewportSize({ width: 1440, height: 900 });
   await fakeApi(page);
   await page.goto("/");
   await pickPhoto(page, MEAL_PHOTO);

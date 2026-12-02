@@ -36,7 +36,10 @@ const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
  */
 export function GuestHeader({
   onFlowLink,
+  className = "",
 }: {
+  /** Say, "max-lg:hidden" where a phone shows the flow header instead. */
+  className?: string;
   /** "wordmark" starts again; "nav" shows a page or section of the flow. */
   onFlowLink?: (href: string, from: "wordmark" | "nav") => void;
 }) {
@@ -56,7 +59,7 @@ export function GuestHeader({
 
   return (
     // The heights include the bottom border, as Figma draws it inside the frame.
-    <header className="sticky top-0 z-10 h-14 border-b border-line bg-bg lg:h-18">
+    <header className={`sticky top-0 z-10 h-14 border-b border-line bg-bg lg:h-18 ${className}`}>
       <div className="mx-auto flex h-full w-full max-w-page items-center justify-between gap-14 px-4 lg:px-8 xl:px-0">
         <Link {...flowLink("/", "wordmark")} className={`flex items-center rounded-lg ${focus}`}>
           <Wordmark variant="quiet" className="text-wordmark text-brand lg:text-wordmark-lg" />

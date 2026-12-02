@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canShow,
   correctionNoteFor,
+  dishCorrection,
   fixKey,
   flowReducer,
   initialFlow,
@@ -189,6 +190,30 @@ describe("canShow", () => {
     expect(canShow("confirm", { ...initialFlow, detection: notFood, photoId: "p1" })).toBe(false);
     // The photo was lost after a refresh: Back can't return to confirming it.
     expect(canShow("confirm", { ...initialFlow, detection: food })).toBe(false);
+  });
+});
+
+describe("dishCorrection", () => {
+  it("pairs the detected foods with the dish named in the questions", () => {
+    const s = {
+      ...initialFlow,
+      detection: food,
+      answers: { dish: { choices: [], other: " Lentil soup " } },
+    };
+    expect(dishCorrection(s)).toEqual({ original: "Harira", corrected: "Lentil soup" });
+  });
+
+  it("has nothing to send without a food detection, a dish, or a different name", () => {
+    expect(
+      dishCorrection({ ...initialFlow, answers: { dish: { choices: [], other: "Soup" } } }),
+    ).toBeUndefined();
+    expect(dishCorrection({ ...initialFlow, detection: food, answers: {} })).toBeUndefined();
+    const same = {
+      ...initialFlow,
+      detection: food,
+      answers: { dish: { choices: [], other: "harira" } },
+    };
+    expect(dishCorrection(same)).toBeUndefined();
   });
 });
 

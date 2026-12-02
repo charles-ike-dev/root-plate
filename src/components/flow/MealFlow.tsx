@@ -6,7 +6,9 @@ import { STEP_TITLES, stepFromPath } from "@/lib/flow";
 import { SITE_TITLE, TITLE_SUFFIX } from "@/lib/site";
 import { Disclaimer } from "@/components/Disclaimer";
 import { ErrorBanner } from "@/components/ui";
+import { FlowHeader } from "@/components/shell/FlowHeader";
 import { GuestHeader } from "@/components/shell/GuestHeader";
+import { QUESTIONS } from "@/lib/questions";
 import { AnalysingStep } from "./AnalysingStep";
 import { ConfirmStep } from "./ConfirmStep";
 import { QuestionsStep } from "./QuestionsStep";
@@ -17,6 +19,15 @@ import { useMealFlow } from "./useMealFlow";
 
 const noSubscribe = () => () => {};
 
+/** The flow header's title for a step, or null where the standard header shows. */
+function flowHeaderTitle(step: string, questionIndex: number, analyzing: boolean) {
+  if (analyzing) return null;
+  if (step === "confirm") return "Confirm your meal";
+  if (step === "questions") return `Question ${questionIndex + 1} of ${QUESTIONS.length}`;
+  if (step === "review") return "Review your answers";
+  return null;
+}
+
 /** The analysis flow: one screen per step (see lib/flow.ts for the steps). */
 export function MealFlow() {
   const m = useMealFlow();
@@ -24,6 +35,9 @@ export function MealFlow() {
   const preview = m.photo?.url ?? null;
   // A full-screen wait while the meal is analyzed (a re-analysis keeps the result visible).
   const analyzing = !!m.busy && (step === "confirm" || step === "review");
+  // Phones and tablets show the flow header on these steps (not while analysing, whose
+  // frame has the standard header); desktop keeps the guest header.
+  const flowTitle = flowHeaderTitle(step, m.flow.questionIndex, analyzing);
   // The server renders the empty flow, so on a step's own URL (say, a refreshed result)
   // the main area waits for the browser's saved flow instead of flashing the start.
   const hydrated = useSyncExternalStore(
@@ -59,7 +73,11 @@ export function MealFlow() {
   return (
     <>
       {/* The logo starts again, cancelling a request in progress. */}
+      {flowTitle && (
+        <FlowHeader title={flowTitle} onBack={m.back} onClose={m.reset} className="lg:hidden" />
+      )}
       <GuestHeader
+        className={flowTitle ? "max-lg:hidden" : ""}
         onFlowLink={(href, from) =>
           from === "wordmark" ? m.reset() : m.showStart(href.split("#")[1])
         }

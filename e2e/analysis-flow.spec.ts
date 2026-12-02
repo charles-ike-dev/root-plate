@@ -117,7 +117,7 @@ test("Back and Forward move between steps, and a refresh keeps answers", async (
 
   // A refresh in the questions keeps the answer and the question on screen.
   await page.reload();
-  await expect(page.getByText("Question 2 of")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Question 2 of")).toBeVisible();
   await page.getByRole("button", { name: "Previous question" }).click();
   await expect(page.getByRole("radio", { name: "Dinner", exact: true })).toBeChecked();
   await answerQuestions(page);
@@ -129,7 +129,7 @@ test("Back and Forward move between steps, and a refresh keeps answers", async (
   await expect(page.getByText("Harira", { exact: false }).first()).toBeVisible();
 
   await page.goBack();
-  await expect(page.getByText(`Question 10 of`)).toBeVisible();
+  await expect(page.getByRole("main").getByText(`Question 10 of`)).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
   await page.goForward();

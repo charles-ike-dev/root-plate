@@ -290,6 +290,27 @@ function motion(): ScrollBehavior {
 /** Starts the questions as a new meal. */
 export const startQuestions = () => apply({ type: "start-questions", id: newId() });
 
+/** The step before this one in the flow, for a Back that has no history entry to use. */
+export function previousStep(flow: FlowState): FlowState["step"] {
+  switch (flow.step) {
+    case "review":
+      return "questions";
+    case "questions":
+      return canShow("confirm", flow) ? "confirm" : "start";
+    default:
+      return "start";
+  }
+}
+
+/**
+ * The flow header's Back: the previous history entry when this meal has one (the
+ * browser's Back, so Forward still works), otherwise the step before.
+ */
+export function stepBack() {
+  if (entry && entry.index > 0) return history.back();
+  apply({ type: "go", step: previousStep(getFlow()) }, "replace");
+}
+
 /** Clears the flow and goes back to its first history entry, so Back leaves the app. */
 export function resetFlow() {
   // A second reset (say, a double click) before the rewind lands must not go back again.

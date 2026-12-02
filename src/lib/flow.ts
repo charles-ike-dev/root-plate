@@ -190,6 +190,18 @@ export function flowReducer(s: FlowState, a: FlowAction): FlowState {
   }
 }
 
+/**
+ * When the person rejected the photo check and named the dish in the questions, the
+ * correction to send for review (the detected foods to the dish they named).
+ */
+export function dishCorrection(s: FlowState): NameFix | undefined {
+  const dish = s.answers.dish?.other.trim();
+  const original = s.detection?.isFood ? s.detection.foods.map((f) => f.name).join(" + ") : "";
+  return dish && original && original.toLowerCase() !== dish.toLowerCase()
+    ? { original, corrected: dish }
+    : undefined;
+}
+
 /** The server trims and ignores case when comparing names, and so does this key. */
 export const fixKey = (f: NameFix) => `${f.original.trim()}=>${f.corrected.trim()}`.toLowerCase();
 
