@@ -15,8 +15,9 @@ import {
  * refresh without a setState in an effect: the server renders the empty flow, and
  * the browser reads the saved one (useSyncExternalStore switches over after hydration).
  *
- * Each step is a browser history entry ({ rootplate: { step, index } } in history.state),
- * so Back and Forward move between steps. Next.js keeps this custom state on its own
+ * Each step is a browser history entry ({ rootplate: { step, index, flow } } in
+ * history.state, where flow is the meal's id), so Back and Forward move between steps
+ * of the same meal; an entry from another meal shows the start. Next.js keeps this custom state on its own
  * history writes (see "pushState" in the Next.js linking docs).
  */
 export type Photo = { file: File; url: string };
@@ -32,6 +33,8 @@ let snapshot: Snapshot | null = null;
 let entry: Entry | null = null;
 /** Set while "start again" rewinds history to the flow's first entry (index 0). */
 let rewinding = false;
+let rewindTimer: ReturnType<typeof setTimeout> | undefined;
+const REWIND_MS = 3000;
 /** Settles once a photo being restored after a refresh is back (or isn't coming). */
 let restoring: Promise<void> = Promise.resolve();
 const listeners = new Set<() => void>();
@@ -53,8 +56,10 @@ function writeEntry(next: Entry, push: boolean) {
 function current(): Snapshot {
   if (!snapshot) {
     const saved = loadFlow();
-    // After a refresh, the history entry says which step was on screen.
-    const step = readEntry(history.state)?.step ?? saved?.step ?? "start";
+    // After a refresh, the history entry says which step was on screen, if it is this
+    // meal's entry.
+    const here = readEntry(history.state);
+    const step = (here && here.flow === saved?.id ? here.step : saved?.step) ?? "start";
     snapshot = {
       flow: saved
         ? flowReducer(saved, { type: "restore", state: { ...saved, step } })
@@ -129,23 +134,31 @@ export async function photoFile(): Promise<File | null> {
   return current().photo?.file ?? null;
 }
 
-/** Clears the flow and goes back to its first history entry, so Back leaves the app. */
 /** Starts the questions as a new meal. */
 export const startQuestions = () => apply({ type: "start-questions", id: newId() });
 
+/** Clears the flow and goes back to its first history entry, so Back leaves the app. */
 export function resetFlow() {
   // A second reset (say, a double click) before the rewind lands must not go back again.
   if (rewinding) return apply({ type: "reset" });
   const at = entry;
+  // Browsers keep about 50 entries: a long meal's first entry may be gone. Then the
+  // start replaces the current entry instead.
+  const rewind = !!at && at.index > 0 && at.index < history.length;
   // Move the entry first, so the reset doesn't push a history entry of its own.
-  if (at && at.index > 0) {
+  if (rewind) {
     rewinding = true;
     entry = { step: "start", index: at.index, flow: null };
   } else if (at && (at.step !== "start" || at.flow)) {
-    writeEntry({ step: "start", index: 0, flow: null }, false);
+    writeEntry({ step: "start", index: at.index, flow: null }, false);
   }
   apply({ type: "reset" });
-  if (at && at.index > 0) history.go(-at.index);
+  if (rewind) {
+    history.go(-at.index);
+    // A last resort if the browser still can't go back: don't wait for ever.
+    clearTimeout(rewindTimer);
+    rewindTimer = setTimeout(() => (rewinding = false), REWIND_MS);
+  }
 }
 
 /** Forgets the flow, in memory and saved (after it broke the page). */
@@ -198,6 +211,7 @@ export function connectHistory(
     const to = readEntry(e.state) ?? { step: "start" as const, index: 0, flow: null };
     const flow = getFlow();
     if (rewinding) {
+      clearTimeout(rewindTimer);
       // The rewind landed (wherever the person's quick clicks left it): the entry
       // follows the flow as it is now, and nothing is cancelled.
       rewinding = false;
@@ -217,5 +231,6 @@ export function connectHistory(
     removeEventListener("popstate", onPop);
     entry = null;
     rewinding = false;
+    clearTimeout(rewindTimer);
   };
 }
