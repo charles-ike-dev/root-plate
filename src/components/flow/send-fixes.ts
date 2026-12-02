@@ -22,7 +22,10 @@ export async function sendFixes(fixes: NameFix[], context: string) {
     (f) => !savedFixes.includes(fixKey(f)) && !sameFixes.includes(fixKey(f)),
   );
   const key = (f: NameFix) => `${sentFrom}|${fixKey(f)}`;
-  const fresh = todo.filter((f) => !pending.has(key(f)));
+  // Each fix once, even if two foods with the same name got the same new name.
+  const fresh = todo.filter(
+    (f, i) => !pending.has(key(f)) && todo.findIndex((g) => key(g) === key(f)) === i,
+  );
   if (fresh.length) {
     const request = sendCorrections({ fixes: fresh, context }).then(
       (r) => r.results ?? fresh.map(() => (r.saved > 0 && !r.refused ? "saved" : "refused")),

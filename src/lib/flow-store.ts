@@ -35,6 +35,10 @@ let entry: Entry | null = null;
 let releasing: Promise<void> = Promise.resolve();
 /** Set while "start again" rewinds history to the flow's first entry (index 0). */
 let rewinding = false;
+/** Set once the rewind's history.go has been sent (it waits briefly for the photo). */
+let rewindSent = false;
+/** Each rewind's number, so a delayed go only runs for the rewind still pending. */
+let rewindToken = 0;
 let rewindTimer: ReturnType<typeof setTimeout> | undefined;
 const REWIND_MS = 3000;
 const RELEASE_WAIT_MS = 500;
@@ -169,7 +173,14 @@ export function resetFlow() {
     // After a refresh, the first entry belongs to the earlier page, so going back loads
     // it anew: give the photo's deletion a moment to finish first.
     const settle = new Promise((r) => setTimeout(r, RELEASE_WAIT_MS));
-    void Promise.race([releasing, settle]).then(() => history.go(-at.index));
+    const token = ++rewindToken;
+    rewindSent = false;
+    void Promise.race([releasing, settle]).then(() => {
+      // Not if a Back, a reset or leaving the page ended this rewind meanwhile.
+      if (!rewinding || token !== rewindToken) return;
+      rewindSent = true;
+      history.go(-at.index);
+    });
     // A last resort if the browser still can't go back: don't wait for ever.
     clearTimeout(rewindTimer);
     rewindTimer = setTimeout(rewindMissed, REWIND_MS);
@@ -226,7 +237,7 @@ export function connectHistory(
     // An entry without our key (say, Next.js replaced it) counts as the flow's start.
     const to = readEntry(e.state) ?? { step: "start" as const, index: 0, flow: null };
     const flow = getFlow();
-    if (rewinding) {
+    if (rewinding && rewindSent) {
       clearTimeout(rewindTimer);
       // The rewind landed (wherever the person's quick clicks left it): the entry
       // follows the flow as it is now, and nothing is cancelled.
@@ -234,6 +245,9 @@ export function connectHistory(
       entry = { step: flow.step, index: to.index, flow: flow.id };
       return writeEntry(entry, false);
     }
+    // A Back or Forward before the rewind was sent: the person's move wins.
+    clearTimeout(rewindTimer);
+    rewinding = false;
     onTraverse();
     // An entry from another meal (say, from before "start again") shows the start.
     const step = to.flow === flow.id ? to.step : "start";
