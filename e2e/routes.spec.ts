@@ -265,16 +265,37 @@ test("Back to analysis after a refresh of Corrections returns to questions in pr
   await expect(page.getByText("Question 2 of")).toBeVisible();
 });
 
-test("after Back to analysis, the browser's Back still walks the meal's steps", async ({
+test("Back to analysis from Corrections opened first returns to the meal, not out of the app", async ({
   page,
 }) => {
   await fakeApi(page);
-  await toResult(page);
-  await page.getByRole("link", { name: "Corrections" }).click();
-  await page.getByRole("link", { name: "Back to analysis" }).click();
-  await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
+  await page.goto("/admin/corrections");
+  await page.getByRole("banner").getByRole("link").first().click();
+  await page.locator('input[type="file"]:not([capture])').setInputFiles(MEAL_PHOTO);
+  await expect(page).toHaveURL(/\/analyse\/confirm$/);
   await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/admin\/corrections$/);
+  await page.getByRole("link", { name: "Back to analysis" }).click();
+  await expect(page).toHaveURL(/\/analyse\/confirm$/);
   await expect(page.getByText("We think this is")).toBeVisible();
+});
+
+test("Back to analysis resumes questions in progress after / was opened in between", async ({
+  page,
+}) => {
+  await fakeApi(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: START }).click();
+  await page.getByRole("radio", { name: "Dinner", exact: true }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Corrections" }).click();
+  await expect(page).toHaveURL(/\/admin\/corrections$/);
+  await page.reload();
+  await page.getByRole("link", { name: "Back to analysis" }).click();
+  await expect(page).toHaveURL(/\/analyse\/questions$/);
+  await expect(page.getByText("Question 2 of")).toBeVisible();
 });
 
 test("Back to analysis resumes the meal even after / was opened in between", async ({ page }) => {

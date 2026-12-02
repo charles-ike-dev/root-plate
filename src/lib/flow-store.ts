@@ -87,15 +87,20 @@ function withoutNextKeys(state: unknown): Record<string, unknown> {
  * a meal in progress: with one, they show the start, like "/", with the meal kept for
  * Back; with none, they open as a new meal. Other steps can only show the given meal.
  */
-export function flowForUrl(meal: FlowState | null): FlowState {
+export function flowForUrl(given: FlowState | null): FlowState {
+  let meal = given;
   const here = readEntry(history.state);
   const otherMeal = !!here && here.flow !== meal?.id;
   const path = stepFromPath(location.pathname);
   // Entries written before steps had URLs are all at "/": their own step counts.
   const legacy = !!here && !otherMeal && path === "start" && here.step !== "start";
   let step = otherMeal ? "start" : legacy ? here.step : (path ?? "start");
-  if (step === "questions" && !here && meal?.step !== "questions" && hasMeal(meal)) {
-    step = "start";
+  if (step === "questions" && !here && meal?.step !== "questions") {
+    // Opened anew: never over a meal in progress (the start, meal kept); otherwise a
+    // new meal, without anything left from an earlier try (say, a photo that wasn't
+    // food). The flow releases a replaced meal's photo when it connects.
+    if (hasMeal(meal)) step = "start";
+    else meal = null;
   }
   return withId(
     meal
@@ -131,11 +136,20 @@ export function resumeStep(): FlowState["step"] | null {
   return furthest ?? (Object.keys(meal.answers).length ? "questions" : null);
 }
 
-/** Set when the flow left the screen for another page of this app (a client navigation). */
-let leftFlow = false;
-
-/** Whether the page before this one, in this tab, was the flow (so Back returns to it). */
-export const cameFromFlow = () => leftFlow;
+/**
+ * Gets the meal in progress ready to open at its resume step (see resumeStep), for a
+ * link back to it, and returns that step's URL ("/" with no meal). The meal is saved at
+ * that step, so opening its URL shows it rather than treating it as opened anew.
+ */
+export function resumeMeal(): string {
+  const step = resumeStep();
+  const meal = snapshot?.flow ?? loadFlow();
+  if (!step || !meal) return STEP_PATHS.start;
+  const at = { ...meal, step };
+  saveFlow(at);
+  if (snapshot) snapshot = { ...snapshot, flow: at };
+  return STEP_PATHS[step];
+}
 
 /**
  * Called by the flow's layout effect when it is on screen again after another page
@@ -300,8 +314,10 @@ export function connectHistory(
   onTraverse: () => void,
   onPhotoLost: (step: FlowState["step"]) => void,
 ) {
-  leftFlow = false;
   const flow = current().flow;
+  // A saved meal replaced on the way in (the questions opened anew) frees its photo.
+  const replaced = loadFlow()?.photoId;
+  if (replaced && replaced !== flow.photoId) void releasePhoto(replaced);
   // A meal opened from a URL (the questions, directly) is saved, so a refresh keeps it.
   saveFlow(flow);
   // A restore that lands after disconnecting (say, the page broke) must not save again.
@@ -391,7 +407,6 @@ export function connectHistory(
     // The meal and its photo stay in memory (storage may not have kept them); the next
     // mount works out the step from the URL again (see syncOnMount).
     remount = true;
-    leftFlow = true;
     removeEventListener("popstate", onPop);
     entry = null;
     rewinding = false;

@@ -60,6 +60,19 @@ describe("flowForUrl", () => {
     expect(kept).toMatchObject({ step: "start", id: "m1", photoId: "p1" });
   });
 
+  it("opens the questions anew without a not-food photo left from an earlier try", () => {
+    at("/analyse/questions");
+    const notFood = {
+      ...initialFlow,
+      id: "m3",
+      photoId: "p3",
+      detection: { isFood: false, foods: [], description: "A cat." },
+    };
+    const fresh = flowForUrl(notFood);
+    expect(fresh).toMatchObject({ step: "questions", photoId: null, detection: null });
+    expect(fresh.id).not.toBe("m3");
+  });
+
   it("returns to a meal that was itself in the questions", () => {
     at("/analyse/questions");
     const answering = { ...initialFlow, id: "m2", step: "questions" as const, questionIndex: 3 };
