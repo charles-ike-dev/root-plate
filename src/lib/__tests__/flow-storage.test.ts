@@ -19,6 +19,7 @@ const FlowStateShape = z.object({
   questionIndex: z.number(),
   description: z.string(),
   analysis: AnalysisSchema.nullable(),
+  resultAnswers: z.string(),
   correctionNote: z.enum(["saved", "partly-saved", "not-saved"]).nullable(),
   savedFixes: z.array(z.string()),
   sameFixes: z.array(z.string()),
@@ -49,6 +50,11 @@ describe("flow storage", () => {
     };
     saveFlow(flow);
     expect(loadFlow()).toEqual(flow);
+  });
+
+  it("doesn't keep the correction note, which is shown once", () => {
+    saveFlow({ ...initialFlow, step: "questions", correctionNote: "saved" });
+    expect(loadFlow()?.correctionNote).toBeNull();
   });
 
   it("removes the saved flow after a reset", () => {
@@ -123,8 +129,8 @@ describe("flow storage", () => {
     );
     const fingerprint = createHash("sha256").update(shape).digest("hex").slice(0, 16);
     expect({ version: FLOW_VERSION, fingerprint }).toEqual({
-      version: 2,
-      fingerprint: "9f612561d4e87dff",
+      version: 3,
+      fingerprint: "b89c68a462193f06",
     });
   });
 

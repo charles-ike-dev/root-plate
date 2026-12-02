@@ -35,6 +35,12 @@ export type FlowState = {
   /** The text the analysis was (or will be) made from. */
   description: string;
   analysis: Analysis | null;
+  /**
+   * The answers (as their description) when the analysis was made, so a result goes
+   * stale when they change and comes back when they are changed back.
+   */
+  resultAnswers: string;
+  /** Shown once with a new result: not kept for a refresh, cleared on leaving the step. */
   correctionNote: CorrectionNote | null;
   /** Name fixes the server saved for this meal, so a retry doesn't send them twice. */
   savedFixes: string[];
@@ -51,6 +57,7 @@ export const initialFlow: FlowState = {
   questionIndex: 0,
   description: "",
   analysis: null,
+  resultAnswers: "",
   correctionNote: null,
   savedFixes: [],
   sameFixes: [],
@@ -88,10 +95,7 @@ export function canShow(step: Step, s: FlowState): boolean {
       );
     case "result":
       // Answers changed since the analysis was made (and not changed back) make it stale.
-      return (
-        !!s.analysis &&
-        (Object.keys(s.answers).length === 0 || buildDescription(s.answers) === s.description)
-      );
+      return !!s.analysis && buildDescription(s.answers) === s.resultAnswers;
     default:
       return true;
   }
@@ -137,6 +141,7 @@ export function flowReducer(s: FlowState, a: FlowAction): FlowState {
       return {
         ...s,
         analysis: a.analysis,
+        resultAnswers: buildDescription(s.answers),
         description: a.description,
         correctionNote: a.note,
         step: "result",
@@ -152,8 +157,10 @@ export function flowReducer(s: FlowState, a: FlowAction): FlowState {
     case "photo-lost":
       // Confirming a photo that can't be shown makes no sense: start again from a photo.
       return { ...s, photoId: null, step: s.step === "confirm" ? "start" : s.step };
-    case "go":
-      return { ...s, step: stepToShow(a.step, s) };
+    case "go": {
+      const step = stepToShow(a.step, s);
+      return { ...s, step, correctionNote: step === s.step ? s.correctionNote : null };
+    }
     case "restore":
       return { ...a.state, step: stepToShow(a.state.step, a.state) };
   }

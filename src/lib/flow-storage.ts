@@ -13,7 +13,7 @@ const FLOW_KEY = "rootplate.flow";
  * Bump when FlowState, Analysis or Detection change shape, so an old saved flow is
  * ignored instead of crashing the page. A test (flow-storage.test.ts) fails until it is.
  */
-export const FLOW_VERSION = 2;
+export const FLOW_VERSION = 3;
 const VERSION = FLOW_VERSION;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -30,6 +30,7 @@ function looksValid(f: FlowState) {
     isStrings(f.savedFixes) &&
     isStrings(f.sameFixes) &&
     typeof f.description === "string" &&
+    typeof f.resultAnswers === "string" &&
     (f.photoId === null || typeof f.photoId === "string") &&
     (f.id === null || typeof f.id === "string") &&
     [null, "saved", "partly-saved", "not-saved"].includes(f.correctionNote) &&
@@ -41,7 +42,11 @@ function looksValid(f: FlowState) {
 export function saveFlow(state: FlowState) {
   try {
     if (state === initialFlow) sessionStorage.removeItem(FLOW_KEY);
-    else sessionStorage.setItem(FLOW_KEY, JSON.stringify({ v: VERSION, state }));
+    else {
+      // The correction note is shown once, not again after a refresh.
+      const kept = { ...state, correctionNote: null };
+      sessionStorage.setItem(FLOW_KEY, JSON.stringify({ v: VERSION, state: kept }));
+    }
   } catch {
     // Full storage: forget the flow rather than keep an older one a refresh would show.
     try {

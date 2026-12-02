@@ -8,6 +8,7 @@ import type { FixResult, NameFix } from "@/lib/schema";
  * the same save instead of resending (another meal sends its own).
  */
 const pending = new Map<string, Promise<FixResult>>();
+const SAVE_TIMEOUT_MS = 10_000;
 
 /**
  * Sends corrected names for review before a re-analysis, and says what to tell the
@@ -27,7 +28,9 @@ export async function sendFixes(fixes: NameFix[], context: string) {
     (f, i) => !pending.has(key(f)) && todo.findIndex((g) => key(g) === key(f)) === i,
   );
   if (fresh.length) {
-    const request = sendCorrections({ fixes: fresh, context }).then(
+    // Best effort: a save that hangs must not hold the analysis up for long.
+    const timeout = AbortSignal.timeout?.(SAVE_TIMEOUT_MS);
+    const request = sendCorrections({ fixes: fresh, context }, timeout).then(
       (r) => r.results ?? fresh.map(() => (r.saved > 0 && !r.refused ? "saved" : "refused")),
       (err) => {
         console.warn("The correction was not saved for other users:", err);

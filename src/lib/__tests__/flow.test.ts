@@ -133,6 +133,25 @@ describe("flowReducer", () => {
     expect(shown(flowReducer(changed, { type: "progress", answers, index: 1 }))).toBe("result");
   });
 
+  it("a photo result stays shown with answers left from questions started earlier", () => {
+    const s = run(
+      { type: "photo", id: "f1", photoId: "p1" },
+      { type: "detected", detection: food },
+      { type: "open-questions" },
+      { type: "progress", answers: { meal: { choices: ["Dinner"], other: "" } }, index: 1 },
+      { type: "go", step: "confirm" },
+      { type: "analysed", analysis, description: "Soup.", note: null },
+    );
+    expect(flowReducer(s, { type: "restore", state: s }).step).toBe("result");
+  });
+
+  it("the correction note is shown once: leaving the result clears it", () => {
+    const s = run({ type: "analysed", analysis, description: "", note: "saved" });
+    expect(flowReducer(s, { type: "go", step: "result" }).correctionNote).toBe("saved");
+    const away = flowReducer(s, { type: "go", step: "start" });
+    expect(flowReducer(away, { type: "go", step: "result" }).correctionNote).toBeNull();
+  });
+
   it("a photo lost after a refresh leaves confirm for start, and keeps other steps", () => {
     const confirm = run(
       { type: "photo", id: "f1", photoId: "p1" },
