@@ -3,7 +3,10 @@ import { correctionNoteFor, fixKey } from "@/lib/flow";
 import { dispatchFlow, getFlow } from "@/lib/flow-store";
 import type { FixResult, NameFix } from "@/lib/schema";
 
-/** Fixes being saved now, so a quick retry waits for the same save instead of resending. */
+/**
+ * Fixes being saved now, by meal and fix, so a quick retry for the same meal waits for
+ * the same save instead of resending (another meal sends its own).
+ */
 const pending = new Map<string, Promise<FixResult>>();
 
 /**
@@ -18,7 +21,8 @@ export async function sendFixes(fixes: NameFix[], context: string) {
   const todo = fixes.filter(
     (f) => !savedFixes.includes(fixKey(f)) && !sameFixes.includes(fixKey(f)),
   );
-  const fresh = todo.filter((f) => !pending.has(fixKey(f)));
+  const key = (f: NameFix) => `${sentFrom}|${fixKey(f)}`;
+  const fresh = todo.filter((f) => !pending.has(key(f)));
   if (fresh.length) {
     const request = sendCorrections({ fixes: fresh, context }).then(
       (r) => r.results ?? fresh.map(() => (r.saved > 0 && !r.refused ? "saved" : "refused")),
@@ -29,11 +33,11 @@ export async function sendFixes(fixes: NameFix[], context: string) {
     );
     fresh.forEach((f, i) => {
       const result = request.then((results) => results[i]);
-      pending.set(fixKey(f), result);
-      void result.finally(() => pending.delete(fixKey(f)));
+      pending.set(key(f), result);
+      void result.finally(() => pending.delete(key(f)));
     });
   }
-  const results = await Promise.all(todo.map((f) => pending.get(fixKey(f)) ?? "failed"));
+  const results = await Promise.all(todo.map((f) => pending.get(key(f)) ?? "failed"));
   const keys = (kind: FixResult) => todo.filter((_, i) => results[i] === kind).map(fixKey);
   // The same name twice: nothing to save or resend, and nothing to thank for.
   const saved = [...savedFixes, ...keys("saved")];

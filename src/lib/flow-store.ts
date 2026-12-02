@@ -31,10 +31,13 @@ const KEY = "rootplate";
 let snapshot: Snapshot | null = null;
 /** The history entry on screen; null until `connectHistory` runs. */
 let entry: Entry | null = null;
+/** The latest photo release, so "start again" can let it finish before leaving the page. */
+let releasing: Promise<void> = Promise.resolve();
 /** Set while "start again" rewinds history to the flow's first entry (index 0). */
 let rewinding = false;
 let rewindTimer: ReturnType<typeof setTimeout> | undefined;
 const REWIND_MS = 3000;
+const RELEASE_WAIT_MS = 500;
 /** A photo being restored after a refresh: settles once it is back (or isn't coming). */
 let restoring: { id: string; done: Promise<void> } | null = null;
 const listeners = new Set<() => void>();
@@ -104,7 +107,7 @@ function apply(action: FlowAction, mode: "push" | "replace" = "push") {
   // (Kept while a duplicated tab still uses it: see lib/photo-store.ts. A photo that
   // failed to load may only be slow to open, so it is left for the daily clean-up.)
   if (before.photoId && before.photoId !== flow.photoId && action.type !== "photo-lost") {
-    void releasePhoto(before.photoId);
+    releasing = releasePhoto(before.photoId);
   }
   if (entry && (flow.step !== entry.step || flow.id !== entry.flow)) {
     const push = mode === "push" && flow.step !== entry.step;
@@ -163,7 +166,10 @@ export function resetFlow() {
   }
   apply({ type: "reset" });
   if (rewind) {
-    history.go(-at.index);
+    // After a refresh, the first entry belongs to the earlier page, so going back loads
+    // it anew: give the photo's deletion a moment to finish first.
+    const settle = new Promise((r) => setTimeout(r, RELEASE_WAIT_MS));
+    void Promise.race([releasing, settle]).then(() => history.go(-at.index));
     // A last resort if the browser still can't go back: don't wait for ever.
     clearTimeout(rewindTimer);
     rewindTimer = setTimeout(rewindMissed, REWIND_MS);
