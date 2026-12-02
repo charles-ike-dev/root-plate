@@ -1,7 +1,7 @@
 "use client";
 
 import { Component, type ReactNode } from "react";
-import { clearFlow } from "@/lib/flow-storage";
+import { resetStore } from "@/lib/flow-store";
 import { Button } from "@/components/Button";
 import { ErrorBanner, SiteHeader } from "@/components/ui";
 
@@ -18,7 +18,7 @@ export class FlowErrorBoundary extends Component<{ children: ReactNode }, { fail
   }
 
   componentDidCatch(error: unknown) {
-    clearFlow();
+    resetStore();
     console.error("The analysis flow failed and was cleared:", error);
   }
 

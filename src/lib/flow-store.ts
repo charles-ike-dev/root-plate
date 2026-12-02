@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { STEPS, flowReducer, initialFlow, type FlowAction, type FlowState } from "./flow";
-import { loadFlow, saveFlow } from "./flow-storage";
+import { clearFlow, loadFlow, saveFlow } from "./flow-storage";
 import { holdPhoto, loadPhoto, prunePhotos, releasePhoto, savePhoto } from "./photo-store";
 
 /**
@@ -22,15 +22,11 @@ const KEY = "rootplate";
 let snapshot: Snapshot | null = null;
 /** The history entry on screen; null until `connectHistory` runs. */
 let entry: Entry | null = null;
-/** Set while "start again" rewinds history to the flow's first entry. */
+/** Set while "start again" rewinds history to the flow's first entry (index 0). */
 let rewinding = false;
-let rewindTimer: ReturnType<typeof setTimeout> | undefined;
-const REWIND_MS = 1000;
-
-function endRewind() {
-  rewinding = false;
-  clearTimeout(rewindTimer);
-}
+/** Changes whenever a new flow starts, so late replies for an old one are dropped. */
+let generation = 0;
+export const flowGeneration = () => generation;
 /** Settles once a photo being restored after a refresh is back (or isn't coming). */
 let restoring: Promise<void> = Promise.resolve();
 const listeners = new Set<() => void>();
@@ -87,6 +83,7 @@ function photoView(file: File | null): Photo | null {
  * replaces the current one, for a step changed by Back or Forward) and starts at the top.
  */
 function apply(action: FlowAction, mode: "push" | "replace" = "push") {
+  if (["reset", "photo", "start-questions"].includes(action.type)) generation++;
   const before = current().flow;
   const flow = flowReducer(before, action);
   saveFlow(flow);
@@ -139,12 +136,14 @@ export function resetFlow() {
     writeEntry({ step: "start", index: 0 }, false);
   }
   apply({ type: "reset" });
-  if (at && at.index > 0) {
-    history.go(-at.index);
-    // If the browser can't go that far back, no popstate comes: don't wait for one.
-    clearTimeout(rewindTimer);
-    rewindTimer = setTimeout(endRewind, REWIND_MS);
-  }
+  if (at && at.index > 0) history.go(-at.index);
+}
+
+/** Forgets the flow, in memory and saved (after it broke the page). */
+export function resetStore() {
+  clearFlow();
+  generation++;
+  snapshot = { flow: initialFlow, photo: null };
 }
 
 /**
@@ -184,12 +183,14 @@ export function connectHistory(
     if (!entry || location.pathname !== path) return;
     // An entry without our key (say, Next.js replaced it) counts as the flow's start.
     const to = readEntry(e.state) ?? { step: "start", index: 0 };
-    if (rewinding) {
-      endRewind();
-      entry = { step: "start", index: to.index };
-      if (to.step !== "start" || !readEntry(e.state)) writeEntry(entry, false);
+    if (rewinding && to.index === 0) {
+      // The rewind landed. The flow may have moved on meanwhile: the entry follows it.
+      rewinding = false;
+      entry = { step: getFlow().step, index: 0 };
+      if (to.step !== entry.step || !readEntry(e.state)) writeEntry(entry, false);
       return;
     }
+    rewinding = false;
     onTraverse();
     // An entry whose data is gone (say, from before "start again") shows another step.
     entry = { step: to.step, index: to.index };
@@ -201,6 +202,6 @@ export function connectHistory(
     connected = false;
     removeEventListener("popstate", onPop);
     entry = null;
-    endRewind();
+    rewinding = false;
   };
 }

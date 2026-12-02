@@ -1,10 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { initialFlow } from "@/lib/flow";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { FLOW_VERSION, loadFlow, saveFlow } from "@/lib/flow-storage";
 import { AnalysisSchema, DetectionSchema } from "@/lib/schema";
 import { QUESTIONS } from "@/lib/questions";
+import { STEPS, initialFlow, type FlowState } from "@/lib/flow";
+
+/**
+ * FlowState as a schema, for the version fingerprint. `satisfies` makes the type check
+ * fail when FlowState changes and this doesn't, so the fingerprint follows the type.
+ */
+const FlowStateShape = z.object({
+  step: z.enum(STEPS),
+  photoId: z.string().nullable(),
+  detection: DetectionSchema.nullable(),
+  answers: z.record(z.string(), z.object({ choices: z.array(z.string()), other: z.string() })),
+  questionIndex: z.number(),
+  description: z.string(),
+  analysis: AnalysisSchema.nullable(),
+  correctionNote: z.enum(["saved", "partly-saved", "not-saved"]).nullable(),
+  savedFixes: z.array(z.string()),
+  sameFixes: z.array(z.string()),
+}) satisfies z.ZodType<FlowState>;
 
 function fakeSessionStorage() {
   const items = new Map<string, string>();
@@ -78,6 +95,7 @@ describe("flow storage", () => {
       { analysis: { foods: "soup" } },
       { detection: "soup" },
       { photoId: 5 },
+      { correctionNote: "ok" },
     ]) {
       save(bad);
       expect(loadFlow()).toBeNull();
@@ -87,20 +105,16 @@ describe("flow storage", () => {
   it("FLOW_VERSION is bumped when a saved shape changes", () => {
     // If this fails, FlowState, Analysis or Detection changed shape: bump FLOW_VERSION in
     // lib/flow-storage.ts (so old saved flows are ignored) and record the new fingerprint.
-    // Descriptions are prompt text, not shape: editing them needs no bump.
-    const shape = JSON.stringify(
-      [
-        Object.keys(initialFlow).sort(),
-        z.toJSONSchema(AnalysisSchema),
-        z.toJSONSchema(DetectionSchema),
-      ],
-      // (A field called "description" is an object here and stays.)
-      (key, value) => (key === "description" && typeof value === "string" ? undefined : value),
+    // Descriptions are prompt text, not shape: editing them needs no bump. (A field
+    // called "description" is an object here and stays.)
+    expect(Object.keys(FlowStateShape.shape).sort()).toEqual(Object.keys(initialFlow).sort());
+    const shape = JSON.stringify(z.toJSONSchema(FlowStateShape), (key, value) =>
+      key === "description" && typeof value === "string" ? undefined : value,
     );
     const fingerprint = createHash("sha256").update(shape).digest("hex").slice(0, 16);
     expect({ version: FLOW_VERSION, fingerprint }).toEqual({
       version: 1,
-      fingerprint: "40ef1f39cd3abb11",
+      fingerprint: "d407ebdae5b5c846",
     });
   });
 
