@@ -15,6 +15,9 @@ export const DISCLAIMER_SECTION = "about-the-estimates";
 export function Disclaimer({ className = "" }: { className?: string }) {
   return (
     <p
+      // The id also lets the browser's own fragment jump reach it (no JavaScript needed);
+      // one disclaimer per screen, so it stays unique.
+      id={DISCLAIMER_SECTION}
       data-section={DISCLAIMER_SECTION}
       className={`flex scroll-mt-24 gap-2 text-caption text-muted ${className}`}
     >

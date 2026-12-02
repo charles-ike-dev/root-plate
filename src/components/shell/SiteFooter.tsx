@@ -13,7 +13,8 @@ export function SiteFooter() {
   return (
     <footer
       data-section={DISCLAIMER_SECTION}
-      className="scroll-mt-24 border-t border-line bg-bg max-lg:hidden"
+      // mt-auto: at the bottom of the window on pages shorter than it.
+      className="mt-auto scroll-mt-24 border-t border-line bg-bg max-lg:hidden"
     >
       <div className="mx-auto flex w-full max-w-page items-start gap-3 px-8 py-6 xl:px-0">
         <InfoIcon className="mt-0.5 size-4 shrink-0 text-muted" />
