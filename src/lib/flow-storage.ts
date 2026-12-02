@@ -1,18 +1,20 @@
 import { STEPS, initialFlow, type FlowState } from "./flow";
+import { QUESTIONS } from "./questions";
 
 /**
  * Keeps the analysis flow across a refresh, for this tab only.
  *
  * - The flow state (answers, detection, result) goes in sessionStorage.
  * - The photo goes in IndexedDB, which stores files as they are; a resized photo can
- *   be a few MB, too big for sessionStorage. Each tab has its own key, and photos left
- *   by closed tabs are deleted after a day.
+ *   be a few MB, too big for sessionStorage. It is saved under its flow's photo id, so
+ *   a duplicated tab shares the photo of the flow it copied and nothing else. Photos
+ *   not used for a day (closed tabs, finished meals) are deleted when the app starts
+ *   or saves a photo.
  *
  * Storage can be missing or full (private browsing, quota), so every call here fails
  * quietly: the flow still works, it just isn't kept.
  */
 const FLOW_KEY = "rootplate.flow";
-const TAB_KEY = "rootplate.tab";
 /** Bump when FlowState changes shape, so an old saved flow is ignored. */
 const VERSION = 1;
 
@@ -27,7 +29,11 @@ export function loadFlow(): FlowState | null {
   try {
     const saved = JSON.parse(sessionStorage.getItem(FLOW_KEY) ?? "null");
     if (saved?.v !== VERSION || !STEPS.includes(saved.state?.step)) return null;
-    return { ...initialFlow, ...saved.state };
+    const flow: FlowState = { ...initialFlow, ...saved.state };
+    // The questions can change between visits: never point past the last one.
+    const last = QUESTIONS.length - 1;
+    flow.questionIndex = Math.max(0, Math.min(last, Math.trunc(flow.questionIndex) || 0));
+    return flow;
   } catch {
     return null;
   }
@@ -39,17 +45,7 @@ const DB = "rootplate";
 const STORE = "photos";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-type Saved = { file: Blob; name: string; type: string; savedAt: number };
-
-function tabId() {
-  let id = sessionStorage.getItem(TAB_KEY);
-  if (!id) {
-    id = crypto.randomUUID();
-    sessionStorage.setItem(TAB_KEY, id);
-  }
-  return id;
-}
-
+type Saved = { file: Blob; name: string; type: string; usedAt: number };
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB, 1);
@@ -59,7 +55,7 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-// One transaction at a time, so a quick "save, then clear" can't finish out of order.
+// One transaction at a time, so a save and a load can't finish out of order.
 let queue: Promise<unknown> = Promise.resolve();
 
 /** Runs one request in a transaction and closes the database after. */
@@ -90,36 +86,41 @@ async function transact<T>(
   }
 }
 
-export async function savePhoto(file: File) {
+/** Saves the flow's photo under its id. */
+export async function savePhoto(id: string, file: File) {
   try {
-    const id = tabId();
-    const saved: Saved = { file, name: file.name, type: file.type, savedAt: Date.now() };
-    await withStore("readwrite", (store) => {
-      store.put(saved, id);
-      // Photos from tabs closed more than a day ago.
-      store.openCursor().onsuccess = function () {
-        const cursor = this.result;
-        if (!cursor) return;
-        if (cursor.key !== id && (cursor.value as Saved).savedAt < Date.now() - DAY_MS) {
-          cursor.delete();
-        }
-        cursor.continue();
-      };
-    });
+    const saved: Saved = { file, name: file.name, type: file.type, usedAt: Date.now() };
+    await withStore("readwrite", (store) => void store.put(saved, id));
   } catch {}
+  void prunePhotos(id);
 }
 
-export async function loadPhoto(): Promise<File | null> {
+/** The photo saved under this id, marked as used now so it isn't deleted. */
+export async function loadPhoto(id: string): Promise<File | null> {
   try {
-    const saved = await withStore<Saved | undefined>("readonly", (store) => store.get(tabId()));
+    const saved = await withStore<Saved | undefined>("readwrite", (store) => {
+      const req = store.get(id);
+      req.onsuccess = () => req.result && store.put({ ...req.result, usedAt: Date.now() }, id);
+      return req;
+    });
     return saved ? new File([saved.file], saved.name, { type: saved.type }) : null;
   } catch {
     return null;
   }
 }
 
-export async function clearPhoto() {
+/** Deletes photos not used for a day, except the one this tab is showing. */
+export async function prunePhotos(keep?: string | null) {
   try {
-    await withStore("readwrite", (store) => store.delete(tabId()));
+    await withStore("readwrite", (store) => {
+      store.openCursor().onsuccess = function () {
+        const cursor = this.result;
+        if (!cursor) return;
+        if (cursor.key !== keep && (cursor.value as Saved).usedAt < Date.now() - DAY_MS) {
+          cursor.delete();
+        }
+        cursor.continue();
+      };
+    });
   } catch {}
 }

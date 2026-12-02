@@ -23,15 +23,17 @@ const run = (...actions: Parameters<typeof flowReducer>[1][]) =>
 
 describe("flowReducer", () => {
   it("goes to confirm when the photo shows food, and stays on start when it doesn't", () => {
-    expect(run({ type: "photo" }, { type: "detected", detection: food }).step).toBe("confirm");
-    const none = run({ type: "photo" }, { type: "detected", detection: notFood });
+    expect(run({ type: "photo", photoId: "p1" }, { type: "detected", detection: food }).step).toBe(
+      "confirm",
+    );
+    const none = run({ type: "photo", photoId: "p1" }, { type: "detected", detection: notFood });
     expect(none.step).toBe("start");
-    expect(none.hasPhoto).toBe(true);
+    expect(none.photoId).toBe("p1");
   });
 
   it("a new photo starts a new flow", () => {
-    const s = run({ type: "answered", answers }, { type: "photo" });
-    expect(s).toEqual({ ...initialFlow, hasPhoto: true });
+    const s = run({ type: "answered", answers }, { type: "photo", photoId: "p1" });
+    expect(s).toEqual({ ...initialFlow, photoId: "p1" });
   });
 
   it("builds the description from the answers on the way to review", () => {
@@ -49,7 +51,7 @@ describe("flowReducer", () => {
 
   it("start-questions drops an earlier photo and answers", () => {
     const s = run(
-      { type: "photo" },
+      { type: "photo", photoId: "p1" },
       { type: "detected", detection: notFood },
       { type: "start-questions" },
     );

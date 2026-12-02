@@ -28,7 +28,11 @@ async function post<T>(url: string, body: FormData | object, signal?: AbortSigna
       : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
   });
   // A proxy or crash page can answer with HTML: show the generic message, not a parse error.
-  const data = (await res.json().catch(() => null)) as { error?: unknown } | null;
+  // A cancel while the body is still arriving is still a cancel, not an error.
+  const data = (await res.json().catch((e) => {
+    if (signal?.aborted) throw e;
+    return null;
+  })) as { error?: unknown } | null;
   if (!res.ok || !data) {
     const message = typeof data?.error === "string" ? data.error : GENERIC_ERROR;
     throw new ApiError(message, res.status);
@@ -58,6 +62,6 @@ export async function analyzeMeal(
 export type CorrectionsReply = { saved: number; refused?: number; results?: FixResult[] };
 
 /** Sends corrected food names for review. */
-export function sendCorrections(body: { fixes: NameFix[]; context: string }) {
-  return post<CorrectionsReply>("/api/corrections", body);
+export function sendCorrections(body: { fixes: NameFix[]; context: string }, signal?: AbortSignal) {
+  return post<CorrectionsReply>("/api/corrections", body, signal);
 }

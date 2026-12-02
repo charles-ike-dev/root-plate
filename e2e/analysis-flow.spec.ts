@@ -123,6 +123,23 @@ test("Back and Forward move between steps, and a refresh keeps answers", async (
   await expect(review).toBeVisible();
 });
 
+test("an answer changed and then reached with Back is the one analysed", async ({ page }) => {
+  const calls = await fakeApi(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: /No photo\? Answer a few questions/ }).click();
+  await answerQuestions(page);
+  await page.getByRole("button", { name: /^Dish name/ }).click();
+  await page.getByRole("textbox", { name: "What is the dish called?" }).fill("Lentil soup");
+
+  // Back to Review without pressing "Review answers".
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Here's what we understood" })).toBeVisible();
+  await expect(page.getByText("Lentil soup", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Analyze my meal" }).click();
+  await expectResult(page, "Harira");
+  expect(calls.analyze[0].postData()).toContain("Dish name: lentil soup.");
+});
+
 test("Back from the confirm screen cancels the analysis in progress", async ({ page }) => {
   await fakeApi(page);
   // Hold the analysis so it is still running when Back is pressed.

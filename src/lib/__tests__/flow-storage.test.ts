@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { initialFlow } from "@/lib/flow";
 import { loadFlow, saveFlow } from "@/lib/flow-storage";
+import { QUESTIONS } from "@/lib/questions";
 
 function fakeSessionStorage() {
   const items = new Map<string, string>();
@@ -48,6 +49,20 @@ describe("flow storage", () => {
   it("fills in fields a saved flow is missing", () => {
     items.set("rootplate.flow", JSON.stringify({ v: 1, state: { step: "start" } }));
     expect(loadFlow()).toEqual(initialFlow);
+  });
+
+  it("never restores a question past the last one (the questions can change)", () => {
+    const save = (questionIndex: unknown) =>
+      items.set(
+        "rootplate.flow",
+        JSON.stringify({ v: 1, state: { ...initialFlow, step: "questions", questionIndex } }),
+      );
+    save(99);
+    expect(loadFlow()?.questionIndex).toBe(QUESTIONS.length - 1);
+    save(-3);
+    expect(loadFlow()?.questionIndex).toBe(0);
+    save("x");
+    expect(loadFlow()?.questionIndex).toBe(0);
   });
 
   it("works without storage (private browsing): nothing is kept, nothing throws", () => {

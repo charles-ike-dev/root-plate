@@ -58,6 +58,18 @@ describe("api client", () => {
     await expect(analyzeMeal({ text: "x" })).rejects.toMatchObject({ message: GENERIC_ERROR });
   });
 
+  it("a cancel while the answer is still arriving stays a cancel, not an error", async () => {
+    const abort = new DOMException("stop", "AbortError");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, status: 200, json: () => Promise.reject(abort) })),
+    );
+    const controller = new AbortController();
+    controller.abort();
+    const err = await analyzeMeal({ text: "x" }, controller.signal).catch((e) => e);
+    expect(isAbort(err)).toBe(true);
+  });
+
   it("tells a cancelled request apart from a failed one", () => {
     expect(isAbort(new DOMException("stop", "AbortError"))).toBe(true);
     expect(isAbort(new ApiError("x", 500))).toBe(false);

@@ -17,8 +17,11 @@ export type CorrectionNote = "saved" | "partly-saved" | "not-saved";
 
 export type FlowState = {
   step: Step;
-  /** A photo belongs to this flow (the file itself is kept in the browser's photo store). */
-  hasPhoto: boolean;
+  /**
+   * The id of this flow's photo in the browser's photo store, or null with no photo.
+   * A new id for each photo, so tabs never share one by accident.
+   */
+  photoId: string | null;
   detection: Detection | null;
   answers: Answers;
   /** The question on screen, so Back and a refresh return to it. */
@@ -35,7 +38,7 @@ export type FlowState = {
 
 export const initialFlow: FlowState = {
   step: "start",
-  hasPhoto: false,
+  photoId: null,
   detection: null,
   answers: {},
   questionIndex: 0,
@@ -49,7 +52,7 @@ export const initialFlow: FlowState = {
 export type FlowAction =
   | { type: "reset" }
   /** A new photo starts a new flow. */
-  | { type: "photo" }
+  | { type: "photo"; photoId: string }
   | { type: "detected"; detection: Detection }
   /** Starts the questions with nothing from an earlier meal. */
   | { type: "start-questions" }
@@ -83,7 +86,7 @@ export function flowReducer(s: FlowState, a: FlowAction): FlowState {
     case "reset":
       return initialFlow;
     case "photo":
-      return { ...initialFlow, hasPhoto: true };
+      return { ...initialFlow, photoId: a.photoId };
     case "detected":
       return { ...s, detection: a.detection, step: a.detection.isFood ? "confirm" : "start" };
     case "start-questions":

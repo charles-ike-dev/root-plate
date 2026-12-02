@@ -86,7 +86,7 @@ export function StartStep({
           <div className="relative">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={preview} alt="Your meal" className="h-72 w-full object-cover" />
-            <div className="absolute inset-0 grid place-items-center bg-black/40 backdrop-blur-[2px]">
+            <div className="absolute inset-0 grid place-items-center bg-scrim backdrop-blur-[2px]">
               <div className="flex items-center gap-3 rounded-full bg-surface px-5 py-3 font-semibold shadow-card">
                 <Spinner className="size-5 text-brand" />
                 {busy}

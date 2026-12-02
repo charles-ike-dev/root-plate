@@ -56,13 +56,17 @@ Pull requests go into `dev`. Each one links its Linear ticket and, for UI work, 
 ```
 src/
   app/                 Pages and API routes (Next.js App Router)
-    page.tsx           The whole analysis flow: start, confirm, questions, review, result
+    page.tsx           Home page: renders the analysis flow
     corrections/       Admin page to review corrected food names
     api/describe/      Quick look at a photo (what is this meal?)
     api/analyze/       Full nutrition analysis
     api/corrections/   Submit corrections (public) and review them (admin)
-  components/          UI: result card, questionnaire, shared primitives in ui.tsx, icons,
-                       logo, wordmark, health disclaimer
+  components/          UI: questionnaire, shared primitives in ui.tsx, icons, logo,
+                       wordmark, health disclaimer
+    flow/              One component per step (start, confirm, questions, review,
+                       analysing, results) and useMealFlow, which makes the requests
+    results/           The results: summary, nutrients, food cards, name correction,
+                       health, compatibility and pairings
   lib/                 Server and shared logic
     analyze.ts         Claude calls and prompts
     schema.ts          Zod schemas for what Claude must return
@@ -72,6 +76,11 @@ src/
     admin.ts           Admin key check
     api-helpers.ts     Shared request validation and error responses
     resize-image.ts    Shrinks photos in the browser before upload
+    flow.ts            The analysis flow's steps and state (a reducer)
+    flow-store.ts      Holds the flow, keeps it across a refresh, and ties steps to Back
+    flow-storage.ts    Saves the flow (sessionStorage) and the photo (IndexedDB)
+    api-client.ts      Typed browser client for the API routes
+    portions.ts        Portion maths for the results
 public/                App icons
 data/                  corrections.json, created at runtime (gitignored)
 ```
