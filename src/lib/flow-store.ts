@@ -108,7 +108,9 @@ function apply(action: FlowAction, mode: "push" | "replace" = "push") {
     void releasePhoto(before.photoId);
   }
   if (entry && (flow.step !== entry.step || flow.id !== entry.flow)) {
-    const push = mode === "push" && flow.step !== entry.step;
+    // While "start again" is still rewinding, a new step replaces the entry: the rewind
+    // lands on the first entry and writes the flow's step there.
+    const push = mode === "push" && flow.step !== entry.step && !rewinding;
     writeEntry({ step: flow.step, index: entry.index + (push ? 1 : 0), flow: flow.id }, push);
   }
   if (flow.step !== before.step) window.scrollTo({ top: 0, behavior: "smooth" });
@@ -194,11 +196,11 @@ export function connectHistory(
 ) {
   const flow = current().flow;
   const here = readEntry(history.state);
-  if (here && here.flow === flow.id && here.step !== flow.step) {
-    // Back on this page from another one (say, Corrections), on an entry of this meal:
-    // show that entry's step, as Back or Forward within the page would.
+  if (here && (here.flow !== flow.id || here.step !== flow.step)) {
+    // Back on this page from another one (say, Corrections): show what Back or Forward
+    // within the page would, the entry's step for this meal, the start for another.
     entry = { ...here };
-    apply({ type: "go", step: here.step }, "replace");
+    apply({ type: "go", step: here.flow === flow.id ? here.step : "start" }, "replace");
   } else {
     entry = { step: flow.step, index: here?.index ?? 0, flow: flow.id };
     if (here?.step !== flow.step || here?.flow !== flow.id) writeEntry(entry, false);
