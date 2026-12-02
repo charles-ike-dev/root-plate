@@ -4,17 +4,23 @@ import { isSendableKey } from "@/lib/admin-key";
 /** The admin key, kept for this tab only. */
 const KEY_STORAGE = "rootplate-admin-key";
 
+// The key in memory too, for browsers where sessionStorage is blocked (then it lasts
+// until the page is left).
+let memoryKey = "";
+
 export function readKey(): string {
+  let key = memoryKey;
   try {
-    const key = sessionStorage.getItem(KEY_STORAGE) ?? "";
-    if (isSendableKey(key)) return key;
-    // A key that can't be sent would make every request fail: drop it, ask again.
-    sessionStorage.removeItem(KEY_STORAGE);
+    key = sessionStorage.getItem(KEY_STORAGE) ?? memoryKey;
   } catch {}
+  if (isSendableKey(key)) return key;
+  // A key that can't be sent would make every request fail: drop it, ask again.
+  forgetKey(key);
   return "";
 }
 
 export function saveKey(key: string) {
+  memoryKey = key;
   try {
     sessionStorage.setItem(KEY_STORAGE, key);
   } catch {}
@@ -25,6 +31,7 @@ export function saveKey(key: string) {
  * the key that was refused: a late answer to an old key keeps a new one typed since.
  */
 export function forgetKey(refused: string) {
+  if (memoryKey === refused) memoryKey = "";
   try {
     if (sessionStorage.getItem(KEY_STORAGE) === refused) sessionStorage.removeItem(KEY_STORAGE);
   } catch {}

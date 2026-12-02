@@ -17,6 +17,8 @@ import {
 import { KeyForm } from "./KeyForm";
 import { CorrectionList } from "./CorrectionList";
 
+const KEY_STOPPED = "The admin key no longer works. Enter it again.";
+
 export default function CorrectionsPage() {
   const [items, setItems] = useState<Correction[] | null>(null);
   const [needsKey, setNeedsKey] = useState(false);
@@ -63,13 +65,15 @@ export default function CorrectionsPage() {
         : request(url, { method: "PATCH", body: JSON.stringify({ status: "approved" }) }, key)
     ).catch(() => null);
     inFlight.current--;
-    // A refusal of a key replaced since (the admin typed a new one) is just a failure.
-    if ((res?.status === 401 || res?.status === 429) && readKey() === key) {
+    // A refusal of a key replaced since (the admin typed a new one) is just a failure;
+    // one already forgotten (another action was refused first) still asks for the key.
+    const now = readKey();
+    if ((res?.status === 401 || res?.status === 429) && (now === key || now === "")) {
       // The key stopped working (changed on the server, or locked out): ask for it again.
       forgetKey(key);
       stale.current = false; // the key form loads the list again anyway
       const message = res.status === 429 ? await serverMessage(res) : undefined;
-      apply({ kind: "auth", message: message ?? "The admin key no longer works. Enter it again." });
+      apply({ kind: "auth", message: message ?? KEY_STOPPED });
       return;
     }
     if (!res?.ok) {
@@ -95,7 +99,7 @@ export default function CorrectionsPage() {
       return reloadIfStale();
     }
     if (r.kind === "ok") setItems(r.items);
-    else apply(r);
+    else apply(r.kind === "auth" && !r.message ? { ...r, message: KEY_STOPPED } : r);
   }
 
   return (
