@@ -1,16 +1,13 @@
 import type { Correction } from "@/lib/corrections";
+import { isSendableKey } from "@/lib/admin-key";
 
 /** The admin key, kept for this tab only. */
 const KEY_STORAGE = "rootplate-admin-key";
 
-/** Only printable ASCII can go in an HTTP header (a pasted curly quote or dash can't). */
-export const sendable = (key: string) =>
-  [...key].every((c) => c.charCodeAt(0) >= 0x20 && c.charCodeAt(0) <= 0x7e);
-
 function readKey(): string {
   try {
     const key = sessionStorage.getItem(KEY_STORAGE) ?? "";
-    if (sendable(key)) return key;
+    if (isSendableKey(key)) return key;
     // A key that can't be sent would make every request fail: drop it, ask again.
     sessionStorage.removeItem(KEY_STORAGE);
   } catch {}

@@ -167,4 +167,11 @@ describe("a key that is long but not random", () => {
     vi.stubEnv("ADMIN_TOKEN", "0123456789abcdef".repeat(2) + "x");
     expect(adminKeyProblem()).toBeNull();
   });
+
+  it("is refused when a browser can't send it (a pasted en dash)", async () => {
+    vi.resetModules();
+    vi.stubEnv("ADMIN_TOKEN", "0123456789abcdef–fedcba9876543210");
+    const { adminKeyProblem } = await import("@/lib/admin");
+    expect(adminKeyProblem()).toMatch(/printable ASCII/);
+  });
 });

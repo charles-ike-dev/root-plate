@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { Card } from "@/components/ui";
 import { Button } from "@/components/Button";
-import { fetchCorrections, saveKey, sendable, type ListResult } from "./admin-client";
+import { TextField } from "@/components/TextField";
+import { isSendableKey } from "@/lib/admin-key";
+import { fetchCorrections, saveKey, type ListResult } from "./admin-client";
 
 /** Asks for the admin key and checks it by loading the list (one try at a time). */
 export function KeyForm({
@@ -25,7 +27,7 @@ export function KeyForm({
           e.preventDefault();
           if (checking) return;
           const key = keyInput.trim();
-          if (!sendable(key)) {
+          if (!isSendableKey(key)) {
             onError(
               "That key has characters that can't be sent (say, a curly quote or dash). Type it again.",
             );
@@ -50,14 +52,13 @@ export function KeyForm({
             settings.
           </p>
         </div>
-        <input
+        <TextField
+          label="Admin key"
           type="password"
           autoFocus
+          autoComplete="off"
           value={keyInput}
           onChange={(e) => setKeyInput(e.target.value)}
-          placeholder="Admin key"
-          aria-label="Admin key"
-          className="w-full rounded-xl border border-line-strong bg-surface px-4 py-3 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15"
         />
         <Button
           type="submit"

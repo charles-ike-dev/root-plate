@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import { adminLockout, recordAdminFailure } from "./rate-limit";
+import { isSendableKey } from "./admin-key";
 
 /**
  * Admin access for reviewing corrections. Set ADMIN_TOKEN (at least 32 characters) in
@@ -25,6 +26,9 @@ export function adminKeyProblem(): string | null {
     return process.env.NODE_ENV === "production"
       ? "ADMIN_TOKEN is not set; it is required in production."
       : null;
+  }
+  if (!isSendableKey(token)) {
+    return "ADMIN_TOKEN has characters a browser can't send (only printable ASCII: a pasted curly quote or en dash can't be typed in).";
   }
   if (token.length < MIN_ADMIN_KEY_LENGTH) {
     return `ADMIN_TOKEN must be at least ${MIN_ADMIN_KEY_LENGTH} characters (a long random string).`;

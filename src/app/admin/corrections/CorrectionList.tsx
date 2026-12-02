@@ -2,6 +2,7 @@
 
 import type { Correction, CorrectionStatus } from "@/lib/corrections";
 import { Card } from "@/components/ui";
+import { Button } from "@/components/Button";
 import { ArrowRightIcon, BookIcon, CheckIcon, TrashIcon } from "@/components/icons";
 
 /** The tabs (waiting / approved) and the corrections under the chosen one. */
@@ -80,21 +81,22 @@ export function CorrectionList({
                 </p>
               </div>
               {c.status === "pending" && (
-                <button
+                <Button
+                  variant="soft"
+                  size="small"
+                  icon={<CheckIcon />}
                   onClick={() => onAction(c.id, "approve")}
-                  className="inline-flex items-center gap-1 rounded-lg bg-good-soft px-3 py-2 text-small font-semibold text-good transition hover:brightness-95"
                 >
-                  <CheckIcon className="size-4" />
                   Approve
-                </button>
+                </Button>
               )}
-              <button
+              <Button
+                variant="ghost"
+                size="small"
+                icon={<TrashIcon />}
                 onClick={() => onAction(c.id, "delete")}
                 aria-label={`Delete correction ${c.original} to ${c.corrected}`}
-                className="rounded-lg p-2 text-muted transition hover:bg-bad-soft hover:text-bad"
-              >
-                <TrashIcon className="size-4" />
-              </button>
+              />
             </li>
           ))}
         </ul>

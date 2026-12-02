@@ -22,8 +22,10 @@ export default function CorrectionsPage() {
   const [tab, setTab] = useState<CorrectionStatus>("pending");
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  // Approve/Delete requests still waiting for an answer, and whether one of them failed.
+  // Approve/Delete requests still waiting for an answer, how many have started, and
+  // whether the list on screen may be wrong (an action failed).
   const inFlight = useRef(0);
+  const started = useRef(0);
   const stale = useRef(false);
 
   const apply = useCallback((r: ListResult) => {
@@ -50,6 +52,7 @@ export default function CorrectionsPage() {
     );
     const url = `/api/corrections?id=${encodeURIComponent(id)}`;
     inFlight.current++;
+    started.current++;
     const res = await (
       action === "delete"
         ? request(url, { method: "DELETE" })
@@ -59,6 +62,7 @@ export default function CorrectionsPage() {
     if (res?.status === 401 || res?.status === 429) {
       // The key stopped working (changed on the server, or locked out): ask for it again.
       forgetKey();
+      stale.current = false; // the key form loads the list again anyway
       const message = res.status === 429 ? await serverMessage(res) : undefined;
       apply({ kind: "auth", message: message ?? "The admin key no longer works. Enter it again." });
       return;
@@ -67,15 +71,26 @@ export default function CorrectionsPage() {
       stale.current = true;
       setError(`Could not ${action} that correction. Please try again.`);
     }
-    // After a failure, the list as the server has it, once every action has its answer
-    // (an earlier reload could miss a delete still on its way). A reload that fails
-    // shows the key form or the error instead of a list that may be wrong.
-    if (stale.current && inFlight.current === 0) {
-      stale.current = false;
-      const r = await fetchCorrections();
-      if (r.kind === "ok") setItems(r.items);
-      else apply(r);
+    await reloadIfStale();
+  }
+
+  /**
+   * After a failure, the list as the server has it, once every action has its answer
+   * (an earlier reload could miss a delete still on its way). An answer is dropped if
+   * an action started while it was on its way: the last action to settle reloads again.
+   * A reload that fails shows the key form or the error instead of a list that may be wrong.
+   */
+  async function reloadIfStale() {
+    if (!stale.current || inFlight.current > 0) return;
+    stale.current = false;
+    const before = started.current;
+    const r = await fetchCorrections();
+    if (started.current !== before) {
+      stale.current = true;
+      return reloadIfStale();
     }
+    if (r.kind === "ok") setItems(r.items);
+    else apply(r);
   }
 
   return (
