@@ -99,14 +99,43 @@ export function releaseHold(id: string) {
   held.delete(id);
 }
 
+// Photos this tab dropped, noted in sessionStorage until deleted: leaving the page can
+// cut a deletion off, and the next start of the app in this tab finishes it.
+const DROPS_KEY = "rootplate.photo-drops";
+
+function drops(): string[] {
+  try {
+    const list = JSON.parse(sessionStorage.getItem(DROPS_KEY) ?? "[]");
+    return Array.isArray(list) ? list.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function setDrops(list: string[]) {
+  try {
+    if (list.length) sessionStorage.setItem(DROPS_KEY, JSON.stringify(list));
+    else sessionStorage.removeItem(DROPS_KEY);
+  } catch {}
+}
+
 /** This tab is done with the photo: it is deleted unless another tab still uses it. */
 export async function releasePhoto(id: string) {
+  setDrops([...new Set([...drops(), id])]);
   const lock = held.get(id);
   held.delete(id);
   lock?.release();
   // Wait until the lock is really let go, or this tab would still count as a user.
   await lock?.released;
   await deleteIfUnused(id).catch(() => {});
+  setDrops(drops().filter((x) => x !== id));
+}
+
+/** Finishes deletions a page change cut off (except the photo this flow still uses). */
+export async function finishDrops(keep: string | null) {
+  const list = drops().filter((id) => id !== keep);
+  await Promise.all(list.map((id) => deleteIfUnused(id).catch(() => {})));
+  setDrops(drops().filter((id) => id === keep || !list.includes(id)));
 }
 
 // --- Save, load, clean up -----------------------------------------------------------

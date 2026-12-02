@@ -40,6 +40,23 @@ async function answerQuestions(page: Page) {
   await next(); // the last question ("Anything else?") is optional
 }
 
+/** How many photos the app keeps in the browser (IndexedDB). */
+const storedPhotos = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const open = indexedDB.open("rootplate", 1);
+        open.onupgradeneeded = () => open.result.createObjectStore("photos");
+        open.onsuccess = () => {
+          const count = open.result.transaction("photos").objectStore("photos").count();
+          count.onsuccess = () => {
+            resolve(count.result);
+            open.result.close();
+          };
+        };
+      }),
+  );
+
 async function expectResult(page: Page, foodName: string) {
   await expect(page.getByRole("heading", { name: foodName })).toBeVisible();
   await expect(page.getByLabel(/Health score 8 out of 10/)).toBeVisible();
@@ -248,33 +265,34 @@ test("a double click on the logo starts again once, without leaving the app", as
   await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
 });
 
+test("after a refresh, starting again still deletes the meal's photo", async ({ page }) => {
+  await fakeApi(page);
+  await page.goto("/");
+  await uploadPhoto(page);
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expectResult(page, "Harira");
+  await page.reload();
+  await expectResult(page, "Harira");
+
+  // Going back to the first entry now loads the earlier page, which can cut the
+  // deletion off; the app finishes it when it starts again.
+  await page.getByRole("button", { name: "Analyze another meal" }).click();
+  await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
+  await expect.poll(() => storedPhotos(page)).toBe(0);
+});
+
 test("Analyze another meal starts again, and then Back leaves the app", async ({ page }) => {
   await fakeApi(page);
   await page.goto("/");
   await uploadPhoto(page);
   await page.getByRole("button", { name: "Yes, analyze it" }).click();
   await expectResult(page, "Harira");
-  const storedPhotos = () =>
-    page.evaluate(
-      () =>
-        new Promise<number>((resolve) => {
-          const open = indexedDB.open("rootplate", 1);
-          open.onupgradeneeded = () => open.result.createObjectStore("photos");
-          open.onsuccess = () => {
-            const count = open.result.transaction("photos").objectStore("photos").count();
-            count.onsuccess = () => {
-              resolve(count.result);
-              open.result.close();
-            };
-          };
-        }),
-    );
-  expect(await storedPhotos()).toBe(1);
+  expect(await storedPhotos(page)).toBe(1);
 
   await page.getByRole("button", { name: "Analyze another meal" }).click();
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
   // The meal's photo is deleted from the browser once nothing uses it.
-  await expect.poll(storedPhotos).toBe(0);
+  await expect.poll(() => storedPhotos(page)).toBe(0);
   // Forward to the old meal's entries shows the start, not a step of the old meal.
   await page.goForward();
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
