@@ -81,7 +81,13 @@ export function useMealFlow() {
       // still set it would flash the analysing card over it.
       request.current = null;
       flushSync(() => setBusy(null));
-      commit?.();
+      try {
+        commit?.();
+      } catch (e) {
+        // An answer the flow can't use (say, a proxy's reply) must not fail silently.
+        console.error(e);
+        setError(GENERIC_ERROR);
+      }
     } catch (e) {
       if (!isAbort(e) && request.current === controller) {
         // Only the app's own messages: a browser's ("Failed to fetch") means nothing.

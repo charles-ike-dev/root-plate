@@ -42,7 +42,12 @@ export function saveFlow(state: FlowState) {
   try {
     if (state === initialFlow) sessionStorage.removeItem(FLOW_KEY);
     else sessionStorage.setItem(FLOW_KEY, JSON.stringify({ v: VERSION, state }));
-  } catch {}
+  } catch {
+    // Full storage: forget the flow rather than keep an older one a refresh would show.
+    try {
+      sessionStorage.removeItem(FLOW_KEY);
+    } catch {}
+  }
 }
 
 export function loadFlow(): FlowState | null {

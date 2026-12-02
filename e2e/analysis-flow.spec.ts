@@ -144,9 +144,14 @@ test("Back from the confirm screen cancels the analysis in progress", async ({ p
   await fakeApi(page);
   // Hold the analysis so it is still running when Back is pressed.
   let release = () => {};
+  let answered: Promise<void> = new Promise(() => {});
   await page.route("**/api/analyze", async (route) => {
+    let done = () => {};
+    answered = new Promise((r) => (done = r));
     await new Promise<void>((r) => (release = r));
-    await route.fulfill({ json: { analysis: analysisFor() } });
+    // The browser has cancelled this request, so answering it may fail.
+    await route.fulfill({ json: { analysis: analysisFor() } }).catch(() => {});
+    done();
   });
   await page.goto("/");
   await uploadPhoto(page);
@@ -157,7 +162,8 @@ test("Back from the confirm screen cancels the analysis in progress", async ({ p
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
   release();
   // The cancelled analysis doesn't jump to the result or show an error.
-  await page.waitForTimeout(300);
+  await answered;
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
   await expect(page.getByRole("heading", { name: "Harira" })).toHaveCount(0);
   await expect(page.getByRole("alert").filter({ hasText: /./ })).toHaveCount(0);
 });
@@ -204,9 +210,14 @@ test("an error belongs to its step: Back clears it", async ({ page }) => {
 test("the logo starts again, even while an analysis is running", async ({ page }) => {
   await fakeApi(page);
   let release = () => {};
+  let answered: Promise<void> = new Promise(() => {});
   await page.route("**/api/analyze", async (route) => {
+    let done = () => {};
+    answered = new Promise((r) => (done = r));
     await new Promise<void>((r) => (release = r));
-    await route.fulfill({ json: { analysis: analysisFor() } });
+    // The browser has cancelled this request, so answering it may fail.
+    await route.fulfill({ json: { analysis: analysisFor() } }).catch(() => {});
+    done();
   });
   await page.goto("/");
   await uploadPhoto(page);
@@ -216,7 +227,8 @@ test("the logo starts again, even while an analysis is running", async ({ page }
   await page.getByRole("banner").getByRole("button").first().click();
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
   release();
-  await page.waitForTimeout(300);
+  await answered;
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
   await expect(page.getByRole("heading", { name: "Harira" })).toHaveCount(0);
   // Back from the fresh start leaves the app, as after "Analyze another meal".
   await page.goBack();
