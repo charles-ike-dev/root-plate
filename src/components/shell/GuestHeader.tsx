@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { MouseEvent } from "react";
+import { scrollToVisibleSection } from "@/lib/sections";
 import { SIGN_IN_READY } from "@/lib/site";
 import { Wordmark } from "@/components/Wordmark";
 import { InfoIcon } from "@/components/icons";
@@ -47,14 +48,19 @@ export function GuestHeader({
   const inAnalysis = pathname === "/" || pathname.startsWith("/analyse");
   const flowLink = (href: string, from: "wordmark" | "nav" = "nav") => ({
     href,
-    onClick: onFlowLink
-      ? (e: MouseEvent) => {
-          // A modified click (new tab or window) keeps the plain link.
-          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-          e.preventDefault();
-          onFlowLink(href, from);
-        }
-      : undefined,
+    onClick: (e: MouseEvent) => {
+      // A modified click (new tab or window) keeps the plain link.
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      if (onFlowLink) {
+        // The flow decides (it also ignores a tap that is part of a double tap).
+        e.preventDefault();
+        return onFlowLink(href, from);
+      }
+      // Elsewhere, a section already on this page (the footer's disclaimer) is scrolled
+      // to rather than left for the start page.
+      const section = href.split("#")[1];
+      if (section && scrollToVisibleSection(section)) e.preventDefault();
+    },
   });
 
   return (

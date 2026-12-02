@@ -11,7 +11,7 @@ import {
   type FlowState,
 } from "./flow";
 import { clearFlow, loadFlow, saveFlow } from "./flow-storage";
-import { findSection } from "./sections";
+import { findSection } from "@/lib/sections";
 import {
   finishDrops,
   holdPhoto,

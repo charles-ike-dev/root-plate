@@ -24,7 +24,7 @@ export function SiteFooter() {
               <Link
                 key={href}
                 href={href}
-                className="rounded-lg text-small-b text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
+                className="rounded-lg text-small-b text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               >
                 {label}
               </Link>

@@ -5,6 +5,7 @@ import { resetStore } from "@/lib/flow-store";
 import { Button } from "@/components/Button";
 import { ErrorBanner } from "@/components/ui";
 import { GuestHeader } from "@/components/shell/GuestHeader";
+import { scrollToVisibleSection } from "@/lib/sections";
 import { SiteFooter } from "@/components/shell/SiteFooter";
 
 /**
@@ -32,6 +33,9 @@ export class FlowErrorBoundary extends Component<{ children: ReactNode }, { fail
         {/* A fresh load, wherever a header link goes: the flow broke on this page. */}
         <GuestHeader
           onFlowLink={(href) => {
+            // A section on this page (the footer's disclaimer): just scroll to it.
+            const section = href.split("#")[1];
+            if (section && scrollToVisibleSection(section)) return;
             const to = new URL(href, location.href);
             // A query string on arrival (a campaign link, say) stays on this page.
             if (to.pathname === location.pathname && !to.search) to.search = location.search;
@@ -44,7 +48,7 @@ export class FlowErrorBoundary extends Component<{ children: ReactNode }, { fail
             location.reload();
           }}
         />
-        <main className="mx-auto w-full flex-1 space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12">
+        <main className="mx-auto flex w-full flex-1 flex-col gap-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12">
           <ErrorBanner message="Something went wrong with this meal, so we cleared it." />
           <Button onClick={again} className="w-full">
             Start again

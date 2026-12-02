@@ -8,3 +8,12 @@ export function findSection(name: string): HTMLElement | null {
   const candidates = [...marked, document.getElementById(name)];
   return candidates.find((el): el is HTMLElement => !!el && el.getClientRects().length > 0) ?? null;
 }
+
+/** Scrolls to a section on screen (smoothly, unless reduced motion); false if there's none. */
+export function scrollToVisibleSection(name: string): boolean {
+  const section = findSection(name);
+  if (!section) return false;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  section.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
+  return true;
+}

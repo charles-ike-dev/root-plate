@@ -53,3 +53,16 @@ test("the footer has no links to legal pages that don't exist yet", async ({ pag
   await page.goto("/");
   await expect(page.getByRole("contentinfo").getByRole("link")).toHaveCount(0);
 });
+
+test("on Corrections, About the estimates scrolls to the footer instead of leaving", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 500 });
+  await page.goto("/admin/corrections");
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "About the estimates" })
+    .click();
+  await expect(page.getByRole("contentinfo")).toBeInViewport();
+  await expect(page).toHaveURL(/\/admin\/corrections$/);
+});
