@@ -87,7 +87,11 @@ export function canShow(step: Step, s: FlowState): boolean {
         QUESTIONS.every((q) => q.optional || isAnswered(q, s.answers[q.id]))
       );
     case "result":
-      return !!s.analysis;
+      // Answers changed since the analysis was made (and not changed back) make it stale.
+      return (
+        !!s.analysis &&
+        (Object.keys(s.answers).length === 0 || buildDescription(s.answers) === s.description)
+      );
     default:
       return true;
   }
@@ -106,12 +110,6 @@ export function stepToShow(step: Step, s: FlowState): Step {
   return "start";
 }
 
-/** New answers; a result made before they changed the description no longer matches. */
-function withAnswers(s: FlowState, answers: Answers): FlowState {
-  const changed = buildDescription(answers) !== buildDescription(s.answers);
-  return { ...s, answers, ...(changed ? { analysis: null, correctionNote: null } : {}) };
-}
-
 const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
 
 export function flowReducer(s: FlowState, a: FlowAction): FlowState {
@@ -127,10 +125,11 @@ export function flowReducer(s: FlowState, a: FlowAction): FlowState {
     case "open-questions":
       return { ...s, step: "questions", questionIndex: a.at ?? 0 };
     case "progress":
-      return { ...withAnswers(s, a.answers), questionIndex: a.index };
+      return { ...s, answers: a.answers, questionIndex: a.index };
     case "answered":
       return {
-        ...withAnswers(s, a.answers),
+        ...s,
+        answers: a.answers,
         description: buildDescription(a.answers),
         step: "review",
       };

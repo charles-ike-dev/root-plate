@@ -8,6 +8,10 @@
  * tab holds it: when its flow drops it (a reset, a new photo), or once it is a day old
  * (tabs closed mid-flow), checked when the app starts or saves a photo.
  *
+ * Known limit: a tab that holds no lock yet (a duplicate still loading) or any more (a
+ * tab the browser discarded to save memory) can lose a shared photo to the other tab's
+ * reset. It then says "We couldn't keep your photo" and carries on without it.
+ *
  * Storage can be missing, full or slow (private browsing, quota), so every call fails
  * quietly: the flow still works, without its photo after a refresh.
  */
@@ -127,15 +131,27 @@ export async function releasePhoto(id: string) {
   lock?.release();
   // Wait until the lock is really let go, or this tab would still count as a user.
   await lock?.released;
-  await deleteIfUnused(id).catch(() => {});
-  setDrops(drops().filter((x) => x !== id));
+  try {
+    await deleteIfUnused(id);
+    // Deleted, or another tab uses it: either way this tab is done with it.
+    setDrops(drops().filter((x) => x !== id));
+  } catch {
+    // Storage failed: keep it noted, and the next start tries again.
+  }
 }
 
 /** Finishes deletions a page change cut off (except the photo this flow still uses). */
 export async function finishDrops(keep: string | null) {
   const list = drops().filter((id) => id !== keep);
-  await Promise.all(list.map((id) => deleteIfUnused(id).catch(() => {})));
-  setDrops(drops().filter((id) => id === keep || !list.includes(id)));
+  const done = await Promise.all(
+    list.map((id) =>
+      deleteIfUnused(id).then(
+        () => id,
+        () => null,
+      ),
+    ),
+  );
+  setDrops(drops().filter((id) => !done.includes(id)));
 }
 
 // --- Save, load, clean up -----------------------------------------------------------

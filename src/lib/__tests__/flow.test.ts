@@ -7,7 +7,7 @@ import {
   initialFlow,
   type FlowState,
 } from "@/lib/flow";
-import { QUESTIONS, type Answers } from "@/lib/questions";
+import { QUESTIONS, buildDescription, type Answers } from "@/lib/questions";
 import type { Analysis, Detection } from "@/lib/schema";
 
 const food: Detection = {
@@ -109,29 +109,28 @@ describe("flowReducer", () => {
     expect(flowReducer(s, { type: "go", step: "review" }).step).toBe("questions");
   });
 
-  it("changing the answers drops a result made from the old ones", () => {
-    const dish = { ...answers, dish: { choices: [], other: "Pizza" } };
-    const done = run(
-      { type: "answered", answers },
-      { type: "analysed", analysis, description: "", note: "saved" },
-    );
+  it("a result is only shown while the answers still describe the same meal", () => {
+    const made = (a: Answers) =>
+      run(
+        { type: "answered", answers: a },
+        { type: "analysed", analysis, description: buildDescription(a), note: "saved" },
+      );
+    const shown = (s: FlowState) => flowReducer(s, { type: "go", step: "result" }).step;
+    const done = made(answers);
     // Moving between questions without changing anything keeps the result.
-    const same = flowReducer(done, { type: "progress", answers, index: 2 });
-    expect(same.analysis).toBe(analysis);
+    expect(shown(flowReducer(done, { type: "progress", answers, index: 2 }))).toBe("result");
     // An empty answer for a skipped question doesn't change the description either.
     const skipped = Object.fromEntries(Object.entries(answers).filter(([id]) => id !== "notes"));
-    const before = run(
-      { type: "answered", answers: skipped },
-      { type: "analysed", analysis, description: "", note: null },
-    );
     const blank = { ...skipped, notes: { choices: [], other: "" } };
-    expect(flowReducer(before, { type: "progress", answers: blank, index: 9 }).analysis).toBe(
-      analysis,
+    expect(shown(flowReducer(made(skipped), { type: "progress", answers: blank, index: 9 }))).toBe(
+      "result",
     );
+    // A changed answer makes it stale: Forward shows Review with the new answers.
+    const dish = { ...answers, dish: { choices: [], other: "Pizza" } };
     const changed = flowReducer(done, { type: "progress", answers: dish, index: 1 });
-    expect(changed).toMatchObject({ analysis: null, correctionNote: null });
-    // Forward to the old result shows Review with the new answers instead.
-    expect(flowReducer(changed, { type: "go", step: "result" }).step).toBe("review");
+    expect(shown(changed)).toBe("review");
+    // Changing it back brings the result back, with no new analysis.
+    expect(shown(flowReducer(changed, { type: "progress", answers, index: 1 }))).toBe("result");
   });
 
   it("a photo lost after a refresh leaves confirm for start, and keeps other steps", () => {
