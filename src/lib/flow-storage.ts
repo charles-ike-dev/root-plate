@@ -46,12 +46,27 @@ const STORE = "photos";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Saved = { file: Blob; name: string; type: string; usedAt: number };
+/** Some browsers can leave opening pending; after this, carry on without the photo. */
+const OPEN_TIMEOUT_MS = 3000;
+
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      reject(new Error("The photo store didn't open in time."));
+    }, OPEN_TIMEOUT_MS);
     const req = indexedDB.open(DB, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      clearTimeout(timer);
+      if (timedOut) req.result.close();
+      else resolve(req.result);
+    };
+    req.onerror = () => {
+      clearTimeout(timer);
+      reject(req.error);
+    };
   });
 }
 

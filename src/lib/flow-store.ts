@@ -23,6 +23,7 @@ let snapshot: Snapshot | null = null;
 let entry: Entry | null = null;
 /** Set while "start again" rewinds history to the flow's first entry. */
 let rewinding = false;
+const REWIND_MS = 1000;
 /** Settles once a photo being restored after a refresh is back (or isn't coming). */
 let restoring: Promise<void> = Promise.resolve();
 const listeners = new Set<() => void>();
@@ -127,16 +128,23 @@ export function resetFlow() {
     writeEntry({ step: "start", index: 0 }, false);
   }
   apply({ type: "reset" });
-  if (at && at.index > 0) history.go(-at.index);
+  if (at && at.index > 0) {
+    history.go(-at.index);
+    // If the browser can't go that far back, no popstate comes: don't wait for one.
+    setTimeout(() => (rewinding = false), REWIND_MS);
+  }
 }
 
 /**
  * Connects the flow to the browser history and restores the photo after a refresh.
  * `onTraverse` runs before Back or Forward changes the step (to cancel a request), and
- * `onPhotoLost` when the photo of a flow waiting to be confirmed couldn't be restored.
+ * `onPhotoLost` when the flow's photo couldn't be restored, with the step it was on.
  * Returns the cleanup for an effect.
  */
-export function connectHistory(onTraverse: () => void, onPhotoLost: () => void) {
+export function connectHistory(
+  onTraverse: () => void,
+  onPhotoLost: (step: FlowState["step"]) => void,
+) {
   const flow = current().flow;
   const here = readEntry(history.state);
   entry = { step: flow.step, index: here?.index ?? 0 };
@@ -148,7 +156,7 @@ export function connectHistory(onTraverse: () => void, onPhotoLost: () => void) 
       // Only if the flow still wants this photo (no reset or new photo meanwhile).
       if (getFlow().photoId !== id || current().photo) return;
       if (file) return set({ photo: photoView(file) });
-      if (getFlow().step === "confirm") onPhotoLost();
+      onPhotoLost(getFlow().step);
       apply({ type: "photo-lost" }, "replace");
     });
   }
@@ -181,5 +189,6 @@ export function connectHistory(onTraverse: () => void, onPhotoLost: () => void) 
     removeEventListener("popstate", onPop);
     document.removeEventListener("visibilitychange", onVisible);
     entry = null;
+    rewinding = false;
   };
 }

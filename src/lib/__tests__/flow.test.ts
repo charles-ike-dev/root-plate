@@ -135,9 +135,11 @@ describe("flowReducer", () => {
 });
 
 describe("canShow", () => {
-  it("needs a food detection for confirm", () => {
-    expect(canShow("confirm", { ...initialFlow, detection: food })).toBe(true);
-    expect(canShow("confirm", { ...initialFlow, detection: notFood })).toBe(false);
+  it("needs a food detection and its photo for confirm", () => {
+    expect(canShow("confirm", { ...initialFlow, detection: food, photoId: "p1" })).toBe(true);
+    expect(canShow("confirm", { ...initialFlow, detection: notFood, photoId: "p1" })).toBe(false);
+    // The photo was lost after a refresh: Back can't return to confirming it.
+    expect(canShow("confirm", { ...initialFlow, detection: food })).toBe(false);
   });
 });
 

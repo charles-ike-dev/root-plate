@@ -50,14 +50,15 @@ export function FoodName({
 /** "Wrong name?" opens the name field; "Done" closes it. */
 export function WrongNameButton({ editing, onToggle }: { editing: boolean; onToggle: () => void }) {
   return (
-    <button
-      type="button"
-      className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-small font-medium text-info hover:bg-info-soft"
+    <Button
+      variant="ghost"
+      size="small"
+      icon={editing ? <CheckIcon /> : <PencilIcon />}
       onClick={onToggle}
+      className="shrink-0"
     >
-      {editing ? <CheckIcon className="size-4" /> : <PencilIcon className="size-4" />}
       {editing ? "Done" : "Wrong name?"}
-    </button>
+    </Button>
   );
 }
 

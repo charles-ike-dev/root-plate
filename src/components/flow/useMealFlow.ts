@@ -24,8 +24,12 @@ import type { NameFix } from "@/lib/schema";
 
 export const NOT_FOOD =
   "We couldn't find any food in that photo. Try another one or answer our questions.";
-export const PHOTO_LOST =
-  "We couldn't keep your photo when the page reloaded. Please add it again.";
+/** The photo couldn't be restored after a refresh: on confirm, and on any other step. */
+export const PHOTO_LOST = {
+  confirm: "We couldn't keep your photo when the page reloaded. Please add it again.",
+  other:
+    "We couldn't keep your photo when the page reloaded, so a new analysis will use the description only.",
+};
 
 /**
  * The analysis flow for the page: its state (see lib/flow-store.ts) plus the requests
@@ -60,7 +64,14 @@ export function useMealFlow() {
           setBusy(null);
           setError(null);
         },
-        () => setError(PHOTO_LOST),
+        (step) => {
+          // An analysis waiting for the photo would go ahead without it: stop it first.
+          pick.current++;
+          request.current?.abort();
+          request.current = null;
+          setBusy(null);
+          setError(step === "confirm" ? PHOTO_LOST.confirm : PHOTO_LOST.other);
+        },
       ),
     [],
   );

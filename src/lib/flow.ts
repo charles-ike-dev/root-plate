@@ -71,7 +71,8 @@ export type FlowAction =
 export function canShow(step: Step, s: FlowState): boolean {
   switch (step) {
     case "confirm":
-      return !!s.detection?.isFood;
+      // Confirming needs the photo the check was made from.
+      return !!s.detection?.isFood && !!s.photoId;
     case "review":
       // What "Review answers" would accept: answers changed on the way back can break it.
       return (

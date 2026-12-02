@@ -162,6 +162,30 @@ test("Back from the confirm screen cancels the analysis in progress", async ({ p
   await expect(page.getByRole("alert").filter({ hasText: /./ })).toHaveCount(0);
 });
 
+test("a photo lost on refresh sends the person back to add it again", async ({ page }) => {
+  await fakeApi(page);
+  await page.goto("/");
+  await uploadPhoto(page);
+  await expect(page.getByText("We think this is")).toBeVisible();
+
+  // As if the browser dropped the stored photo (private mode, storage cleared).
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const req = indexedDB.deleteDatabase("rootplate");
+        req.onsuccess = req.onerror = req.onblocked = () => resolve();
+      }),
+  );
+  await page.reload();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "couldn't keep your photo" }),
+  ).toContainText("Please add it again");
+  await expect(page.getByText("We think this is")).toHaveCount(0);
+  // Back and Forward can't reach a confirm screen without its photo either.
+  await page.goForward();
+  await expect(page.getByText("We think this is")).toHaveCount(0);
+});
+
 test("an error belongs to its step: Back clears it", async ({ page }) => {
   await fakeApi(page, {
     analyze: [{ status: 429, json: { error: "Too many analyses right now." } }],
