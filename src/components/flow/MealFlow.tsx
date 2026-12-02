@@ -76,27 +76,21 @@ export function MealFlow() {
 
   return (
     <>
-      {/* The logo starts again, cancelling a request in progress. */}
       {flowTitle && (
         <FlowHeader
           title={flowTitle}
-          onBack={() => {
-            m.back();
-            focusMain();
-          }}
+          // Focus moves on only when the step changes (Back and Close then go away).
+          onBack={() => m.back() && focusMain()}
           onClose={() => {
-            m.reset();
+            m.close();
             focusMain();
           }}
           className="lg:hidden"
         />
       )}
-      <GuestHeader
-        className={flowTitle ? "max-lg:hidden" : ""}
-        onFlowLink={(href, from) =>
-          from === "wordmark" ? m.startAgain() : m.showStart(href.split("#")[1])
-        }
-      />
+      {/* The logo starts again, cancelling a request in progress; a tap right after
+          the flow header's Back or Close is ignored (see headerLink). */}
+      <GuestHeader className={flowTitle ? "max-lg:hidden" : ""} onFlowLink={m.headerLink} />
       {/* One column: full width with a 16px gutter on phones, 560px from tablets up.
           Wider, two-column desktop screens come with their redesigns (tickets 18–23). */}
       <main

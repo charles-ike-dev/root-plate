@@ -78,3 +78,14 @@ test("results and desktop keep the standard header", async ({ page }) => {
   await expect(page.getByRole("banner").getByRole("navigation", { name: "Main" })).toBeVisible();
   await expect(page.getByRole("banner").getByRole("button", { name: "Back" })).toHaveCount(0);
 });
+
+test("a double tap on Close starts again and nothing else", async ({ page }) => {
+  await fakeApi(page);
+  await page.goto("/");
+  await pickPhoto(page, MEAL_PHOTO);
+  await page.getByRole("banner").getByRole("button", { name: "Close and start again" }).dblclick();
+  await expect(page.getByRole("button", { name: START })).toBeVisible();
+  // The second tap didn't follow the guest header's info link (which would scroll down).
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
