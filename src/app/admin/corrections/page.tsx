@@ -58,6 +58,8 @@ export default function CorrectionsPage() {
   const [tab, setTab] = useState<CorrectionStatus>("pending");
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  // A key being checked: one try at a time (each wrong key counts on the server).
+  const [checking, setChecking] = useState(false);
 
   const apply = useCallback((r: ListResult) => {
     setNeedsKey(r.kind === "auth");
@@ -66,7 +68,7 @@ export default function CorrectionsPage() {
     setFailed(r.kind === "error");
     setError(
       r.kind === "error"
-        ? (r.message ?? "Could not load corrections. Refresh to try again.")
+        ? (r.message ?? "Could not load corrections.")
         : (r.kind === "auth" && r.message) || null,
     );
   }, []);
@@ -76,7 +78,18 @@ export default function CorrectionsPage() {
   }, [apply]);
 
   async function update(id: string, action: "approve" | "delete") {
-    const before = items;
+    const original = items?.find((c) => c.id === id);
+    const at = items?.findIndex((c) => c.id === id) ?? -1;
+    // On failure only this correction goes back, so other actions in flight are kept.
+    const undo = () =>
+      setItems((prev) => {
+        if (!prev || !original) return prev;
+        if (action === "approve") return prev.map((c) => (c.id === id ? original : c));
+        if (prev.some((c) => c.id === id)) return prev;
+        const next = [...prev];
+        next.splice(Math.min(Math.max(at, 0), next.length), 0, original);
+        return next;
+      });
     setItems((prev) =>
       action === "delete"
         ? (prev?.filter((c) => c.id !== id) ?? null)
@@ -90,14 +103,13 @@ export default function CorrectionsPage() {
     ).catch(() => null);
     if (res?.status === 401 || res?.status === 429) {
       // The key stopped working (changed on the server, or locked out): ask for it again.
-      setItems(before);
       try {
         sessionStorage.removeItem(KEY_STORAGE);
       } catch {}
       const message = res.status === 429 ? await serverMessage(res) : undefined;
       apply({ kind: "auth", message: message ?? "The admin key no longer works. Enter it again." });
     } else if (!res?.ok) {
-      setItems(before);
+      undo();
       setError(`Could not ${action} that correction. Please try again.`);
     }
   }
@@ -127,11 +139,14 @@ export default function CorrectionsPage() {
               className="space-y-4"
               onSubmit={(e) => {
                 e.preventDefault();
+                if (checking) return;
+                setChecking(true);
                 try {
                   sessionStorage.setItem(KEY_STORAGE, keyInput.trim());
                 } catch {}
                 setKeyInput("");
                 fetchCorrections().then((r) => {
+                  setChecking(false);
                   apply(r);
                   if (r.kind === "auth" && !r.message)
                     setError("That key didn't work. Check the admin key and try again.");
@@ -154,7 +169,13 @@ export default function CorrectionsPage() {
                 aria-label="Admin key"
                 className="w-full rounded-xl border border-line-strong bg-surface px-4 py-3 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15"
               />
-              <Button type="submit" disabled={!keyInput.trim()} className="w-full">
+              <Button
+                type="submit"
+                disabled={!keyInput.trim()}
+                loading={checking}
+                loadingLabel="Checking…"
+                className="w-full"
+              >
                 Unlock
               </Button>
             </form>

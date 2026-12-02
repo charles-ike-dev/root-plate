@@ -138,3 +138,20 @@ describe("a request with no address", () => {
     expect(adminOnly(noAddress("guess"))!.status).toBe(429);
   });
 });
+
+describe("the configured key", () => {
+  it("is trimmed, so a pasted space or newline doesn't stop the right key working", async () => {
+    vi.resetModules();
+    vi.stubEnv("ADMIN_TOKEN", " a-valid-admin-key-of-at-least-32-chars!\n");
+    const { adminKeyProblem, isAdmin } = await import("@/lib/admin");
+    expect(adminKeyProblem()).toBeNull();
+    expect(isAdmin(req("a-valid-admin-key-of-at-least-32-chars!"))).toBe(true);
+  });
+
+  it("doesn't count spaces toward the 32 characters", async () => {
+    vi.resetModules();
+    vi.stubEnv("ADMIN_TOKEN", " ".repeat(20) + "short-key" + " ".repeat(20));
+    const { adminKeyProblem } = await import("@/lib/admin");
+    expect(adminKeyProblem()).toMatch(/at least 32/);
+  });
+});

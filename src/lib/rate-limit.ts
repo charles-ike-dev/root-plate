@@ -7,7 +7,8 @@ import { NextResponse } from "next/server";
  *
  * Three separate counts, so a flood in one can't push another out of memory:
  * - visitors: per address and route, capped at MAX_KEYS (expired counts dropped first,
- *   then the least recently used);
+ *   then the least recently used; until addresses can be trusted, ROO-132, a flood of
+ *   made-up ones can push out a visitor's count early);
  * - adminFails: wrong admin keys per address, capped the same way (until addresses
  *   can be trusted, ROO-132, a flood of made-up ones can push a lockout out);
  * - global: the app-wide daily AI budget, never dropped.

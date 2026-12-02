@@ -11,9 +11,15 @@ import { adminLockout, recordAdminFailure } from "./rate-limit";
  */
 export const MIN_ADMIN_KEY_LENGTH = 32;
 
+/**
+ * The configured key, trimmed: a space or newline pasted into a host's settings would
+ * otherwise count toward the length and never match what the admin types.
+ */
+const configuredKey = () => process.env.ADMIN_TOKEN?.trim() ?? "";
+
 /** Why the configured admin key can't be used, or null when it's fine. Server log only. */
 export function adminKeyProblem(): string | null {
-  const token = process.env.ADMIN_TOKEN;
+  const token = configuredKey();
   if (!token) {
     return process.env.NODE_ENV === "production"
       ? "ADMIN_TOKEN is not set; it is required in production."
@@ -26,7 +32,7 @@ export function adminKeyProblem(): string | null {
 }
 
 export function isAdmin(req: Request): boolean {
-  const token = process.env.ADMIN_TOKEN;
+  const token = configuredKey();
   if (!token) return process.env.NODE_ENV !== "production";
   // A key too short to be safe is never accepted (production serves nothing with one).
   if (adminKeyProblem()) return false;
@@ -48,7 +54,7 @@ let loggedKeyProblem = false;
  */
 export function adminOnly(req: Request): NextResponse | null {
   // The server's own key is unusable (too short): not the visitor's mistake.
-  const problem = process.env.ADMIN_TOKEN ? adminKeyProblem() : null;
+  const problem = configuredKey() ? adminKeyProblem() : null;
   if (problem) {
     if (!loggedKeyProblem) console.error(`[admin] ${problem}`);
     loggedKeyProblem = true;
