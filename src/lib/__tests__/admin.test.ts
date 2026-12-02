@@ -123,3 +123,15 @@ describe("a server key that is too short", () => {
     for (let i = 0; i < 12; i++) expect(adminOnly(req)!.status).toBe(503);
   });
 });
+
+describe("a request with no address", () => {
+  it("is never locked out, so nobody can lock everyone (the admin included) out", async () => {
+    vi.resetModules();
+    vi.stubEnv("ADMIN_TOKEN", "a-valid-admin-key-of-at-least-32-chars!");
+    const { adminOnly } = await import("@/lib/admin");
+    const noAddress = (token: string) =>
+      new Request("http://test/api/corrections", { headers: { "x-admin-token": token } });
+    for (let i = 0; i < 15; i++) expect(adminOnly(noAddress("guess"))!.status).toBe(401);
+    expect(adminOnly(noAddress("a-valid-admin-key-of-at-least-32-chars!"))).toBeNull();
+  });
+});

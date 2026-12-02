@@ -4,11 +4,19 @@ import { NextResponse } from "next/server";
  * In-memory rate limits, so a public URL can't run up the API bill.
  * They live in server memory: they reset on restart, and on serverless hosts each
  * instance counts separately. Phase 2 can move them to the database or Redis.
+ *
+ * Three separate counts, so a flood in one can't push another out of memory:
+ * - visitors: per address and route, capped at MAX_KEYS, least recently used dropped;
+ * - adminFails: wrong admin keys per address, capped the same way;
+ * - global: the app-wide daily AI budget, never dropped.
  */
-const hits = new Map<string, number[]>();
+type Counts = Map<string, number[]>;
+const visitors: Counts = new Map();
+const adminFails: Counts = new Map();
+const global: Counts = new Map();
 
 const HOUR = 60 * 60 * 1000;
-/** Most visitors (keys) the counts keep in memory. */
+/** Most keys each capped count keeps in memory. */
 const MAX_KEYS = 10_000;
 const DAY = 24 * HOUR;
 
@@ -27,31 +35,43 @@ export const LIMITS = {
 /** All Claude calls from all visitors in 24 hours. */
 const DAILY_AI_LIMIT = num(process.env.DAILY_AI_CALL_LIMIT, 500);
 
+/** The address of a request with no proxy header (all such visitors look the same). */
+const UNKNOWN = "local";
+
 export function clientId(req: Request): string {
   const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || req.headers.get("x-real-ip") || "local";
+  return forwarded || req.headers.get("x-real-ip") || UNKNOWN;
 }
 
-/** Records a hit and returns true if it is within `limit` hits per `windowMs`. */
-function take(key: string, limit: number, windowMs: number): { ok: boolean; retryAfter: number } {
+/** The hits of `key` still inside the window. */
+function recentHits(counts: Counts, key: string, windowMs: number, now = Date.now()) {
+  return (counts.get(key) ?? []).filter((t) => now - t < windowMs);
+}
+
+/** Records a hit and returns whether it is within `limit` hits per `windowMs`. */
+function take(
+  counts: Counts,
+  key: string,
+  limit: number,
+  windowMs: number,
+): { ok: boolean; retryAfter: number } {
   const now = Date.now();
-  const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
-  if (recent.length >= limit) {
-    hits.set(key, recent);
-    return { ok: false, retryAfter: Math.ceil((recent[0] + windowMs - now) / 1000) };
-  }
-  recent.push(now);
-  hits.set(key, recent);
-  if (hits.size > MAX_KEYS) {
-    for (const [k, v] of hits) if (!v.some((t) => now - t < DAY)) hits.delete(k);
-    // Still too many (say, a flood of made-up addresses): drop the oldest, so memory
-    // stays bounded. Map keeps insertion order, oldest first.
-    for (const k of hits.keys()) {
-      if (hits.size <= MAX_KEYS) break;
-      hits.delete(k);
+  const recent = recentHits(counts, key, windowMs, now);
+  const ok = recent.length < limit;
+  if (ok) recent.push(now);
+  // Delete then set: the key moves to the end, so the Map's order is least recently
+  // used first, and the cap below drops what hasn't been seen for longest.
+  counts.delete(key);
+  counts.set(key, recent);
+  if (counts !== global) {
+    for (const k of counts.keys()) {
+      if (counts.size <= MAX_KEYS) break;
+      counts.delete(k);
     }
   }
-  return { ok: true, retryAfter: 0 };
+  return ok
+    ? { ok, retryAfter: 0 }
+    : { ok, retryAfter: Math.ceil((recent[0] + windowMs - now) / 1000) };
 }
 
 function tooMany(message: string, retryAfter: number) {
@@ -72,18 +92,24 @@ function adminLocked(retryAfter: number) {
   );
 }
 
-/** A 429 when this address has used up its wrong admin keys for the hour, else null. */
+/**
+ * A 429 when this address has used up its wrong admin keys for the hour, else null.
+ * A request with no address (no proxy header) is never locked out: every such visitor
+ * would share one count, so anyone could lock everyone out, the admin included.
+ */
 export function adminLockout(req: Request): NextResponse | null {
+  const id = clientId(req);
+  if (id === UNKNOWN) return null;
   const now = Date.now();
-  const key = `admin-fail:${clientId(req)}`;
-  const recent = (hits.get(key) ?? []).filter((t) => now - t < HOUR);
+  const recent = recentHits(adminFails, id, HOUR, now);
   if (recent.length < ADMIN_FAILURES_PER_HOUR) return null;
   return adminLocked(Math.ceil((recent[0] + HOUR - now) / 1000));
 }
 
 /** Records a wrong admin key (after the hour's allowance, adminLockout refuses). */
 export function recordAdminFailure(req: Request) {
-  take(`admin-fail:${clientId(req)}`, ADMIN_FAILURES_PER_HOUR, HOUR);
+  const id = clientId(req);
+  if (id !== UNKNOWN) take(adminFails, id, ADMIN_FAILURES_PER_HOUR, HOUR);
 }
 
 /**
@@ -91,7 +117,7 @@ export function recordAdminFailure(req: Request) {
  * its limit, or null when the request may go ahead.
  */
 export function rateLimit(req: Request, route: keyof typeof LIMITS): NextResponse | null {
-  const visitor = take(`${route}:${clientId(req)}`, LIMITS[route], HOUR);
+  const visitor = take(visitors, `${route}:${clientId(req)}`, LIMITS[route], HOUR);
   if (!visitor.ok) {
     const minutes = Math.max(1, Math.ceil(visitor.retryAfter / 60));
     return tooMany(
@@ -100,9 +126,9 @@ export function rateLimit(req: Request, route: keyof typeof LIMITS): NextRespons
     );
   }
   if (route !== "corrections") {
-    const global = take("ai:global", DAILY_AI_LIMIT, DAY);
-    if (!global.ok) {
-      return tooMany("The app is very busy today. Please try again tomorrow.", global.retryAfter);
+    const daily = take(global, "ai", DAILY_AI_LIMIT, DAY);
+    if (!daily.ok) {
+      return tooMany("The app is very busy today. Please try again tomorrow.", daily.retryAfter);
     }
   }
   return null;

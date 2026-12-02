@@ -40,9 +40,12 @@ async function fetchCorrections(): Promise<ListResult> {
   const res = await request("/api/corrections").catch(() => null);
   if (res?.status === 401 || res?.status === 429) {
     // A rejected key isn't kept, so reloading doesn't send it again (and count again).
-    try {
-      sessionStorage.removeItem(KEY_STORAGE);
-    } catch {}
+    // A lockout (429) refuses the right key too, so the saved key stays for after it.
+    if (res.status === 401) {
+      try {
+        sessionStorage.removeItem(KEY_STORAGE);
+      } catch {}
+    }
     // Too many wrong keys: the key form stays, with how long to wait.
     return { kind: "auth", message: res.status === 429 ? await serverMessage(res) : undefined };
   }
@@ -56,10 +59,13 @@ export default function CorrectionsPage() {
   const [keyInput, setKeyInput] = useState("");
   const [tab, setTab] = useState<CorrectionStatus>("pending");
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   const apply = useCallback((r: ListResult) => {
     setNeedsKey(r.kind === "auth");
-    setItems(r.kind === "ok" ? r.items : r.kind === "error" ? [] : null);
+    // A list that couldn't be loaded shows only the error, not an empty queue.
+    setItems(r.kind === "ok" ? r.items : null);
+    setFailed(r.kind === "error");
     setError(
       r.kind === "error"
         ? (r.message ?? "Could not load corrections. Refresh to try again.")
@@ -87,9 +93,11 @@ export default function CorrectionsPage() {
     if (res?.status === 401 || res?.status === 429) {
       // The key stopped working (changed on the server, or locked out): ask for it again.
       setItems(before);
-      try {
-        sessionStorage.removeItem(KEY_STORAGE);
-      } catch {}
+      if (res.status === 401) {
+        try {
+          sessionStorage.removeItem(KEY_STORAGE);
+        } catch {}
+      }
       const message = res.status === 429 ? await serverMessage(res) : undefined;
       apply({ kind: "auth", message: message ?? "The admin key no longer works. Enter it again." });
     } else if (!res?.ok) {
@@ -155,7 +163,7 @@ export default function CorrectionsPage() {
               </Button>
             </form>
           </Card>
-        ) : items === null ? (
+        ) : failed ? null : items === null ? (
           <ul className="space-y-3" aria-label="Loading">
             {[0, 1, 2].map((i) => (
               <li key={i} className="h-20 animate-pulse rounded-2xl bg-surface-2" />
