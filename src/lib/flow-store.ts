@@ -267,9 +267,13 @@ function urlFollows() {
 
 /** Shows the start (the meal kept, as Back would), scrolled to one of its sections. */
 export function showStart(section?: string) {
+  // A section already on screen (the result's own disclaimer, say): just scroll to it.
+  if (section && document.getElementById(section)) return scrollToSection(section);
+  const was = getFlow().step;
   // One scroll only: to the section if there is one, else to the top.
   apply({ type: "go", step: "start" }, "push", !section);
   if (section) scrollToSection(section);
+  else if (was === "start") window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 /** Scrolls to a section of the page once the step on screen has rendered it. */
@@ -349,7 +353,18 @@ export function connectHistory(
     if (!connected) return;
     // Arriving with a section in the URL (say, "How it works" from another page): the
     // step it is on has only just rendered, after Next.js looked for it.
-    if (location.hash.length > 1) scrollToSection(decodeURIComponent(location.hash.slice(1)));
+    if (location.hash.length > 1) {
+      let id = location.hash.slice(1);
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        // A hash that isn't valid percent-encoding (say "#50%off"): used as it is.
+      }
+      scrollToSection(id);
+      // Scrolled once: dropped from the address, so it can't go stale (a refresh
+      // restores the scroll position instead).
+      history.replaceState(history.state, "", location.pathname + location.search);
+    }
     const flow = getFlow();
     const here = readEntry(history.state);
     if (!here) {

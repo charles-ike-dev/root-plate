@@ -128,10 +128,17 @@ test("the flow column matches the frames: 16px gutter on phones, 560px from tabl
   }
 });
 
-test("a query string on arrival is kept", async ({ page }) => {
-  await page.goto("/?utm_source=newsletter#top");
+test("a query string on arrival is kept; a section hash is dropped once scrolled to", async ({
+  page,
+}) => {
+  await page.goto("/?utm_source=newsletter#how-it-works");
   await expect(page.getByRole("button", { name: START })).toBeVisible();
-  await expect(page).toHaveURL(/\/\?utm_source=newsletter#top$/);
+  await expect(page).toHaveURL(/\/\?utm_source=newsletter$/);
+  // A hash that isn't valid percent-encoding doesn't break the flow.
+  await page.goto("/#50%off");
+  await expect(page.getByRole("button", { name: START })).toBeVisible();
+  await page.getByRole("button", { name: START }).click();
+  await expect(page).toHaveURL(/\/analyse\/questions$/);
 });
 
 test("leaving the flow resets the tab title", async ({ page }) => {

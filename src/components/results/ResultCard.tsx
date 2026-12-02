@@ -89,7 +89,7 @@ export function ResultCard({
       <CompatibilitySection compatibility={analysis.compatibility} />
       <PairingsSection pairings={analysis.pairings} />
 
-      <Disclaimer className="px-1" />
+      <Disclaimer id="about-the-estimates" className="scroll-mt-24 px-1" />
     </div>
   );
 }

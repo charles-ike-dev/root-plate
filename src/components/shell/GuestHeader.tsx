@@ -25,8 +25,8 @@ export function showSignIn(pathname: string, ready = SIGN_IN_READY): boolean {
   return ready && !AUTH_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
-const focus =
-  "rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+// Each element sets its own radius: two radius classes on one element can't be ordered.
+const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
 /**
  * The guest header, from Header/Mobile (56px: wordmark, "Sign in" and an info button)
@@ -58,7 +58,7 @@ export function GuestHeader({
     // The heights include the bottom border, as Figma draws it inside the frame.
     <header className="sticky top-0 z-10 h-14 border-b border-line bg-bg lg:h-18">
       <div className="mx-auto flex h-full w-full max-w-page items-center justify-between gap-14 px-4 lg:px-8 xl:px-0">
-        <Link {...flowLink("/", "wordmark")} className={`flex items-center ${focus}`}>
+        <Link {...flowLink("/", "wordmark")} className={`flex items-center rounded-lg ${focus}`}>
           <Wordmark variant="quiet" className="text-wordmark text-brand lg:text-wordmark-lg" />
         </Link>
         <nav aria-label="Main" className="hidden flex-1 items-center gap-8 lg:flex">
@@ -69,7 +69,7 @@ export function GuestHeader({
                 key={href}
                 {...flowLink(href)}
                 aria-current={current ? "page" : undefined}
-                className={`${focus} ${
+                className={`rounded-lg ${focus} ${
                   current ? "text-label text-ink" : "text-body-m text-muted hover:text-ink"
                 }`}
               >
@@ -82,7 +82,7 @@ export function GuestHeader({
           {showSignIn(pathname) && (
             <Link
               href="/sign-in"
-              className={`text-small-b text-brand-strong lg:text-label lg:text-ink ${focus}`}
+              className={`rounded-lg text-small-b text-brand-strong lg:text-label lg:text-ink ${focus}`}
             >
               Sign in
             </Link>

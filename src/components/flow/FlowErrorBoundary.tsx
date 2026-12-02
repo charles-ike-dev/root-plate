@@ -32,9 +32,13 @@ export class FlowErrorBoundary extends Component<{ children: ReactNode }, { fail
         <GuestHeader
           onFlowLink={(href) => {
             const to = new URL(href, location.href);
-            location.assign(to);
-            // Only the hash changed: that alone wouldn't load the page again.
-            if (to.pathname === location.pathname) location.reload();
+            if (to.pathname !== location.pathname || to.search !== location.search) {
+              return location.assign(to);
+            }
+            // The same page (only the hash may differ): going there wouldn't load it
+            // again, so set the address and reload.
+            history.replaceState(history.state, "", to);
+            location.reload();
           }}
         />
         <main className="mx-auto w-full flex-1 space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12">
