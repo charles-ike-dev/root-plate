@@ -37,6 +37,11 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 180_000,
     // E2E_DEV_PAGES turns on /dev-components, a page that exists only for these tests.
-    env: { NEXT_TELEMETRY_DISABLED: "1", E2E_DEV_PAGES: "1" },
+    // ADMIN_TOKEN: production refuses to start without one (src/instrumentation.ts).
+    env: {
+      NEXT_TELEMETRY_DISABLED: "1",
+      E2E_DEV_PAGES: "1",
+      ADMIN_TOKEN: "e2e-admin-key-0123456789-abcdefghijklmn",
+    },
   },
 });

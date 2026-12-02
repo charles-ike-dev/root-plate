@@ -8,19 +8,19 @@ const req = (token?: string) =>
 
 describe("isAdmin with ADMIN_TOKEN set", () => {
   it("accepts the right token", () => {
-    vi.stubEnv("ADMIN_TOKEN", "correct-horse-battery-staple");
-    expect(isAdmin(req("correct-horse-battery-staple"))).toBe(true);
+    vi.stubEnv("ADMIN_TOKEN", "correct-horse-battery-staple-and-more");
+    expect(isAdmin(req("correct-horse-battery-staple-and-more"))).toBe(true);
   });
 
   it("rejects a wrong, partial or missing token", () => {
-    vi.stubEnv("ADMIN_TOKEN", "correct-horse-battery-staple");
+    vi.stubEnv("ADMIN_TOKEN", "correct-horse-battery-staple-and-more");
     expect(isAdmin(req("wrong"))).toBe(false);
     expect(isAdmin(req("correct-horse"))).toBe(false);
     expect(isAdmin(req())).toBe(false);
   });
 
   it("requires the token in development too", () => {
-    vi.stubEnv("ADMIN_TOKEN", "secret");
+    vi.stubEnv("ADMIN_TOKEN", "secret-key-long-enough-for-the-rule!");
     vi.stubEnv("NODE_ENV", "development");
     expect(isAdmin(req())).toBe(false);
   });
@@ -43,10 +43,68 @@ describe("isAdmin without ADMIN_TOKEN", () => {
 
 describe("adminOnly", () => {
   it("returns a 401 for non-admins and null for admins", async () => {
-    vi.stubEnv("ADMIN_TOKEN", "secret");
+    vi.stubEnv("ADMIN_TOKEN", "secret-key-long-enough-for-the-rule!");
     const denied = adminOnly(req("nope"))!;
     expect(denied.status).toBe(401);
     expect((await denied.json()).error).toBe("Admin key required.");
-    expect(adminOnly(req("secret"))).toBeNull();
+    expect(adminOnly(req("secret-key-long-enough-for-the-rule!"))).toBeNull();
+  });
+});
+
+describe("admin key rules", () => {
+  it("needs at least 32 characters, and production needs a key", async () => {
+    const { adminKeyProblem } = await import("@/lib/admin");
+    vi.stubEnv("ADMIN_TOKEN", "x".repeat(31));
+    expect(adminKeyProblem()).toMatch(/at least 32/);
+    vi.stubEnv("ADMIN_TOKEN", "x".repeat(32));
+    expect(adminKeyProblem()).toBeNull();
+    vi.stubEnv("ADMIN_TOKEN", "");
+    vi.stubEnv("NODE_ENV", "production");
+    expect(adminKeyProblem()).toMatch(/required in production/);
+    vi.stubEnv("NODE_ENV", "development");
+    expect(adminKeyProblem()).toBeNull();
+  });
+
+  it("never accepts a key that is too short, even when it matches", async () => {
+    const { isAdmin } = await import("@/lib/admin");
+    vi.stubEnv("ADMIN_TOKEN", "short-key");
+    expect(isAdmin(req("short-key"))).toBe(false);
+  });
+});
+
+describe("wrong admin keys", () => {
+  const KEY = "a-valid-admin-key-of-at-least-32-chars!";
+  const from = (ip: string, token: string) =>
+    new Request("http://test/api/corrections", {
+      headers: { "x-forwarded-for": ip, "x-admin-token": token },
+    });
+
+  it("block an address with a 429 after 10 wrong keys in an hour, even for the right key", async () => {
+    vi.resetModules();
+    vi.stubEnv("ADMIN_TOKEN", KEY);
+    const { adminOnly } = await import("@/lib/admin");
+    for (let i = 0; i < 10; i++) expect(adminOnly(from("9.9.9.9", "guess"))!.status).toBe(401);
+    const blocked = adminOnly(from("9.9.9.9", KEY))!;
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("Retry-After")).toMatch(/^\d+$/);
+    // Another address isn't affected.
+    expect(adminOnly(from("8.8.8.8", KEY))).toBeNull();
+  });
+
+  it("don't count a missing key (the page asking for one), and unlock after the hour", async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    vi.stubEnv("ADMIN_TOKEN", KEY);
+    const { adminOnly } = await import("@/lib/admin");
+    const noKey = new Request("http://test/api/corrections", {
+      headers: { "x-forwarded-for": "7.7.7.7" },
+    });
+    for (let i = 0; i < 20; i++) expect(adminOnly(noKey)!.status).toBe(401);
+    expect(adminOnly(from("7.7.7.7", KEY))).toBeNull();
+    for (let i = 0; i < 10; i++) adminOnly(from("7.7.7.7", "guess"));
+    expect(adminOnly(from("7.7.7.7", KEY))!.status).toBe(429);
+    vi.advanceTimersByTime(60 * 60 * 1000 + 1000);
+    expect(adminOnly(from("7.7.7.7", KEY))).toBeNull();
+    vi.useRealTimers();
   });
 });

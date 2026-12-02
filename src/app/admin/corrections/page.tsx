@@ -25,11 +25,17 @@ function request(url: string, init: RequestInit = {}) {
   });
 }
 
-type ListResult = { kind: "ok"; items: Correction[] } | { kind: "auth" } | { kind: "error" };
+type ListResult =
+  { kind: "ok"; items: Correction[] } | { kind: "auth" } | { kind: "error"; message?: string };
 
 async function fetchCorrections(): Promise<ListResult> {
   const res = await request("/api/corrections").catch(() => null);
   if (res?.status === 401) return { kind: "auth" };
+  // Too many wrong keys: the server's message says how long to wait.
+  if (res?.status === 429) {
+    const { error } = await res.json().catch(() => ({ error: undefined }));
+    return { kind: "error", message: typeof error === "string" ? error : undefined };
+  }
   if (!res?.ok) return { kind: "error" };
   return { kind: "ok", items: (await res.json()).corrections };
 }
@@ -44,7 +50,11 @@ export default function CorrectionsPage() {
   const apply = useCallback((r: ListResult) => {
     setNeedsKey(r.kind === "auth");
     setItems(r.kind === "ok" ? r.items : r.kind === "error" ? [] : null);
-    setError(r.kind === "error" ? "Could not load corrections. Refresh to try again." : null);
+    setError(
+      r.kind === "error"
+        ? (r.message ?? "Could not load corrections. Refresh to try again.")
+        : null,
+    );
   }, []);
 
   useEffect(() => {

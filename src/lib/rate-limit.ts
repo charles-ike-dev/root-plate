@@ -53,6 +53,31 @@ function tooMany(message: string, retryAfter: number) {
   );
 }
 
+/** Wrong admin keys allowed per address per hour before admin access is refused. */
+export const ADMIN_FAILURES_PER_HOUR = 10;
+
+function adminLocked(retryAfter: number) {
+  const minutes = Math.max(1, Math.ceil(retryAfter / 60));
+  return tooMany(
+    `Too many wrong admin keys. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+    retryAfter,
+  );
+}
+
+/** A 429 when this address has used up its wrong admin keys for the hour, else null. */
+export function adminLockout(req: Request): NextResponse | null {
+  const now = Date.now();
+  const key = `admin-fail:${clientId(req)}`;
+  const recent = (hits.get(key) ?? []).filter((t) => now - t < HOUR);
+  if (recent.length < ADMIN_FAILURES_PER_HOUR) return null;
+  return adminLocked(Math.ceil((recent[0] + HOUR - now) / 1000));
+}
+
+/** Records a wrong admin key (after the hour's allowance, adminLockout refuses). */
+export function recordAdminFailure(req: Request) {
+  take(`admin-fail:${clientId(req)}`, ADMIN_FAILURES_PER_HOUR, HOUR);
+}
+
 /**
  * Returns a 429 response when the visitor (or the whole app, for AI calls) is over
  * its limit, or null when the request may go ahead.
