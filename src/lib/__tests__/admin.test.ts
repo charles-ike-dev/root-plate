@@ -125,13 +125,16 @@ describe("a server key that is too short", () => {
 });
 
 describe("a request with no address", () => {
-  it("is never locked out, so nobody can lock everyone (the admin included) out", async () => {
+  it("is counted like any address (one shared count), not let off", async () => {
     vi.resetModules();
     vi.stubEnv("ADMIN_TOKEN", "a-valid-admin-key-of-at-least-32-chars!");
     const { adminOnly } = await import("@/lib/admin");
+    // An empty header, or none: the same count. The literal "local" is just an address.
     const noAddress = (token: string) =>
-      new Request("http://test/api/corrections", { headers: { "x-admin-token": token } });
-    for (let i = 0; i < 15; i++) expect(adminOnly(noAddress("guess"))!.status).toBe(401);
-    expect(adminOnly(noAddress("a-valid-admin-key-of-at-least-32-chars!"))).toBeNull();
+      new Request("http://test/api/corrections", {
+        headers: { "x-admin-token": token, "x-forwarded-for": "" },
+      });
+    for (let i = 0; i < 10; i++) expect(adminOnly(noAddress("guess"))!.status).toBe(401);
+    expect(adminOnly(noAddress("guess"))!.status).toBe(429);
   });
 });

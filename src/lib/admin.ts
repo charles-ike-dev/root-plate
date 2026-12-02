@@ -46,7 +46,6 @@ let loggedKeyProblem = false;
  * - Known limit: the address comes from x-forwarded-for, which a client can set until
  *   the host's proxy is trusted (ROO-132 · 17.1). Until then a faked address can dodge
  *   the count or lock that address out; the 32-character key is what stops guessing.
- *   A request with no address at all is never locked out (see adminLockout).
  */
 export function adminOnly(req: Request): NextResponse | null {
   // The server's own key is unusable (too short): not the visitor's mistake.

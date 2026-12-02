@@ -6,8 +6,10 @@ import { NextResponse } from "next/server";
  * instance counts separately. Phase 2 can move them to the database or Redis.
  *
  * Three separate counts, so a flood in one can't push another out of memory:
- * - visitors: per address and route, capped at MAX_KEYS, least recently used dropped;
- * - adminFails: wrong admin keys per address, capped the same way;
+ * - visitors: per address and route, capped at MAX_KEYS (expired counts dropped first,
+ *   then the least recently used);
+ * - adminFails: wrong admin keys per address, capped the same way (until addresses
+ *   can be trusted, ROO-132, a flood of made-up ones can push a lockout out);
  * - global: the app-wide daily AI budget, never dropped.
  */
 type Counts = Map<string, number[]>;
@@ -35,8 +37,11 @@ export const LIMITS = {
 /** All Claude calls from all visitors in 24 hours. */
 const DAILY_AI_LIMIT = num(process.env.DAILY_AI_CALL_LIMIT, 500);
 
-/** The address of a request with no proxy header (all such visitors look the same). */
-const UNKNOWN = "local";
+/**
+ * The count for a request with no address. `next start` fills x-forwarded-for from the
+ * connection when it's missing, so only a request that sent an empty one lands here.
+ */
+const UNKNOWN = "unknown-address";
 
 export function clientId(req: Request): string {
   const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
@@ -63,7 +68,10 @@ function take(
   // used first, and the cap below drops what hasn't been seen for longest.
   counts.delete(key);
   counts.set(key, recent);
-  if (counts !== global) {
+  if (counts !== global && counts.size > MAX_KEYS) {
+    // Counts whose hits are all over an hour old first (every capped limit is hourly),
+    // then, only if still too many, the least recently used.
+    for (const [k, v] of counts) if (!v.some((t) => now - t < HOUR)) counts.delete(k);
     for (const k of counts.keys()) {
       if (counts.size <= MAX_KEYS) break;
       counts.delete(k);
@@ -92,14 +100,9 @@ function adminLocked(retryAfter: number) {
   );
 }
 
-/**
- * A 429 when this address has used up its wrong admin keys for the hour, else null.
- * A request with no address (no proxy header) is never locked out: every such visitor
- * would share one count, so anyone could lock everyone out, the admin included.
- */
+/** A 429 when this address has had ADMIN_FAILURES_PER_HOUR wrong keys in the last hour. */
 export function adminLockout(req: Request): NextResponse | null {
   const id = clientId(req);
-  if (id === UNKNOWN) return null;
   const now = Date.now();
   const recent = recentHits(adminFails, id, HOUR, now);
   if (recent.length < ADMIN_FAILURES_PER_HOUR) return null;
@@ -108,8 +111,7 @@ export function adminLockout(req: Request): NextResponse | null {
 
 /** Records a wrong admin key (after the hour's allowance, adminLockout refuses). */
 export function recordAdminFailure(req: Request) {
-  const id = clientId(req);
-  if (id !== UNKNOWN) take(adminFails, id, ADMIN_FAILURES_PER_HOUR, HOUR);
+  take(adminFails, clientId(req), ADMIN_FAILURES_PER_HOUR, HOUR);
 }
 
 /**

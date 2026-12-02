@@ -136,6 +136,12 @@ export default function CorrectionsPage() {
                 } catch {}
                 setKeyInput("");
                 fetchCorrections().then((r) => {
+                  // Only a key that worked is kept: one refused by a lockout wasn't checked.
+                  if (r.kind !== "ok") {
+                    try {
+                      sessionStorage.removeItem(KEY_STORAGE);
+                    } catch {}
+                  }
                   apply(r);
                   if (r.kind === "auth" && !r.message)
                     setError("That key didn't work. Check the admin key and try again.");
@@ -163,7 +169,11 @@ export default function CorrectionsPage() {
               </Button>
             </form>
           </Card>
-        ) : failed ? null : items === null ? (
+        ) : failed ? (
+          <Button variant="secondary" onClick={() => fetchCorrections().then(apply)}>
+            Try again
+          </Button>
+        ) : items === null ? (
           <ul className="space-y-3" aria-label="Loading">
             {[0, 1, 2].map((i) => (
               <li key={i} className="h-20 animate-pulse rounded-2xl bg-surface-2" />
