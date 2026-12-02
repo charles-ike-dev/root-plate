@@ -41,7 +41,7 @@ export function ResultCard({
           <p className="text-h3">No food found</p>
           <p className="mt-1 text-small text-muted">Try another photo or describe what you ate.</p>
         </Card>
-        <Disclaimer className="px-1" />
+        <Disclaimer id="about-the-estimates" className="scroll-mt-24 px-1" />
       </div>
     );
   }
@@ -89,7 +89,7 @@ export function ResultCard({
       <CompatibilitySection compatibility={analysis.compatibility} />
       <PairingsSection pairings={analysis.pairings} />
 
-      <Disclaimer className="px-1" />
+      <Disclaimer id="about-the-estimates" className="scroll-mt-24 px-1" />
     </div>
   );
 }

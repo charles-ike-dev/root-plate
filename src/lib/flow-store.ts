@@ -63,7 +63,8 @@ function readEntry(state: unknown): Entry | null {
 function writeEntry(next: Entry, push: boolean) {
   entry = next;
   // Next.js copies its own keys into the new state, so only ours are passed.
-  // A query string or hash (say, a campaign link) is kept while the page stays the same.
+  // A query string or hash (say, a campaign link) is kept while the page stays the
+  // same; connectHistory drops only a hash naming a section, once scrolled to it.
   const path = STEP_PATHS[next.step];
   const url = path === location.pathname ? path + location.search + location.hash : path;
   // Without Next.js's own keys, also when replacing: it then copies them in and updates
@@ -206,7 +207,7 @@ function photoView(file: File | null): Photo | null {
  * Applies an action and saves the flow. A new step gets its own history entry (or
  * replaces the current one, for a step changed by Back or Forward) and starts at the top.
  */
-function apply(action: FlowAction, mode: "push" | "replace" = "push") {
+function apply(action: FlowAction, mode: "push" | "replace" = "push", toTop = true) {
   const before = current().flow;
   const flow = withId(flowReducer(before, action));
   saveFlow(flow);
@@ -224,7 +225,7 @@ function apply(action: FlowAction, mode: "push" | "replace" = "push") {
     const push = mode === "push" && flow.step !== entry.step && !rewinding;
     writeEntry({ step: flow.step, index: entry.index + (push ? 1 : 0), flow: flow.id }, push);
   }
-  if (flow.step !== before.step) window.scrollTo({ top: 0, behavior: "smooth" });
+  if (toTop && flow.step !== before.step) window.scrollTo({ top: 0, behavior: motion() });
 }
 
 export const dispatchFlow = (action: FlowAction) => apply(action);
@@ -263,6 +264,27 @@ function urlFollows() {
   if (entry && stepFromPath(location.pathname) !== flow.step) {
     writeEntry({ step: flow.step, index: entry.index, flow: flow.id }, false);
   }
+}
+
+/** Shows the start (the meal kept, as Back would), scrolled to one of its sections. */
+export function showStart(section?: string) {
+  // A section already on screen (the result's own disclaimer, say): just scroll to it.
+  if (section && document.getElementById(section)) return scrollToSection(section);
+  const was = getFlow().step;
+  // One scroll only: to the section if there is one, else to the top.
+  apply({ type: "go", step: "start" }, "push", !section);
+  if (section) scrollToSection(section);
+  else if (was === "start") window.scrollTo({ top: 0, behavior: motion() });
+}
+
+/** Scrolls to a section of the page once the step on screen has rendered it. */
+function scrollToSection(id: string) {
+  requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: motion() }));
+}
+
+/** Smooth scrolling, unless the person asked for reduced motion. */
+function motion(): ScrollBehavior {
+  return matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }
 
 /** Starts the questions as a new meal. */
@@ -335,6 +357,27 @@ export function connectHistory(
   // and router in step; a write before that would drop them, and Back would reload.
   queueMicrotask(() => {
     if (!connected) return;
+    // Arriving with a section in the URL (say, "How it works" from another page): the
+    // step it is on has only just rendered, after Next.js looked for it.
+    if (location.hash.length > 1) {
+      let id = location.hash.slice(1);
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        // A hash that isn't valid percent-encoding (say "#50%off"): used as it is.
+      }
+      // Once the step has rendered: a section of the page is scrolled to, then dropped
+      // from the address so it can't go stale (a refresh restores the scroll position
+      // instead). Any other hash is left alone.
+      requestAnimationFrame(() => {
+        const section = document.getElementById(id);
+        if (!section) return;
+        section.scrollIntoView({ behavior: motion() });
+        // (Without Next.js's own keys, so its router takes the new address too.)
+        const url = location.pathname + location.search;
+        history.replaceState(withoutNextKeys(history.state), "", url);
+      });
+    }
     const flow = getFlow();
     const here = readEntry(history.state);
     if (!here) {

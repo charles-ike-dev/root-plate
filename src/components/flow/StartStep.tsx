@@ -154,7 +154,11 @@ export function StartStep({
         <ArrowRightIcon className="size-5 text-muted transition group-hover:translate-x-0.5 group-hover:text-brand" />
       </button>
 
-      <ol className="grid grid-cols-3 gap-3 pt-2 text-center text-small">
+      <ol
+        id="how-it-works"
+        aria-label="How it works"
+        className="grid scroll-mt-24 grid-cols-3 gap-3 pt-2 text-center text-small"
+      >
         {[
           { label: "Snap or describe", Icon: CameraIcon },
           { label: "Confirm the dish", Icon: CheckIcon },

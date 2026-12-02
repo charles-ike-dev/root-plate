@@ -1,12 +1,12 @@
 import path from "path";
 import { expect, test, type Page } from "@playwright/test";
-import { analysisFor, fakeApi } from "./fake-api";
+import { analysisFor, fakeApi, pickPhoto } from "./fake-api";
 
 const MEAL_PHOTO = path.join(__dirname, "fixtures", "meal.png");
 
 async function uploadPhoto(page: Page) {
   // The visible buttons open hidden file inputs; the first one is the plain upload.
-  await page.locator('input[type="file"]:not([capture])').setInputFiles(MEAL_PHOTO);
+  await pickPhoto(page, MEAL_PHOTO);
 }
 
 /** Answers every question with the given choices or text, then opens Review. */
@@ -150,7 +150,7 @@ test("coming back from another page shows the step of the entry landed on", asyn
   await page.getByRole("button", { name: "Analyze my meal" }).click();
   await expectResult(page, "Harira");
 
-  await page.getByRole("link", { name: "Corrections" }).click();
+  await page.goto("/admin/corrections");
   await expect(page).toHaveURL(/\/admin\/corrections$/);
   // Two entries back from Corrections is the Review step, not the result.
   await page.evaluate(() => history.go(-2));
@@ -261,7 +261,7 @@ test("the logo starts again, even while an analysis is running", async ({ page }
   await page.getByRole("button", { name: "Yes, analyze it" }).click();
   await expect(page.getByText("Analyzing your meal…")).toBeVisible();
 
-  await page.getByRole("banner").getByRole("button").first().click();
+  await page.getByRole("banner").getByRole("link", { name: "Rootplate" }).click();
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
   release();
   await answered;
@@ -279,7 +279,7 @@ test("a double click on the logo starts again once, without leaving the app", as
   await page.getByRole("button", { name: "Yes, analyze it" }).click();
   await expectResult(page, "Harira");
 
-  await page.getByRole("banner").getByRole("button").first().dblclick();
+  await page.getByRole("banner").getByRole("link", { name: "Rootplate" }).dblclick();
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
   await page.waitForTimeout(300);
   await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
@@ -440,7 +440,7 @@ test("an unreadable 6 MB GIF is refused in the browser with the reason, and noth
 }) => {
   const calls = await fakeApi(page);
   await page.goto("/");
-  await page.locator('input[type="file"]:not([capture])').setInputFiles({
+  await pickPhoto(page, {
     name: "meal.gif",
     mimeType: "image/gif",
     buffer: Buffer.alloc(6 * 1024 * 1024),
@@ -454,7 +454,7 @@ test("an unreadable 6 MB GIF is refused in the browser with the reason, and noth
 test("a readable GIF is converted to JPEG in the browser and uploaded", async ({ page }) => {
   const calls = await fakeApi(page);
   await page.goto("/");
-  await page.locator('input[type="file"]:not([capture])').setInputFiles({
+  await pickPhoto(page, {
     name: "meal.gif",
     mimeType: "image/gif",
     // A real 1 × 1 GIF.

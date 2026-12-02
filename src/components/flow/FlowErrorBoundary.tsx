@@ -3,7 +3,8 @@
 import { Component, type ReactNode } from "react";
 import { resetStore } from "@/lib/flow-store";
 import { Button } from "@/components/Button";
-import { ErrorBanner, SiteHeader } from "@/components/ui";
+import { ErrorBanner } from "@/components/ui";
+import { GuestHeader } from "@/components/shell/GuestHeader";
 
 /**
  * If the flow breaks while rendering (say, a saved flow from an older version of the
@@ -27,7 +28,21 @@ export class FlowErrorBoundary extends Component<{ children: ReactNode }, { fail
     const again = () => location.reload();
     return (
       <>
-        <SiteHeader onHome={again} />
+        {/* A fresh load, wherever a header link goes: the flow broke on this page. */}
+        <GuestHeader
+          onFlowLink={(href) => {
+            const to = new URL(href, location.href);
+            // A query string on arrival (a campaign link, say) stays on this page.
+            if (to.pathname === location.pathname && !to.search) to.search = location.search;
+            if (to.pathname !== location.pathname || to.search !== location.search) {
+              return location.assign(to);
+            }
+            // The same page (only the hash may differ): going there wouldn't load it
+            // again, so set the address and reload.
+            history.replaceState(history.state, "", to);
+            location.reload();
+          }}
+        />
         <main className="mx-auto w-full flex-1 space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12">
           <ErrorBanner message="Something went wrong with this meal, so we cleared it." />
           <Button onClick={again} className="w-full">

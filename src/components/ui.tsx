@@ -1,6 +1,4 @@
-import Link from "next/link";
-import { BookIcon, StatusIcon, XIcon } from "./icons";
-import { Wordmark } from "./Wordmark";
+import { StatusIcon, XIcon } from "./icons";
 
 export function Card({
   className = "",
@@ -15,33 +13,6 @@ export function Card({
     >
       {children}
     </div>
-  );
-}
-
-export function SiteHeader({ onHome }: { onHome?: () => void }) {
-  const logo = <Wordmark variant="quiet" className="text-wordmark text-brand" />;
-  return (
-    <header className="sticky top-0 z-10 border-b border-line/70 bg-bg/80 backdrop-blur">
-      {/* The desktop frames' 1200px content width, with a gutter until it fits. */}
-      <div className="mx-auto flex h-16 w-full max-w-page items-center justify-between px-4 sm:px-6 xl:px-0">
-        {onHome ? (
-          <button type="button" onClick={onHome} className="flex items-center rounded-xl">
-            {logo}
-          </button>
-        ) : (
-          <Link href="/" className="flex items-center rounded-xl">
-            {logo}
-          </Link>
-        )}
-        <Link
-          href="/admin/corrections"
-          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-small font-medium text-muted transition hover:bg-surface-2 hover:text-ink"
-        >
-          <BookIcon className="size-4" />
-          Corrections
-        </Link>
-      </div>
-    </header>
   );
 }
 
