@@ -6,10 +6,9 @@ import { QUESTIONS } from "./questions";
  *
  * - The flow state (answers, detection, result) goes in sessionStorage.
  * - The photo goes in IndexedDB, which stores files as they are; a resized photo can
- *   be a few MB, too big for sessionStorage. It is saved under its flow's photo id, so
- *   a duplicated tab shares the photo of the flow it copied and nothing else. Photos
- *   not used for a day (closed tabs, finished meals) are deleted when the app starts
- *   or saves a photo.
+ *   be a few MB, too big for sessionStorage. It is saved under its flow's photo id and
+ *   deleted when the flow stops using it (a reset, a new photo). Photos of tabs closed
+ *   mid-flow are deleted once unused for a day, when the app next starts or saves one.
  *
  * Storage can be missing or full (private browsing, quota), so every call here fails
  * quietly: the flow still works, it just isn't kept.
@@ -124,7 +123,14 @@ export async function loadPhoto(id: string): Promise<File | null> {
   }
 }
 
-/** Deletes photos not used for a day, except the one this tab is showing. */
+/** Deletes a photo its flow no longer uses (a reset, a new photo). */
+export async function deletePhoto(id: string) {
+  try {
+    await withStore("readwrite", (store) => void store.delete(id));
+  } catch {}
+}
+
+/** Deletes photos not used for a day (closed tabs), except the one this tab is showing. */
 export async function prunePhotos(keep?: string | null) {
   try {
     await withStore("readwrite", (store) => {

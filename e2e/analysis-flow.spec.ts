@@ -223,6 +223,19 @@ test("the logo starts again, even while an analysis is running", async ({ page }
   await expect(page).toHaveURL("about:blank");
 });
 
+test("a double click on the logo starts again once, without leaving the app", async ({ page }) => {
+  await fakeApi(page);
+  await page.goto("/");
+  await uploadPhoto(page);
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expectResult(page, "Harira");
+
+  await page.getByRole("banner").getByRole("button").first().dblclick();
+  await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+});
+
 test("Analyze another meal starts again, and then Back leaves the app", async ({ page }) => {
   await fakeApi(page);
   await page.goto("/");

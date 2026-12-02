@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
   GENERIC_ERROR,
+  NETWORK_ERROR,
   analyzeMeal,
   describePhoto,
   isAbort,
@@ -68,6 +69,19 @@ describe("api client", () => {
     controller.abort();
     const err = await analyzeMeal({ text: "x" }, controller.signal).catch((e) => e);
     expect(isAbort(err)).toBe(true);
+  });
+
+  it("turns a network failure into the app's own message", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    );
+    await expect(analyzeMeal({ text: "x" })).rejects.toMatchObject({
+      message: NETWORK_ERROR,
+      status: 0,
+    });
   });
 
   it("tells a cancelled request apart from a failed one", () => {

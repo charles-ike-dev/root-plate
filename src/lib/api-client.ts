@@ -15,6 +15,7 @@ export class ApiError extends Error {
 }
 
 export const GENERIC_ERROR = "Something went wrong.";
+export const NETWORK_ERROR = "We couldn't connect. Check your connection and try again.";
 
 /** True when a request was cancelled on purpose (say, the person pressed Back). */
 export const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
@@ -26,6 +27,10 @@ async function post<T>(url: string, body: FormData | object, signal?: AbortSigna
     ...(body instanceof FormData
       ? { body }
       : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
+  }).catch((e) => {
+    // Offline or unreachable: the browser's own text ("Failed to fetch") means nothing.
+    if (isAbort(e)) throw e;
+    throw new ApiError(NETWORK_ERROR, 0);
   });
   // A proxy or crash page can answer with HTML: show the generic message, not a parse error.
   // A cancel while the body is still arriving is still a cancel, not an error.

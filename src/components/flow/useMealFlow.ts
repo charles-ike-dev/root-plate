@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
+  ApiError,
   GENERIC_ERROR,
   analyzeMeal,
   describePhoto,
@@ -45,49 +47,48 @@ export function useMealFlow() {
   // doesn't replace a flow started in the meantime.
   const pick = useRef(0);
 
-  const cancel = () => {
+  /** Stops the request in progress (and a photo being resized), and clears the error. */
+  const cancel = useCallback(() => {
     pick.current++;
     request.current?.abort();
     request.current = null;
     setBusy(null);
     setError(null);
-  };
+  }, []);
 
   useEffect(
     () =>
       connectHistory(
-        () => {
-          // Back or Forward: the request and any error belong to the step being left.
-          pick.current++;
-          request.current?.abort();
-          request.current = null;
-          setBusy(null);
-          setError(null);
-        },
+        // Back or Forward: the request and any error belong to the step being left.
+        cancel,
         (step) => {
           // An analysis waiting for the photo would go ahead without it: stop it first.
-          pick.current++;
-          request.current?.abort();
-          request.current = null;
-          setBusy(null);
+          cancel();
           setError(step === "confirm" ? PHOTO_LOST.confirm : PHOTO_LOST.other);
         },
       ),
-    [],
+    [cancel],
   );
 
   /** Runs a request, cancelling any other. Only the latest request shows busy or errors. */
-  async function run(label: string, work: (signal: AbortSignal) => Promise<void>) {
+  async function run(label: string, work: (signal: AbortSignal) => Promise<(() => void) | void>) {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
     setBusy(label);
     setError(null);
     try {
-      await work(controller.signal);
+      const commit = await work(controller.signal);
+      if (request.current !== controller) return;
+      // Clear busy first: the flow store renders the next step at once, and with busy
+      // still set it would flash the analysing card over it.
+      request.current = null;
+      flushSync(() => setBusy(null));
+      commit?.();
     } catch (e) {
       if (!isAbort(e) && request.current === controller) {
-        setError(e instanceof Error ? e.message : GENERIC_ERROR);
+        // Only the app's own messages: a browser's ("Failed to fetch") means nothing.
+        setError(e instanceof ApiError ? e.message : GENERIC_ERROR);
       }
     } finally {
       if (request.current === controller) {
@@ -118,8 +119,10 @@ export function useMealFlow() {
     startWithPhoto(small);
     await run("Looking at your photo…", async (signal) => {
       const detection = await describePhoto(small, signal);
-      dispatchFlow({ type: "detected", detection });
-      if (!detection.isFood) setError(NOT_FOOD);
+      return () => {
+        dispatchFlow({ type: "detected", detection });
+        if (!detection.isFood) setError(NOT_FOOD);
+      };
     });
   }
 
@@ -142,7 +145,7 @@ export function useMealFlow() {
       try {
         const image = await photoFile();
         const analysis = await analyzeMeal({ text, image, nameFixes }, signal);
-        dispatchFlow({ type: "analysed", analysis, description: text, note });
+        return () => dispatchFlow({ type: "analysed", analysis, description: text, note });
       } catch (e) {
         // The note describes the result on screen, which this failed try didn't change.
         if (!isAbort(e)) dispatchFlow({ type: "clear-note" });

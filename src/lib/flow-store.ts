@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { STEPS, flowReducer, initialFlow, type FlowAction, type FlowState } from "./flow";
-import { loadFlow, loadPhoto, prunePhotos, saveFlow, savePhoto } from "./flow-storage";
+import { deletePhoto, loadFlow, loadPhoto, prunePhotos, saveFlow, savePhoto } from "./flow-storage";
 
 /**
  * The analysis flow for this tab, kept outside React so it can be restored after a
@@ -23,7 +23,13 @@ let snapshot: Snapshot | null = null;
 let entry: Entry | null = null;
 /** Set while "start again" rewinds history to the flow's first entry. */
 let rewinding = false;
+let rewindTimer: ReturnType<typeof setTimeout> | undefined;
 const REWIND_MS = 1000;
+
+function endRewind() {
+  rewinding = false;
+  clearTimeout(rewindTimer);
+}
 /** Settles once a photo being restored after a refresh is back (or isn't coming). */
 let restoring: Promise<void> = Promise.resolve();
 const listeners = new Set<() => void>();
@@ -83,8 +89,10 @@ function apply(action: FlowAction, mode: "push" | "replace" = "push") {
   const before = current().flow;
   const flow = flowReducer(before, action);
   saveFlow(flow);
-  // A flow without a photo (after a reset, or the questions from the start) shows none.
+  // A flow without a photo (after a reset, or the questions from the start) shows none,
+  // and a photo the flow no longer uses is deleted from the browser.
   set({ flow, photo: flow.photoId ? current().photo : photoView(null) });
+  if (before.photoId && before.photoId !== flow.photoId) void deletePhoto(before.photoId);
   if (entry && flow.step !== entry.step) {
     const push = mode === "push";
     writeEntry({ step: flow.step, index: entry.index + (push ? 1 : 0) }, push);
@@ -99,11 +107,7 @@ const newId = () =>
   // server over the local network doesn't have one.
   crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
-/**
- * Starts a new flow with this photo and keeps the photo for a refresh. The saved photo
- * isn't deleted on a reset (a duplicated tab may still show it): unused photos are
- * deleted after a day (see lib/flow-storage.ts).
- */
+/** Starts a new flow with this photo and keeps the photo for a refresh. */
 export function startWithPhoto(file: File) {
   const photoId = newId();
   set({ photo: photoView(file) });
@@ -119,6 +123,8 @@ export async function photoFile(): Promise<File | null> {
 
 /** Clears the flow and goes back to its first history entry, so Back leaves the app. */
 export function resetFlow() {
+  // A second reset (say, a double click) before the rewind lands must not go back again.
+  if (rewinding) return apply({ type: "reset" });
   const at = entry;
   // Move the entry first, so the reset doesn't push a history entry of its own.
   if (at && at.index > 0) {
@@ -131,7 +137,8 @@ export function resetFlow() {
   if (at && at.index > 0) {
     history.go(-at.index);
     // If the browser can't go that far back, no popstate comes: don't wait for one.
-    setTimeout(() => (rewinding = false), REWIND_MS);
+    clearTimeout(rewindTimer);
+    rewindTimer = setTimeout(endRewind, REWIND_MS);
   }
 }
 
@@ -156,18 +163,21 @@ export function connectHistory(
       // Only if the flow still wants this photo (no reset or new photo meanwhile).
       if (getFlow().photoId !== id || current().photo) return;
       if (file) return set({ photo: photoView(file) });
-      onPhotoLost(getFlow().step);
+      // On start the photo isn't in use, so there's nothing to say.
+      if (getFlow().step !== "start") onPhotoLost(getFlow().step);
       apply({ type: "photo-lost" }, "replace");
     });
   }
   void prunePhotos(id);
 
+  const path = location.pathname;
   const onPop = (e: PopStateEvent) => {
-    if (!entry) return;
+    // Back or Forward to another page of the app is that page's business.
+    if (!entry || location.pathname !== path) return;
     // An entry without our key (say, Next.js replaced it) counts as the flow's start.
     const to = readEntry(e.state) ?? { step: "start", index: 0 };
     if (rewinding) {
-      rewinding = false;
+      endRewind();
       entry = { step: "start", index: to.index };
       if (to.step !== "start" || !readEntry(e.state)) writeEntry(entry, false);
       return;
@@ -189,6 +199,6 @@ export function connectHistory(
     removeEventListener("popstate", onPop);
     document.removeEventListener("visibilitychange", onVisible);
     entry = null;
-    rewinding = false;
+    endRewind();
   };
 }
