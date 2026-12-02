@@ -1,6 +1,6 @@
 import { sendCorrections } from "@/lib/api-client";
 import { correctionNoteFor, fixKey } from "@/lib/flow";
-import { dispatchFlow, flowGeneration, getFlow } from "@/lib/flow-store";
+import { dispatchFlow, getFlow } from "@/lib/flow-store";
 import type { FixResult, NameFix } from "@/lib/schema";
 
 /** Fixes being saved now, so a quick retry waits for the same save instead of resending. */
@@ -14,8 +14,7 @@ const pending = new Map<string, Promise<FixResult>>();
  * save the server made is always recorded, but only into the flow it was sent from.
  */
 export async function sendFixes(fixes: NameFix[], context: string) {
-  const sentFrom = flowGeneration();
-  const { savedFixes, sameFixes } = getFlow();
+  const { id: sentFrom, savedFixes, sameFixes } = getFlow();
   const todo = fixes.filter(
     (f) => !savedFixes.includes(fixKey(f)) && !sameFixes.includes(fixKey(f)),
   );
@@ -39,7 +38,7 @@ export async function sendFixes(fixes: NameFix[], context: string) {
   // The same name twice: nothing to save or resend, and nothing to thank for.
   const saved = [...savedFixes, ...keys("saved")];
   const same = [...sameFixes, ...keys("same")];
-  if (flowGeneration() === sentFrom) {
+  if (getFlow().id === sentFrom) {
     dispatchFlow({ type: "fixes-sent", saved: keys("saved"), same: keys("same") });
   }
   return correctionNoteFor(fixes, saved, same);

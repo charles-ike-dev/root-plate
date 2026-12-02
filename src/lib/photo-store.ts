@@ -93,6 +93,12 @@ async function deleteIfUnused(id: string) {
   });
 }
 
+/** Stops holding a photo without deleting it (the daily clean-up can then remove it). */
+export function releaseHold(id: string) {
+  held.get(id)?.release();
+  held.delete(id);
+}
+
 /** This tab is done with the photo: it is deleted unless another tab still uses it. */
 export async function releasePhoto(id: string) {
   const lock = held.get(id);

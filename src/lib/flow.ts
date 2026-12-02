@@ -18,6 +18,12 @@ export type CorrectionNote = "saved" | "partly-saved" | "not-saved";
 export type FlowState = {
   step: Step;
   /**
+   * Which meal this is: a new id when a flow starts (a photo, or the questions from the
+   * start), null after a reset. History entries carry it, so an entry from an earlier
+   * meal is recognised and shows the start.
+   */
+  id: string | null;
+  /**
    * The id of this flow's photo in the browser's photo store, or null with no photo.
    * A new id for each photo; only a duplicated tab (a copy of this flow) shares one.
    */
@@ -38,6 +44,7 @@ export type FlowState = {
 
 export const initialFlow: FlowState = {
   step: "start",
+  id: null,
   photoId: null,
   detection: null,
   answers: {},
@@ -52,10 +59,10 @@ export const initialFlow: FlowState = {
 export type FlowAction =
   | { type: "reset" }
   /** A new photo starts a new flow. */
-  | { type: "photo"; photoId: string }
+  | { type: "photo"; id: string; photoId: string }
   | { type: "detected"; detection: Detection }
   /** Starts the questions with nothing from an earlier meal. */
-  | { type: "start-questions" }
+  | { type: "start-questions"; id: string }
   | { type: "open-questions"; at?: number }
   | { type: "progress"; answers: Answers; index: number }
   | { type: "answered"; answers: Answers }
@@ -99,9 +106,9 @@ export function stepToShow(step: Step, s: FlowState): Step {
   return "start";
 }
 
-/** New answers; a result made before they changed no longer matches them. */
+/** New answers; a result made before they changed the description no longer matches. */
 function withAnswers(s: FlowState, answers: Answers): FlowState {
-  const changed = JSON.stringify(answers) !== JSON.stringify(s.answers);
+  const changed = buildDescription(answers) !== buildDescription(s.answers);
   return { ...s, answers, ...(changed ? { analysis: null, correctionNote: null } : {}) };
 }
 
@@ -112,11 +119,11 @@ export function flowReducer(s: FlowState, a: FlowAction): FlowState {
     case "reset":
       return initialFlow;
     case "photo":
-      return { ...initialFlow, photoId: a.photoId };
+      return { ...initialFlow, id: a.id, photoId: a.photoId };
     case "detected":
       return { ...s, detection: a.detection, step: a.detection.isFood ? "confirm" : "start" };
     case "start-questions":
-      return { ...initialFlow, step: "questions" };
+      return { ...initialFlow, id: a.id, step: "questions" };
     case "open-questions":
       return { ...s, step: "questions", questionIndex: a.at ?? 0 };
     case "progress":

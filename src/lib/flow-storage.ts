@@ -13,7 +13,7 @@ const FLOW_KEY = "rootplate.flow";
  * Bump when FlowState, Analysis or Detection change shape, so an old saved flow is
  * ignored instead of crashing the page. A test (flow-storage.test.ts) fails until it is.
  */
-export const FLOW_VERSION = 1;
+export const FLOW_VERSION = 2;
 const VERSION = FLOW_VERSION;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -31,6 +31,7 @@ function looksValid(f: FlowState) {
     isStrings(f.sameFixes) &&
     typeof f.description === "string" &&
     (f.photoId === null || typeof f.photoId === "string") &&
+    (f.id === null || typeof f.id === "string") &&
     [null, "saved", "partly-saved", "not-saved"].includes(f.correctionNote) &&
     (f.detection === null || (isObject(f.detection) && Array.isArray(f.detection.foods))) &&
     (f.analysis === null || (isObject(f.analysis) && Array.isArray(f.analysis.foods)))

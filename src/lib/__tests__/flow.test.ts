@@ -32,27 +32,30 @@ const run = (...actions: Parameters<typeof flowReducer>[1][]) =>
 
 describe("flowReducer", () => {
   it("goes to confirm when the photo shows food, and stays on start when it doesn't", () => {
-    expect(run({ type: "photo", photoId: "p1" }, { type: "detected", detection: food }).step).toBe(
-      "confirm",
+    expect(
+      run({ type: "photo", id: "f1", photoId: "p1" }, { type: "detected", detection: food }).step,
+    ).toBe("confirm");
+    const none = run(
+      { type: "photo", id: "f1", photoId: "p1" },
+      { type: "detected", detection: notFood },
     );
-    const none = run({ type: "photo", photoId: "p1" }, { type: "detected", detection: notFood });
     expect(none.step).toBe("start");
     expect(none.photoId).toBe("p1");
   });
 
   it("a new photo starts a new flow", () => {
-    const s = run({ type: "answered", answers }, { type: "photo", photoId: "p1" });
-    expect(s).toEqual({ ...initialFlow, photoId: "p1" });
+    const s = run({ type: "answered", answers }, { type: "photo", id: "f1", photoId: "p1" });
+    expect(s).toEqual({ ...initialFlow, id: "f1", photoId: "p1" });
   });
 
   it("builds the description from the answers on the way to review", () => {
-    const s = run({ type: "start-questions" }, { type: "answered", answers });
+    const s = run({ type: "start-questions", id: "f2" }, { type: "answered", answers });
     expect(s.step).toBe("review");
     expect(s.description).toContain("Dish name: harira.");
   });
 
   it("keeps question progress, and opens the questions at a chosen one", () => {
-    const s = run({ type: "start-questions" }, { type: "progress", answers, index: 3 });
+    const s = run({ type: "start-questions", id: "f2" }, { type: "progress", answers, index: 3 });
     expect(s).toMatchObject({ answers, questionIndex: 3, step: "questions" });
     expect(flowReducer(s, { type: "open-questions", at: 5 }).questionIndex).toBe(5);
     expect(flowReducer(s, { type: "open-questions" }).questionIndex).toBe(0);
@@ -60,11 +63,11 @@ describe("flowReducer", () => {
 
   it("start-questions drops an earlier photo and answers", () => {
     const s = run(
-      { type: "photo", photoId: "p1" },
+      { type: "photo", id: "f1", photoId: "p1" },
       { type: "detected", detection: notFood },
-      { type: "start-questions" },
+      { type: "start-questions", id: "f2" },
     );
-    expect(s).toEqual({ ...initialFlow, step: "questions" });
+    expect(s).toEqual({ ...initialFlow, id: "f2", step: "questions" });
   });
 
   it("stores the result with its description and note", () => {
@@ -115,6 +118,16 @@ describe("flowReducer", () => {
     // Moving between questions without changing anything keeps the result.
     const same = flowReducer(done, { type: "progress", answers, index: 2 });
     expect(same.analysis).toBe(analysis);
+    // An empty answer for a skipped question doesn't change the description either.
+    const skipped = Object.fromEntries(Object.entries(answers).filter(([id]) => id !== "notes"));
+    const before = run(
+      { type: "answered", answers: skipped },
+      { type: "analysed", analysis, description: "", note: null },
+    );
+    const blank = { ...skipped, notes: { choices: [], other: "" } };
+    expect(flowReducer(before, { type: "progress", answers: blank, index: 9 }).analysis).toBe(
+      analysis,
+    );
     const changed = flowReducer(done, { type: "progress", answers: dish, index: 1 });
     expect(changed).toMatchObject({ analysis: null, correctionNote: null });
     // Forward to the old result shows Review with the new answers instead.
@@ -122,13 +135,16 @@ describe("flowReducer", () => {
   });
 
   it("a photo lost after a refresh leaves confirm for start, and keeps other steps", () => {
-    const confirm = run({ type: "photo", photoId: "p1" }, { type: "detected", detection: food });
+    const confirm = run(
+      { type: "photo", id: "f1", photoId: "p1" },
+      { type: "detected", detection: food },
+    );
     expect(flowReducer(confirm, { type: "photo-lost" })).toMatchObject({
       photoId: null,
       step: "start",
     });
     const result = run(
-      { type: "photo", photoId: "p1" },
+      { type: "photo", id: "f1", photoId: "p1" },
       { type: "analysed", analysis, description: "", note: null },
     );
     expect(flowReducer(result, { type: "photo-lost" })).toMatchObject({

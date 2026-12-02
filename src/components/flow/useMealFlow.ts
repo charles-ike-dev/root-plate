@@ -8,6 +8,7 @@ import {
   dispatchFlow,
   photoFile,
   resetFlow,
+  startQuestions as startNewQuestions,
   startWithPhoto,
   useFlowSnapshot,
 } from "@/lib/flow-store";
@@ -174,7 +175,7 @@ export function useMealFlow() {
     analyzeFromAnswers,
     startQuestions: () => {
       cancel();
-      dispatchFlow({ type: "start-questions" });
+      startNewQuestions();
     },
     // An error belongs to its step, so moving on clears it.
     openQuestions: (at?: number) => {

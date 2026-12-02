@@ -12,6 +12,7 @@ import { STEPS, initialFlow, type FlowState } from "@/lib/flow";
  */
 const FlowStateShape = z.object({
   step: z.enum(STEPS),
+  id: z.string().nullable(),
   photoId: z.string().nullable(),
   detection: DetectionSchema.nullable(),
   answers: z.record(z.string(), z.object({ choices: z.array(z.string()), other: z.string() })),
@@ -60,14 +61,17 @@ describe("flow storage", () => {
   it("ignores a flow saved by another version, an unknown step or broken JSON", () => {
     items.set("rootplate.flow", JSON.stringify({ v: 0, state: initialFlow }));
     expect(loadFlow()).toBeNull();
-    items.set("rootplate.flow", JSON.stringify({ v: 1, state: { ...initialFlow, step: "pay" } }));
+    items.set(
+      "rootplate.flow",
+      JSON.stringify({ v: FLOW_VERSION, state: { ...initialFlow, step: "pay" } }),
+    );
     expect(loadFlow()).toBeNull();
     items.set("rootplate.flow", "{");
     expect(loadFlow()).toBeNull();
   });
 
   it("fills in fields a saved flow is missing", () => {
-    items.set("rootplate.flow", JSON.stringify({ v: 1, state: { step: "start" } }));
+    items.set("rootplate.flow", JSON.stringify({ v: FLOW_VERSION, state: { step: "start" } }));
     expect(loadFlow()).toEqual(initialFlow);
   });
 
@@ -75,7 +79,10 @@ describe("flow storage", () => {
     const save = (questionIndex: unknown) =>
       items.set(
         "rootplate.flow",
-        JSON.stringify({ v: 1, state: { ...initialFlow, step: "questions", questionIndex } }),
+        JSON.stringify({
+          v: FLOW_VERSION,
+          state: { ...initialFlow, step: "questions", questionIndex },
+        }),
       );
     save(99);
     expect(loadFlow()?.questionIndex).toBe(QUESTIONS.length - 1);
@@ -87,7 +94,10 @@ describe("flow storage", () => {
 
   it("ignores a saved flow with the wrong shape instead of crashing the page", () => {
     const save = (state: object) =>
-      items.set("rootplate.flow", JSON.stringify({ v: 1, state: { ...initialFlow, ...state } }));
+      items.set(
+        "rootplate.flow",
+        JSON.stringify({ v: FLOW_VERSION, state: { ...initialFlow, ...state } }),
+      );
     for (const bad of [
       { answers: [] },
       { answers: { meal: { choices: "Dinner", other: "" } } },
@@ -113,8 +123,8 @@ describe("flow storage", () => {
     );
     const fingerprint = createHash("sha256").update(shape).digest("hex").slice(0, 16);
     expect({ version: FLOW_VERSION, fingerprint }).toEqual({
-      version: 1,
-      fingerprint: "d407ebdae5b5c846",
+      version: 2,
+      fingerprint: "9f612561d4e87dff",
     });
   });
 

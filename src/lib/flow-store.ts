@@ -1,7 +1,14 @@
 import { useSyncExternalStore } from "react";
 import { STEPS, flowReducer, initialFlow, type FlowAction, type FlowState } from "./flow";
 import { clearFlow, loadFlow, saveFlow } from "./flow-storage";
-import { holdPhoto, loadPhoto, prunePhotos, releasePhoto, savePhoto } from "./photo-store";
+import {
+  holdPhoto,
+  loadPhoto,
+  prunePhotos,
+  releaseHold,
+  releasePhoto,
+  savePhoto,
+} from "./photo-store";
 
 /**
  * The analysis flow for this tab, kept outside React so it can be restored after a
@@ -14,7 +21,8 @@ import { holdPhoto, loadPhoto, prunePhotos, releasePhoto, savePhoto } from "./ph
  */
 export type Photo = { file: File; url: string };
 type Snapshot = { flow: FlowState; photo: Photo | null };
-type Entry = { step: FlowState["step"]; index: number };
+/** A history entry: the step, its place in the flow's entries, and which meal. */
+type Entry = { step: FlowState["step"]; index: number; flow: string | null };
 
 const SERVER: Snapshot = { flow: initialFlow, photo: null };
 const KEY = "rootplate";
@@ -24,16 +32,15 @@ let snapshot: Snapshot | null = null;
 let entry: Entry | null = null;
 /** Set while "start again" rewinds history to the flow's first entry (index 0). */
 let rewinding = false;
-/** Changes whenever a new flow starts, so late replies for an old one are dropped. */
-let generation = 0;
-export const flowGeneration = () => generation;
 /** Settles once a photo being restored after a refresh is back (or isn't coming). */
 let restoring: Promise<void> = Promise.resolve();
 const listeners = new Set<() => void>();
 
 function readEntry(state: unknown): Entry | null {
   const e = (state as Record<string, Entry> | null)?.[KEY];
-  return e && STEPS.includes(e.step) && Number.isInteger(e.index) ? e : null;
+  return e && STEPS.includes(e.step) && Number.isInteger(e.index)
+    ? { ...e, flow: typeof e.flow === "string" ? e.flow : null }
+    : null;
 }
 
 function writeEntry(next: Entry, push: boolean) {
@@ -83,7 +90,6 @@ function photoView(file: File | null): Photo | null {
  * replaces the current one, for a step changed by Back or Forward) and starts at the top.
  */
 function apply(action: FlowAction, mode: "push" | "replace" = "push") {
-  if (["reset", "photo", "start-questions"].includes(action.type)) generation++;
   const before = current().flow;
   const flow = flowReducer(before, action);
   saveFlow(flow);
@@ -95,9 +101,9 @@ function apply(action: FlowAction, mode: "push" | "replace" = "push") {
   if (before.photoId && before.photoId !== flow.photoId && action.type !== "photo-lost") {
     void releasePhoto(before.photoId);
   }
-  if (entry && flow.step !== entry.step) {
-    const push = mode === "push";
-    writeEntry({ step: flow.step, index: entry.index + (push ? 1 : 0) }, push);
+  if (entry && (flow.step !== entry.step || flow.id !== entry.flow)) {
+    const push = mode === "push" && flow.step !== entry.step;
+    writeEntry({ step: flow.step, index: entry.index + (push ? 1 : 0), flow: flow.id }, push);
   }
   if (flow.step !== before.step) window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -113,7 +119,7 @@ const newId = () =>
 export function startWithPhoto(file: File) {
   const photoId = newId();
   set({ photo: photoView(file) });
-  apply({ type: "photo", photoId });
+  apply({ type: "photo", id: newId(), photoId });
   void savePhoto(photoId, file);
 }
 
@@ -124,6 +130,9 @@ export async function photoFile(): Promise<File | null> {
 }
 
 /** Clears the flow and goes back to its first history entry, so Back leaves the app. */
+/** Starts the questions as a new meal. */
+export const startQuestions = () => apply({ type: "start-questions", id: newId() });
+
 export function resetFlow() {
   // A second reset (say, a double click) before the rewind lands must not go back again.
   if (rewinding) return apply({ type: "reset" });
@@ -131,9 +140,9 @@ export function resetFlow() {
   // Move the entry first, so the reset doesn't push a history entry of its own.
   if (at && at.index > 0) {
     rewinding = true;
-    entry = { step: "start", index: at.index };
-  } else if (at && at.step !== "start") {
-    writeEntry({ step: "start", index: 0 }, false);
+    entry = { step: "start", index: at.index, flow: null };
+  } else if (at && (at.step !== "start" || at.flow)) {
+    writeEntry({ step: "start", index: 0, flow: null }, false);
   }
   apply({ type: "reset" });
   if (at && at.index > 0) history.go(-at.index);
@@ -142,7 +151,9 @@ export function resetFlow() {
 /** Forgets the flow, in memory and saved (after it broke the page). */
 export function resetStore() {
   clearFlow();
-  generation++;
+  const { flow, photo } = current();
+  if (flow.photoId) void releasePhoto(flow.photoId);
+  if (photo) URL.revokeObjectURL(photo.url);
   snapshot = { flow: initialFlow, photo: null };
 }
 
@@ -158,8 +169,8 @@ export function connectHistory(
 ) {
   const flow = current().flow;
   const here = readEntry(history.state);
-  entry = { step: flow.step, index: here?.index ?? 0 };
-  if (here?.step !== flow.step) writeEntry(entry, false);
+  entry = { step: flow.step, index: here?.index ?? 0, flow: flow.id };
+  if (here?.step !== flow.step || here?.flow !== flow.id) writeEntry(entry, false);
 
   // A restore that lands after disconnecting (say, the page broke) must not save again.
   let connected = true;
@@ -173,6 +184,8 @@ export function connectHistory(
       // On start the photo isn't in use, so there's nothing to say.
       if (getFlow().step !== "start") onPhotoLost(getFlow().step);
       apply({ type: "photo-lost" }, "replace");
+      // Not deleted (it may only have been slow to open), but no longer held here.
+      releaseHold(id);
     });
   }
   void prunePhotos();
@@ -182,20 +195,21 @@ export function connectHistory(
     // Back or Forward to another page of the app is that page's business.
     if (!entry || location.pathname !== path) return;
     // An entry without our key (say, Next.js replaced it) counts as the flow's start.
-    const to = readEntry(e.state) ?? { step: "start", index: 0 };
-    if (rewinding && to.index === 0) {
-      // The rewind landed. The flow may have moved on meanwhile: the entry follows it.
+    const to = readEntry(e.state) ?? { step: "start" as const, index: 0, flow: null };
+    const flow = getFlow();
+    if (rewinding) {
+      // The rewind landed (wherever the person's quick clicks left it): the entry
+      // follows the flow as it is now, and nothing is cancelled.
       rewinding = false;
-      entry = { step: getFlow().step, index: 0 };
-      if (to.step !== entry.step || !readEntry(e.state)) writeEntry(entry, false);
-      return;
+      entry = { step: flow.step, index: to.index, flow: flow.id };
+      return writeEntry(entry, false);
     }
-    rewinding = false;
     onTraverse();
-    // An entry whose data is gone (say, from before "start again") shows another step.
-    entry = { step: to.step, index: to.index };
-    if (!readEntry(e.state)) writeEntry(entry, false);
-    apply({ type: "go", step: to.step }, "replace");
+    // An entry from another meal (say, from before "start again") shows the start.
+    const step = to.flow === flow.id ? to.step : "start";
+    entry = { step, index: to.index, flow: flow.id };
+    if (step !== to.step || to.flow !== flow.id) writeEntry(entry, false);
+    apply({ type: "go", step }, "replace");
   };
   addEventListener("popstate", onPop);
   return () => {

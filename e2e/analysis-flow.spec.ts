@@ -263,6 +263,11 @@ test("Analyze another meal starts again, and then Back leaves the app", async ({
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
   // The meal's photo is deleted from the browser once nothing uses it.
   await expect.poll(storedPhotos).toBe(0);
+  // Forward to the old meal's entries shows the start, not a step of the old meal.
+  await page.goForward();
+  await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
+  await expect(page.getByText("We think this is")).toHaveCount(0);
+  await page.goBack();
   await page.reload();
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Harira" })).toHaveCount(0);
