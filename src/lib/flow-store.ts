@@ -44,7 +44,6 @@ let snapshot: Snapshot | null = null;
 let entry: Entry | null = null;
 /** Set when the flow leaves the screen: the next mount works out its step again. */
 let remount = false;
-/** A meal's photo that flowForUrl replaced with a new meal, released on connecting. */
 /** Set while "start again" rewinds history to the flow's first entry (index 0). */
 let rewinding = false;
 let rewindTimer: ReturnType<typeof setTimeout> | undefined;
@@ -107,8 +106,18 @@ export function flowForUrl(meal: FlowState | null): FlowState {
 }
 
 function current(): Snapshot {
-  if (!snapshot) snapshot = { flow: flowForUrl(loadFlow()), photo: null };
+  if (!snapshot) {
+    snapshot = { flow: flowForUrl(loadFlow()), photo: null };
+    // Built while the address still shows another page (a client navigation into the
+    // flow updates it only at commit): the step is worked out again on mount.
+    if (stepFromPath(location.pathname) === null) remount = true;
+  }
   return snapshot;
+}
+
+/** The step of the meal in progress (in memory, else saved), for links back to it. */
+export function resumeStep(): FlowState["step"] | null {
+  return snapshot?.flow.step ?? loadFlow()?.step ?? null;
 }
 
 /**

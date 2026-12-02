@@ -227,3 +227,22 @@ test("a link back into the flow never paints the step it left on", async ({ page
     false,
   );
 });
+
+test("Back to analysis works after Corrections was refreshed, and Ctrl-click keeps the page", async ({
+  page,
+}) => {
+  await fakeApi(page);
+  await toResult(page);
+  await page.getByRole("link", { name: "Corrections" }).click();
+  await page.reload();
+  const back = page.getByRole("link", { name: "Back to analysis" });
+  // A modified click is the browser's (a new tab), not a navigation here.
+  const popup = page.context().waitForEvent("page");
+  await back.click({ modifiers: ["Control"] });
+  await (await popup).close();
+  await expect(page).toHaveURL(/\/admin\/corrections$/);
+
+  await back.click();
+  await expect(page).toHaveURL(/\/analyse\/result$/);
+  await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
+});

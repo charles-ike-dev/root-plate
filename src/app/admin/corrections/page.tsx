@@ -1,14 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { STEP_PATHS } from "@/lib/flow";
-import { loadFlow } from "@/lib/flow-storage";
+import { BackToAnalysis } from "@/components/flow/BackToAnalysis";
 import type { Correction, CorrectionStatus } from "@/lib/corrections";
 import { Card, ErrorBanner, SiteHeader } from "@/components/ui";
 import { Button } from "@/components/Button";
-import { ArrowLeftIcon, ArrowRightIcon, BookIcon, CheckIcon, TrashIcon } from "@/components/icons";
+import { ArrowRightIcon, BookIcon, CheckIcon, TrashIcon } from "@/components/icons";
 
 const KEY_STORAGE = "rootplate-admin-key";
 
@@ -37,7 +34,6 @@ async function fetchCorrections(): Promise<ListResult> {
 }
 
 export default function CorrectionsPage() {
-  const router = useRouter();
   const [items, setItems] = useState<Correction[] | null>(null);
   const [needsKey, setNeedsKey] = useState(false);
   const [keyInput, setKeyInput] = useState("");
@@ -80,21 +76,7 @@ export default function CorrectionsPage() {
     <>
       <SiteHeader />
       <main className="mx-auto w-full flex-1 animate-rise space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12">
-        <Link
-          href="/"
-          // Back to the meal in progress, at the step it was on (the start if none).
-          onClick={(e) => {
-            const step = loadFlow()?.step;
-            if (step && step !== "start") {
-              e.preventDefault();
-              router.push(STEP_PATHS[step]);
-            }
-          }}
-          className="inline-flex items-center gap-1.5 text-small font-medium text-muted hover:text-ink"
-        >
-          <ArrowLeftIcon className="size-4" />
-          Back to analysis
-        </Link>
+        <BackToAnalysis />
         <div className="space-y-2">
           <h1 className="text-h1">Corrections</h1>
           <p className="leading-relaxed text-muted">
