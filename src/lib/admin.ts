@@ -10,6 +10,7 @@ import { adminLockout, recordAdminFailure } from "./rate-limit";
  * Replacing the key with an admin role on the account is ROO-33 (43).
  */
 export const MIN_ADMIN_KEY_LENGTH = 32;
+const MIN_DISTINCT_CHARACTERS = 8;
 
 /**
  * The configured key, trimmed: a space or newline pasted into a host's settings would
@@ -28,13 +29,17 @@ export function adminKeyProblem(): string | null {
   if (token.length < MIN_ADMIN_KEY_LENGTH) {
     return `ADMIN_TOKEN must be at least ${MIN_ADMIN_KEY_LENGTH} characters (a long random string).`;
   }
+  // Long but not random ("aaaa…"): too easy to guess. A random hex key has 16 kinds.
+  if (new Set(token).size < MIN_DISTINCT_CHARACTERS) {
+    return `ADMIN_TOKEN must be a random string (at least ${MIN_DISTINCT_CHARACTERS} different characters).`;
+  }
   return null;
 }
 
 export function isAdmin(req: Request): boolean {
   const token = configuredKey();
   if (!token) return process.env.NODE_ENV !== "production";
-  // A key too short to be safe is never accepted (production won't start with one).
+  // A key too short or too simple is never accepted (production won't start with one).
   if (adminKeyProblem()) return false;
   const given = req.headers.get("x-admin-token") ?? "";
   const hash = (s: string) => createHash("sha256").update(s).digest();
@@ -53,7 +58,7 @@ let loggedKeyProblem = false;
  * - A missing key (the page asking for one) doesn't count as a wrong one.
  */
 export function adminOnly(req: Request): NextResponse | null {
-  // The server's own key is unusable (too short): not the visitor's mistake.
+  // The server's own key is unusable (too short or too simple): not the visitor's mistake.
   const problem = configuredKey() ? adminKeyProblem() : null;
   if (problem) {
     if (!loggedKeyProblem) console.error(`[admin] ${problem}`);

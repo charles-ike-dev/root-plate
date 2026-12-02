@@ -54,9 +54,9 @@ describe("adminOnly", () => {
 describe("admin key rules", () => {
   it("needs at least 32 characters, and production needs a key", async () => {
     const { adminKeyProblem } = await import("@/lib/admin");
-    vi.stubEnv("ADMIN_TOKEN", "x".repeat(31));
+    vi.stubEnv("ADMIN_TOKEN", "0123456789abcdef".repeat(2).slice(1));
     expect(adminKeyProblem()).toMatch(/at least 32/);
-    vi.stubEnv("ADMIN_TOKEN", "x".repeat(32));
+    vi.stubEnv("ADMIN_TOKEN", "0123456789abcdef".repeat(2));
     expect(adminKeyProblem()).toBeNull();
     vi.stubEnv("ADMIN_TOKEN", "");
     vi.stubEnv("NODE_ENV", "production");
@@ -153,5 +153,14 @@ describe("the configured key", () => {
     vi.stubEnv("ADMIN_TOKEN", " ".repeat(20) + "short-key" + " ".repeat(20));
     const { adminKeyProblem } = await import("@/lib/admin");
     expect(adminKeyProblem()).toMatch(/at least 32/);
+  });
+});
+
+describe("a key that is long but not random", () => {
+  it("is refused", async () => {
+    vi.resetModules();
+    vi.stubEnv("ADMIN_TOKEN", "a".repeat(40));
+    const { adminKeyProblem } = await import("@/lib/admin");
+    expect(adminKeyProblem()).toMatch(/random/);
   });
 });

@@ -10,12 +10,18 @@ import { ArrowRightIcon, BookIcon, CheckIcon, TrashIcon } from "@/components/ico
 
 const KEY_STORAGE = "rootplate-admin-key";
 
+/** Only printable ASCII can go in an HTTP header (a pasted curly quote or dash can't). */
+const sendable = (key: string) =>
+  [...key].every((c) => c.charCodeAt(0) >= 0x20 && c.charCodeAt(0) <= 0x7e);
+
 function readKey(): string {
   try {
-    return sessionStorage.getItem(KEY_STORAGE) ?? "";
-  } catch {
-    return "";
-  }
+    const key = sessionStorage.getItem(KEY_STORAGE) ?? "";
+    if (sendable(key)) return key;
+    // A key that can't be sent would make every request fail: drop it, ask again.
+    sessionStorage.removeItem(KEY_STORAGE);
+  } catch {}
+  return "";
 }
 
 function request(url: string, init: RequestInit = {}) {
@@ -53,7 +59,7 @@ async function loadList(): Promise<ListResult> {
     try {
       sessionStorage.removeItem(KEY_STORAGE);
     } catch {}
-    // Too many wrong keys: the key form stays, with how long to wait.
+    // Too many wrong keys: the key form stays, with the server's message.
     return { kind: "auth", message: res.status === 429 ? await serverMessage(res) : undefined };
   }
   if (!res?.ok) return { kind: "error", message: res ? await serverMessage(res) : undefined };
@@ -87,18 +93,6 @@ export default function CorrectionsPage() {
   }, [apply]);
 
   async function update(id: string, action: "approve" | "delete") {
-    const original = items?.find((c) => c.id === id);
-    const at = items?.findIndex((c) => c.id === id) ?? -1;
-    // On failure only this correction goes back, so other actions in flight are kept.
-    const undo = () =>
-      setItems((prev) => {
-        if (!prev || !original) return prev;
-        if (action === "approve") return prev.map((c) => (c.id === id ? original : c));
-        if (prev.some((c) => c.id === id)) return prev;
-        const next = [...prev];
-        next.splice(Math.min(Math.max(at, 0), next.length), 0, original);
-        return next;
-      });
     setItems((prev) =>
       action === "delete"
         ? (prev?.filter((c) => c.id !== id) ?? null)
@@ -118,7 +112,9 @@ export default function CorrectionsPage() {
       const message = res.status === 429 ? await serverMessage(res) : undefined;
       apply({ kind: "auth", message: message ?? "The admin key no longer works. Enter it again." });
     } else if (!res?.ok) {
-      undo();
+      // The list as the server has it, rather than a guess at what came before (other
+      // actions may be in flight too).
+      fetchCorrections().then((r) => r.kind === "ok" && setItems(r.items));
       setError(`Could not ${action} that correction. Please try again.`);
     }
   }
@@ -149,6 +145,12 @@ export default function CorrectionsPage() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (checking) return;
+                if (!sendable(keyInput.trim())) {
+                  setError(
+                    "That key has characters that can't be sent (say, a curly quote or dash). Type it again.",
+                  );
+                  return;
+                }
                 setChecking(true);
                 try {
                   sessionStorage.setItem(KEY_STORAGE, keyInput.trim());
