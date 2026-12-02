@@ -70,10 +70,11 @@ function take(
   counts.set(key, recent);
   if (counts !== global && counts.size > MAX_KEYS) {
     // Counts whose hits are all over an hour old first (every capped limit is hourly),
-    // then, only if still too many, the least recently used.
+    // then the least recently used, down to 90% of the cap, so the next new addresses
+    // don't each pay for another full sweep.
     for (const [k, v] of counts) if (!v.some((t) => now - t < HOUR)) counts.delete(k);
     for (const k of counts.keys()) {
-      if (counts.size <= MAX_KEYS) break;
+      if (counts.size <= MAX_KEYS * 0.9) break;
       counts.delete(k);
     }
   }

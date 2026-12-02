@@ -39,13 +39,12 @@ let loggedKeyProblem = false;
 
 /**
  * Null when the request may use the admin routes, else the response to send.
- * - After more than ADMIN_FAILURES_PER_HOUR wrong keys from one address in an hour,
- *   every admin request from it gets a 429 for the rest of the hour, the right key
- *   included: an answer that differed for the right key would let guessing go on.
+ * - Wrong keys beyond ADMIN_FAILURES_PER_HOUR from one address in any hour get a 429.
+ * - The right key always works. The address comes from x-forwarded-for, which a client
+ *   can set until the host's proxy is trusted (ROO-132 · 17.1), so a lockout that
+ *   refused the right key would let anyone lock the admin out. Guessing is stopped by
+ *   the key itself: 32+ random characters can't be guessed, whatever the rate.
  * - A missing key (the page asking for one) doesn't count as a wrong one.
- * - Known limit: the address comes from x-forwarded-for, which a client can set until
- *   the host's proxy is trusted (ROO-132 · 17.1). Until then a faked address can dodge
- *   the count or lock that address out; the 32-character key is what stops guessing.
  */
 export function adminOnly(req: Request): NextResponse | null {
   // The server's own key is unusable (too short): not the visitor's mistake.
@@ -58,9 +57,12 @@ export function adminOnly(req: Request): NextResponse | null {
       { status: 503 },
     );
   }
+  if (isAdmin(req)) return null;
+  if (!req.headers.get("x-admin-token")) {
+    return NextResponse.json({ error: "Admin key required." }, { status: 401 });
+  }
   const locked = adminLockout(req);
   if (locked) return locked;
-  if (isAdmin(req)) return null;
-  if (req.headers.get("x-admin-token")) recordAdminFailure(req);
+  recordAdminFailure(req);
   return NextResponse.json({ error: "Admin key required." }, { status: 401 });
 }

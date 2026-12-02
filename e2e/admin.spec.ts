@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN_KEY as KEY } from "./fake-api";
 
-test("more than 10 wrong admin keys lock an address out for the hour", async ({
+test("wrong admin keys after 10 from one address get a 429; the right key always works", async ({
   request,
 }, testInfo) => {
   // Its own address per project, so this lockout can't affect other tests.
@@ -14,8 +14,8 @@ test("more than 10 wrong admin keys lock an address out for the hour", async ({
   const blocked = await get("guess-11");
   expect(blocked.status()).toBe(429);
   expect((await blocked.json()).error).toMatch(/Too many wrong admin keys/);
-  // The same answer for the right key, so guessing can't go on.
-  expect((await get(KEY)).status()).toBe(429);
+  // Nobody can lock the admin out (the address can be faked until ROO-132).
+  expect((await get(KEY)).status()).toBe(200);
 });
 
 test("the admin routes need the key", async ({ request }) => {

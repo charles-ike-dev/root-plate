@@ -32,20 +32,18 @@ type ListResult =
 
 /** The server's message for a refused request (too many wrong keys, a bad setup). */
 async function serverMessage(res: Response): Promise<string | undefined> {
-  const { error } = await res.json().catch(() => ({ error: undefined }));
-  return typeof error === "string" ? error : undefined;
+  const body: { error?: unknown } | null = await res.json().catch(() => null);
+  return typeof body?.error === "string" ? body.error : undefined;
 }
 
 async function fetchCorrections(): Promise<ListResult> {
   const res = await request("/api/corrections").catch(() => null);
   if (res?.status === 401 || res?.status === 429) {
     // A rejected key isn't kept, so reloading doesn't send it again (and count again).
-    // A lockout (429) refuses the right key too, so the saved key stays for after it.
-    if (res.status === 401) {
-      try {
-        sessionStorage.removeItem(KEY_STORAGE);
-      } catch {}
-    }
+    // (A 429 only ever answers a wrong key: the right one always works.)
+    try {
+      sessionStorage.removeItem(KEY_STORAGE);
+    } catch {}
     // Too many wrong keys: the key form stays, with how long to wait.
     return { kind: "auth", message: res.status === 429 ? await serverMessage(res) : undefined };
   }
@@ -93,11 +91,9 @@ export default function CorrectionsPage() {
     if (res?.status === 401 || res?.status === 429) {
       // The key stopped working (changed on the server, or locked out): ask for it again.
       setItems(before);
-      if (res.status === 401) {
-        try {
-          sessionStorage.removeItem(KEY_STORAGE);
-        } catch {}
-      }
+      try {
+        sessionStorage.removeItem(KEY_STORAGE);
+      } catch {}
       const message = res.status === 429 ? await serverMessage(res) : undefined;
       apply({ kind: "auth", message: message ?? "The admin key no longer works. Enter it again." });
     } else if (!res?.ok) {
@@ -136,12 +132,6 @@ export default function CorrectionsPage() {
                 } catch {}
                 setKeyInput("");
                 fetchCorrections().then((r) => {
-                  // Only a key that worked is kept: one refused by a lockout wasn't checked.
-                  if (r.kind !== "ok") {
-                    try {
-                      sessionStorage.removeItem(KEY_STORAGE);
-                    } catch {}
-                  }
                   apply(r);
                   if (r.kind === "auth" && !r.message)
                     setError("That key didn't work. Check the admin key and try again.");
@@ -170,7 +160,15 @@ export default function CorrectionsPage() {
             </form>
           </Card>
         ) : failed ? (
-          <Button variant="secondary" onClick={() => fetchCorrections().then(apply)}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              // Back to the loading state (one request at a time), then the answer.
+              setFailed(false);
+              setError(null);
+              fetchCorrections().then(apply);
+            }}
+          >
             Try again
           </Button>
         ) : items === null ? (

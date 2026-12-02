@@ -82,7 +82,7 @@ describe("wrong admin keys", () => {
       headers: { "x-forwarded-for": ip, "x-admin-token": token },
     });
 
-  it("lock an address out for the hour after more than 10, the right key included", async () => {
+  it("get a 429 after 10 from one address in any hour; the right key always works", async () => {
     vi.resetModules();
     vi.stubEnv("ADMIN_TOKEN", KEY);
     const { adminOnly } = await import("@/lib/admin");
@@ -90,8 +90,8 @@ describe("wrong admin keys", () => {
     const blocked = adminOnly(from("9.9.9.9", "guess"))!;
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("Retry-After")).toMatch(/^[0-9]+$/);
-    // The same answer for the right key, so guessing can't go on.
-    expect(adminOnly(from("9.9.9.9", KEY))!.status).toBe(429);
+    // Nobody can lock the admin out (the address can be faked until ROO-132).
+    expect(adminOnly(from("9.9.9.9", KEY))).toBeNull();
     // Another address isn't affected.
     expect(adminOnly(from("8.8.8.8", "guess"))!.status).toBe(401);
   });
