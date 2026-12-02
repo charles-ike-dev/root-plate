@@ -20,15 +20,26 @@ export function Questionnaire({
   intro,
   onDone,
   onCancel,
+  onProgress,
 }: {
   initial: Answers;
   initialStep?: number;
   intro?: React.ReactNode;
   onDone: (answers: Answers) => void;
   onCancel: () => void;
+  /** Reports the answers and the question on screen, so the page can keep them. */
+  onProgress?: (answers: Answers, step: number) => void;
 }) {
-  const [answers, setAnswers] = useState<Answers>(initial);
-  const [step, setStep] = useState(initialStep);
+  const [answers, setAnswersState] = useState<Answers>(initial);
+  const [step, setStepState] = useState(initialStep);
+  const setAnswers = (next: Answers) => {
+    setAnswersState(next);
+    onProgress?.(next, step);
+  };
+  const setStep = (next: number) => {
+    setStepState(next);
+    onProgress?.(answers, next);
+  };
   const [warn, setWarn] = useState<string | null>(null);
   const promptId = useId();
   const hintId = useId();

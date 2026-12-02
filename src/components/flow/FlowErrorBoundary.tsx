@@ -1,0 +1,40 @@
+"use client";
+
+import { Component, type ReactNode } from "react";
+import { resetStore } from "@/lib/flow-store";
+import { Button } from "@/components/Button";
+import { ErrorBanner, SiteHeader } from "@/components/ui";
+
+/**
+ * If the flow breaks while rendering (say, a saved flow from an older version of the
+ * app), forget the saved flow so a reload starts clean, instead of crashing on every
+ * reload of the tab.
+ */
+export class FlowErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    resetStore();
+    console.error("The analysis flow failed and was cleared:", error);
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    const again = () => location.reload();
+    return (
+      <>
+        <SiteHeader onHome={again} />
+        <main className="mx-auto w-full max-w-2xl flex-1 space-y-6 px-4 pb-16 pt-8 sm:pt-12">
+          <ErrorBanner message="Something went wrong with this meal, so we cleared it." />
+          <Button onClick={again} className="w-full">
+            Start again
+          </Button>
+        </main>
+      </>
+    );
+  }
+}
