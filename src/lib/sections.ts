@@ -12,8 +12,11 @@ export function findSection(name: string): HTMLElement | null {
 /** Scrolls to a section on screen (smoothly, unless reduced motion); false if there's none. */
 export function scrollToVisibleSection(name: string): boolean {
   const section = findSection(name);
-  if (!section) return false;
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  section.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
-  return true;
+  section?.scrollIntoView({ behavior: scrollBehavior() });
+  return !!section;
+}
+
+/** Smooth scrolling, unless the person asked for reduced motion. */
+export function scrollBehavior(): ScrollBehavior {
+  return matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }

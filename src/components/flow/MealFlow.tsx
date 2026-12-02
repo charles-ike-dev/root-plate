@@ -8,7 +8,6 @@ import { Disclaimer } from "@/components/Disclaimer";
 import { ErrorBanner } from "@/components/ui";
 import { FlowHeader } from "@/components/shell/FlowHeader";
 import { GuestHeader } from "@/components/shell/GuestHeader";
-import { SiteFooter } from "@/components/shell/SiteFooter";
 import { QUESTIONS } from "@/lib/questions";
 import { AnalysingStep } from "./AnalysingStep";
 import { ConfirmStep } from "./ConfirmStep";
@@ -177,7 +176,6 @@ export function MealFlow() {
           </>
         )}
       </main>
-      <SiteFooter />
     </>
   );
 }
