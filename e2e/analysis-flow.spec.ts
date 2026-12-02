@@ -65,6 +65,103 @@ test("photo journey: upload, confirm, results", async ({ page }) => {
   expect(sent).toContain('name="image"');
 });
 
+test("a refresh keeps the result and the photo, and the photo is sent again", async ({ page }) => {
+  const calls = await fakeApi(page, {
+    analyze: [
+      { json: { analysis: analysisFor(["Tomato soup"]) } },
+      { json: { analysis: analysisFor(["Harira"]) } },
+    ],
+  });
+  await page.goto("/");
+  await uploadPhoto(page);
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expectResult(page, "Tomato soup");
+
+  await page.reload();
+  await expectResult(page, "Tomato soup");
+  await expect(page.getByRole("img", { name: "Your meal" })).toBeVisible();
+
+  // A re-analysis after the refresh still has the photo.
+  await page.getByRole("button", { name: "Wrong name?" }).click();
+  await page.getByRole("textbox", { name: "Correct name for Tomato soup" }).fill("Harira");
+  await page.getByRole("button", { name: "Save and re-analyze" }).click();
+  await expectResult(page, "Harira");
+  expect(calls.analyze[1].postData()).toContain('name="image"');
+});
+
+test("Back and Forward move between steps, and a refresh keeps answers", async ({ page }) => {
+  await fakeApi(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: /No photo\? Answer a few questions/ }).click();
+  await page.getByRole("radio", { name: "Dinner", exact: true }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+
+  // A refresh in the questions keeps the answer and the question on screen.
+  await page.reload();
+  await expect(page.getByText("Question 2 of")).toBeVisible();
+  await page.getByRole("button", { name: "Previous question" }).click();
+  await expect(page.getByRole("radio", { name: "Dinner", exact: true })).toBeChecked();
+  await answerQuestions(page);
+  const review = page.getByRole("heading", { name: "Here's what we understood" });
+  await expect(review).toBeVisible();
+
+  await page.reload();
+  await expect(review).toBeVisible();
+  await expect(page.getByText("Harira", { exact: false }).first()).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByText(`Question 10 of`)).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
+  await page.goForward();
+  await page.goForward();
+  await expect(review).toBeVisible();
+
+  await page.getByRole("button", { name: "Analyze my meal" }).click();
+  await expectResult(page, "Harira");
+  await page.goBack();
+  await expect(review).toBeVisible();
+});
+
+test("Back from the confirm screen cancels the analysis in progress", async ({ page }) => {
+  await fakeApi(page);
+  // Hold the analysis so it is still running when Back is pressed.
+  let release = () => {};
+  await page.route("**/api/analyze", async (route) => {
+    await new Promise<void>((r) => (release = r));
+    await route.fulfill({ json: { analysis: analysisFor() } });
+  });
+  await page.goto("/");
+  await uploadPhoto(page);
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expect(page.getByText("Analyzing your meal…")).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
+  release();
+  // The cancelled analysis doesn't jump to the result or show an error.
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("heading", { name: "Harira" })).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /./ })).toHaveCount(0);
+});
+
+test("Analyze another meal starts again, and then Back leaves the app", async ({ page }) => {
+  await fakeApi(page);
+  await page.goto("/");
+  await uploadPhoto(page);
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expectResult(page, "Harira");
+
+  await page.getByRole("button", { name: "Analyze another meal" }).click();
+  await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Harira" })).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page).toHaveURL("about:blank");
+});
+
 test("questions journey: no photo, answer, review, results", async ({ page }) => {
   const calls = await fakeApi(page);
   await page.goto("/");

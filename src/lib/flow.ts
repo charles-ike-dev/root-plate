@@ -1,0 +1,133 @@
+import type { Analysis, Detection, NameFix } from "./schema";
+import { buildDescription, hasFoodInfo, type Answers } from "./questions";
+
+/**
+ * The analysis flow as plain data, so it can be saved across a refresh and each step
+ * can be a history entry:
+ *
+ *   start ─ photo ─▶ confirm ─ yes ─────────────────▶ result
+ *     │                 └─ no ─▶ questions ─▶ review ─▶ result
+ *     └─ no photo ──────────────▶ questions ─▶ review ─▶ result
+ */
+export const STEPS = ["start", "confirm", "questions", "review", "result"] as const;
+export type Step = (typeof STEPS)[number];
+
+/** Shown after a re-analysis with corrected names: only "saved" when the server saved them. */
+export type CorrectionNote = "saved" | "partly-saved" | "not-saved";
+
+export type FlowState = {
+  step: Step;
+  /** A photo belongs to this flow (the file itself is kept in the browser's photo store). */
+  hasPhoto: boolean;
+  detection: Detection | null;
+  answers: Answers;
+  /** The question on screen, so Back and a refresh return to it. */
+  questionIndex: number;
+  /** The text the analysis was (or will be) made from. */
+  description: string;
+  analysis: Analysis | null;
+  correctionNote: CorrectionNote | null;
+  /** Name fixes the server saved for this meal, so a retry doesn't send them twice. */
+  savedFixes: string[];
+  /** Fixes that only changed the case or spacing: nothing to save or thank for. */
+  sameFixes: string[];
+};
+
+export const initialFlow: FlowState = {
+  step: "start",
+  hasPhoto: false,
+  detection: null,
+  answers: {},
+  questionIndex: 0,
+  description: "",
+  analysis: null,
+  correctionNote: null,
+  savedFixes: [],
+  sameFixes: [],
+};
+
+export type FlowAction =
+  | { type: "reset" }
+  /** A new photo starts a new flow. */
+  | { type: "photo" }
+  | { type: "detected"; detection: Detection }
+  /** Starts the questions with nothing from an earlier meal. */
+  | { type: "start-questions" }
+  | { type: "open-questions"; at?: number }
+  | { type: "progress"; answers: Answers; index: number }
+  | { type: "answered"; answers: Answers }
+  | { type: "analysed"; analysis: Analysis; description: string; note: CorrectionNote | null }
+  | { type: "fixes-sent"; saved: string[]; same: string[] }
+  | { type: "clear-note" }
+  | { type: "go"; step: Step }
+  | { type: "restore"; state: FlowState };
+
+/** Whether a step has what it needs to be shown (after Back, Forward or a refresh). */
+export function canShow(step: Step, s: FlowState): boolean {
+  switch (step) {
+    case "confirm":
+      return !!s.detection?.isFood;
+    case "review":
+      return hasFoodInfo(s.answers);
+    case "result":
+      return !!s.analysis;
+    default:
+      return true;
+  }
+}
+
+const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
+
+export function flowReducer(s: FlowState, a: FlowAction): FlowState {
+  switch (a.type) {
+    case "reset":
+      return initialFlow;
+    case "photo":
+      return { ...initialFlow, hasPhoto: true };
+    case "detected":
+      return { ...s, detection: a.detection, step: a.detection.isFood ? "confirm" : "start" };
+    case "start-questions":
+      return { ...initialFlow, step: "questions" };
+    case "open-questions":
+      return { ...s, step: "questions", questionIndex: a.at ?? 0 };
+    case "progress":
+      return { ...s, answers: a.answers, questionIndex: a.index };
+    case "answered":
+      return { ...s, answers: a.answers, description: buildDescription(a.answers), step: "review" };
+    case "analysed":
+      return {
+        ...s,
+        analysis: a.analysis,
+        description: a.description,
+        correctionNote: a.note,
+        step: "result",
+      };
+    case "fixes-sent":
+      return {
+        ...s,
+        savedFixes: union(s.savedFixes, a.saved),
+        sameFixes: union(s.sameFixes, a.same),
+      };
+    case "clear-note":
+      return { ...s, correctionNote: null };
+    case "go":
+      return { ...s, step: canShow(a.step, s) ? a.step : "start" };
+    case "restore":
+      return { ...a.state, step: canShow(a.state.step, a.state) ? a.state.step : "start" };
+  }
+}
+
+/** The server trims and ignores case when comparing names, and so does this key. */
+export const fixKey = (f: NameFix) => `${f.original.trim()}=>${f.corrected.trim()}`.toLowerCase();
+
+/** What to tell the person about all the real fixes for this meal, not only the last request. */
+export function correctionNoteFor(
+  fixes: NameFix[],
+  saved: string[],
+  same: string[],
+): CorrectionNote | null {
+  const real = fixes.filter((f) => !same.includes(fixKey(f)));
+  if (!real.length) return null;
+  const done = real.filter((f) => saved.includes(fixKey(f))).length;
+  return done === real.length ? "saved" : done > 0 ? "partly-saved" : "not-saved";
+}

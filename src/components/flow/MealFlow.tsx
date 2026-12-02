@@ -1,0 +1,84 @@
+"use client";
+
+import { Disclaimer } from "@/components/Disclaimer";
+import { ErrorBanner, SiteHeader } from "@/components/ui";
+import { AnalysingStep } from "./AnalysingStep";
+import { ConfirmStep } from "./ConfirmStep";
+import { QuestionsStep } from "./QuestionsStep";
+import { ResultStep } from "./ResultStep";
+import { ReviewStep } from "./ReviewStep";
+import { StartStep } from "./StartStep";
+import { useMealFlow } from "./useMealFlow";
+
+/** The analysis flow: one screen per step (see lib/flow.ts for the steps). */
+export function MealFlow() {
+  const m = useMealFlow();
+  const { step, detection, analysis } = m.flow;
+  const preview = m.photo?.url ?? null;
+  // A full-screen wait while the meal is analyzed (a re-analysis keeps the result visible).
+  const analyzing = !!m.busy && (step === "confirm" || step === "review");
+
+  return (
+    <>
+      <SiteHeader onHome={m.busy ? undefined : m.reset} />
+      <main className="mx-auto w-full max-w-2xl flex-1 space-y-6 px-4 pb-16 pt-8 sm:pt-12">
+        {step === "start" && (
+          <StartStep
+            busy={m.busy}
+            preview={preview}
+            error={m.error}
+            onPick={m.pickImage}
+            onDismissError={m.dismissError}
+            onQuestions={m.startQuestions}
+          />
+        )}
+
+        {analyzing && <AnalysingStep label={m.busy!} preview={preview} />}
+
+        {step === "confirm" && detection && !analyzing && (
+          <ConfirmStep
+            detection={detection}
+            preview={preview}
+            onYes={m.confirm}
+            onNo={() => m.openQuestions()}
+          />
+        )}
+
+        {step === "questions" && (
+          <QuestionsStep
+            answers={m.flow.answers}
+            questionIndex={m.flow.questionIndex}
+            wrongDetection={!!detection?.isFood}
+            preview={preview}
+            onProgress={m.progress}
+            onDone={m.answered}
+            onCancel={m.reset}
+          />
+        )}
+
+        {step === "review" && !analyzing && (
+          <ReviewStep
+            answers={m.flow.answers}
+            onEdit={m.openQuestions}
+            onAnalyze={m.analyzeFromAnswers}
+          />
+        )}
+
+        {step !== "start" && m.error && <ErrorBanner message={m.error} onClose={m.dismissError} />}
+
+        {step === "result" && analysis && (
+          <ResultStep
+            analysis={analysis}
+            note={m.flow.correctionNote}
+            preview={preview}
+            busy={!!m.busy}
+            onCorrect={m.correct}
+            onAgain={m.reset}
+          />
+        )}
+
+        {step !== "result" && <Disclaimer className="mx-auto max-w-lg justify-center pt-4" />}
+      </main>
+    </>
+  );
+}
