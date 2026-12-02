@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { API_HEADERS, contentSecurityPolicy, securityHeaders } from "@/lib/security-headers";
+
+const directive = (csp: string, name: string) =>
+  csp
+    .split("; ")
+    .find((d) => d.startsWith(`${name} `))
+    ?.slice(name.length + 1);
+
+describe("the Content Security Policy", () => {
+  it("allows only the app's own scripts, and no eval outside development", () => {
+    const csp = contentSecurityPolicy(false);
+    expect(directive(csp, "default-src")).toBe("'self'");
+    expect(directive(csp, "script-src")).toBe("'self' 'unsafe-inline'");
+    expect(directive(csp, "connect-src")).toBe("'self'");
+    expect(directive(csp, "object-src")).toBe("'none'");
+    expect(directive(csp, "frame-ancestors")).toBe("'none'");
+    expect(directive(csp, "base-uri")).toBe("'self'");
+    expect(directive(csp, "form-action")).toBe("'self'");
+  });
+
+  it("allows eval in development, where React needs it", () => {
+    expect(directive(contentSecurityPolicy(true), "script-src")).toContain("'unsafe-eval'");
+  });
+
+  it("lets the photo preview show (blob: images)", () => {
+    expect(directive(contentSecurityPolicy(false), "img-src")).toContain("blob:");
+  });
+});
+
+describe("the security headers", () => {
+  it("include the standard protections, with the camera for the app only", () => {
+    const headers = Object.fromEntries(securityHeaders(false).map((h) => [h.key, h.value]));
+    expect(Object.keys(headers).sort()).toEqual([
+      "Content-Security-Policy",
+      "Permissions-Policy",
+      "Referrer-Policy",
+      "Strict-Transport-Security",
+      "X-Content-Type-Options",
+      "X-Frame-Options",
+    ]);
+    expect(headers["Permissions-Policy"]).toContain("camera=(self)");
+    expect(headers["Permissions-Policy"]).toContain("microphone=()");
+  });
+
+  it("keep API answers out of every cache", () => {
+    expect(API_HEADERS).toEqual([{ key: "Cache-Control", value: "no-store" }]);
+  });
+});

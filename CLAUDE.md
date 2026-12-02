@@ -45,6 +45,8 @@ Environment variables (see `.env.example`): `ANTHROPIC_API_KEY` (required), `ANT
 
 **Corrections loop** (`src/lib/corrections.ts`). Claude can't be retrained, so the app saves corrected food names and adds them to the prompt instead. Users submit corrections, which are stored as `pending` in `data/corrections.json` (gitignored, on local disk). An admin approves them at `/admin/corrections`. `relevantCorrections()` ranks the approved ones by keyword overlap, then frequency, then recency, and adds the top 25 to every detect and analyze prompt in a `<past_corrections>` block. The user's own re-analysis gets their fixes right away through `nameFixes` / `<user_confirmed_names>`.
 
+**Security headers** (`lib/security-headers.ts`, applied in `next.config.ts` `headers()`): a static Content Security Policy plus HSTS, `nosniff`, `Referrer-Policy`, `X-Frame-Options`, and a `Permissions-Policy` that allows the camera on the app only. API answers get `Cache-Control: no-store`. The policy has no nonce, because a nonce needs per-request rendering, which turns off the `cacheComponents` static shells; so `script-src` allows `unsafe-inline` (and `unsafe-eval` in development only). Today the app loads nothing from other sites; when sign-in or payments arrive, add their origins to `THIRD_PARTY` in that file. `e2e/security-headers.spec.ts` fails on any policy violation in the main screens.
+
 **Known MVP limits.** Rate-limit counters (`lib/rate-limit.ts`) live in server memory, so they reset on restart and are counted per instance. Corrections are a JSON file on disk, which serverless hosts don't keep. The planned phase 2 moves to Postgres (Neon or Supabase) with Drizzle, image storage, history and sign-in.
 
 ## UI conventions
