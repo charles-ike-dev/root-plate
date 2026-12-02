@@ -3,6 +3,7 @@ import {
   canShow,
   correctionNoteFor,
   dishCorrection,
+  previousStep,
   fixKey,
   flowReducer,
   initialFlow,
@@ -190,6 +191,26 @@ describe("canShow", () => {
     expect(canShow("confirm", { ...initialFlow, detection: notFood, photoId: "p1" })).toBe(false);
     // The photo was lost after a refresh: Back can't return to confirming it.
     expect(canShow("confirm", { ...initialFlow, detection: food })).toBe(false);
+  });
+});
+
+describe("previousStep", () => {
+  it("goes back through the flow's steps", () => {
+    expect(previousStep({ ...initialFlow, step: "review" })).toBe("questions");
+    expect(previousStep({ ...initialFlow, step: "confirm" })).toBe("start");
+    expect(previousStep({ ...initialFlow, step: "result" })).toBe("start");
+  });
+
+  it("goes from the questions to confirm only when there is a food photo to confirm", () => {
+    const withPhoto = {
+      ...initialFlow,
+      step: "questions" as const,
+      detection: food,
+      photoId: "p1",
+    };
+    expect(previousStep(withPhoto)).toBe("confirm");
+    expect(previousStep({ ...withPhoto, detection: notFood })).toBe("start");
+    expect(previousStep({ ...initialFlow, step: "questions" })).toBe("start");
   });
 });
 

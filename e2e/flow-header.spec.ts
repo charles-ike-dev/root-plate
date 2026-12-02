@@ -20,21 +20,29 @@ test("phones show Header/Mobile Flow on confirm, with the step's title", async (
   await expect(page.getByRole("button", { name: START })).toBeVisible();
 });
 
-test("the question step's title shows progress, and Back keeps the answers", async ({ page }) => {
+test("on the questions, Back goes to the previous question, then out, keeping answers", async ({
+  page,
+}) => {
   await fakeApi(page);
   await page.goto("/");
   await page.getByRole("button", { name: START }).click();
-  const title = page.getByRole("banner").getByRole("heading");
+  const header = page.getByRole("banner");
+  const title = header.getByRole("heading");
   await expect(title).toHaveText("Question 1 of 10");
   await page.getByRole("radio", { name: "Dinner", exact: true }).click();
   await page.getByRole("button", { name: "Next" }).click();
   await expect(title).toHaveText("Question 2 of 10");
 
-  await page.getByRole("banner").getByRole("button", { name: "Back" }).click();
+  // Back: the previous question, its answer kept.
+  await header.getByRole("button", { name: "Back" }).click();
+  await expect(title).toHaveText("Question 1 of 10");
+  await expect(page.getByRole("radio", { name: "Dinner", exact: true })).toBeChecked();
+  // Back again: out of the questions; a double tap never leaves the app.
+  await header.getByRole("button", { name: "Back" }).dblclick();
   await expect(page.getByRole("button", { name: START })).toBeVisible();
-  await page.goForward();
-  await expect(page.getByRole("main").getByText("Question 2 of 10")).toBeVisible();
-  await page.getByRole("button", { name: "Previous question" }).click();
+  await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+  // The answers are still there: Back in the browser returns to them.
+  await page.goBack();
   await expect(page.getByRole("radio", { name: "Dinner", exact: true })).toBeChecked();
 });
 

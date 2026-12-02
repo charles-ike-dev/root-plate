@@ -19,6 +19,10 @@ import { useMealFlow } from "./useMealFlow";
 
 const noSubscribe = () => () => {};
 
+/** Moves focus to the new screen once it has rendered (keyboard and screen readers). */
+const focusMain = () =>
+  requestAnimationFrame(() => document.getElementById("main")?.focus({ preventScroll: true }));
+
 /** The flow header's title for a step, or null where the standard header shows. */
 function flowHeaderTitle(step: string, questionIndex: number, analyzing: boolean) {
   if (analyzing) return null;
@@ -74,17 +78,31 @@ export function MealFlow() {
     <>
       {/* The logo starts again, cancelling a request in progress. */}
       {flowTitle && (
-        <FlowHeader title={flowTitle} onBack={m.back} onClose={m.reset} className="lg:hidden" />
+        <FlowHeader
+          title={flowTitle}
+          onBack={() => {
+            m.back();
+            focusMain();
+          }}
+          onClose={() => {
+            m.reset();
+            focusMain();
+          }}
+          className="lg:hidden"
+        />
       )}
       <GuestHeader
         className={flowTitle ? "max-lg:hidden" : ""}
         onFlowLink={(href, from) =>
-          from === "wordmark" ? m.reset() : m.showStart(href.split("#")[1])
+          from === "wordmark" ? m.startAgain() : m.showStart(href.split("#")[1])
         }
       />
       {/* One column: full width with a 16px gutter on phones, 560px from tablets up.
           Wider, two-column desktop screens come with their redesigns (tickets 18–23). */}
       <main
+        id="main"
+        // Takes focus after the header's Back or Close, whose buttons may go away.
+        tabIndex={-1}
         aria-busy={waiting || undefined}
         // Set once React has hydrated the page, so browser tests know it responds.
         data-ready={hydrated || undefined}
@@ -118,6 +136,7 @@ export function MealFlow() {
 
             {step === "questions" && (
               <QuestionsStep
+                key={m.questionsKey}
                 answers={m.flow.answers}
                 questionIndex={m.flow.questionIndex}
                 wrongDetection={!!detection?.isFood}

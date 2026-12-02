@@ -15,13 +15,15 @@ import {
   syncOnMount,
   useFlowSnapshot,
 } from "@/lib/flow-store";
-import { PHOTO_ERRORS, photoProblem } from "@/lib/photo-rules";
-import { resizeImage } from "@/lib/resize-image";
+import { photoForUpload } from "@/lib/resize-image";
 import { dishCorrection } from "@/lib/flow";
 import { buildDescription, type Answers } from "@/lib/questions";
 import { NOT_FOOD, PHOTO_LOST } from "./messages";
 import { sendFixes } from "./send-fixes";
 import type { NameFix } from "@/lib/schema";
+
+/** How long after the header's Back a tap on the wordmark counts as part of it. */
+const GHOST_TAP_MS = 600;
 
 /**
  * The analysis flow for the page: its state (see lib/flow-store.ts) plus the requests
@@ -33,6 +35,12 @@ export function useMealFlow() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
+  // Bumped when the header's Back moves to the previous question, so the questionnaire
+  // (which keeps its own question while open) opens again at the flow's question.
+  const [questionsKey, setQuestionsKey] = useState(0);
+  // When the flow header's Back last left a step. Its button sits where the guest
+  // header's wordmark appears next, so a quick second tap must not start again.
+  const backAt = useRef(0);
   // Bumped by anything that leaves the current flow, so a photo still being resized
   // doesn't replace a flow started in the meantime.
   const pick = useRef(0);
@@ -109,20 +117,11 @@ export function useMealFlow() {
     if (!file) return;
     const token = ++pick.current;
     setError(null);
-    // Resize first: it also converts readable images of other types (HEIC, AVIF, a GIF's
-    // first frame) to JPEG. Then check, so a photo that can't be used is never uploaded.
-    let small: File;
-    try {
-      small = await resizeImage(file);
-    } catch {
-      if (token === pick.current) {
-        setError(photoProblem({ type: file.type, size: 0 }) ?? PHOTO_ERRORS.unreadable);
-      }
-      return;
-    }
+    const ready = await photoForUpload(file);
+    // A photo still being resized when the person moved on doesn't replace their flow.
     if (token !== pick.current) return;
-    const problem = photoProblem(small);
-    if (problem) return setError(problem);
+    if (typeof ready === "string") return setError(ready);
+    const small = ready;
     startWithPhoto(small);
     await run("Looking at your photo…", async (signal) => {
       const detection = await describePhoto(small, signal);
@@ -192,11 +191,27 @@ export function useMealFlow() {
       cancel();
       resetFlow();
     },
-    /** The flow header's Back: the previous step, answers kept. */
+    /**
+     * The flow header's Back, answers kept: the previous question inside the questions
+     * (the questionnaire opens again there, see questionsKey), else the step before.
+     */
+    /** The wordmark: starts again, unless it is a double tap on the header's Back. */
+    startAgain: () => {
+      if (performance.now() - backAt.current < GHOST_TAP_MS) return;
+      cancel();
+      resetFlow();
+    },
     back: () => {
+      backAt.current = performance.now();
+      if (flow.step === "questions" && flow.questionIndex > 0) {
+        dispatchFlow({ type: "progress", answers: flow.answers, index: flow.questionIndex - 1 });
+        setQuestionsKey((k) => k + 1);
+        return;
+      }
       cancel();
       stepBack();
     },
+    questionsKey,
     showStart: (section?: string) => {
       // Only leaving a step cancels its request or clears its error; on the start
       // itself (say, a photo check running) a section link just scrolls.

@@ -202,6 +202,18 @@ export function dishCorrection(s: FlowState): NameFix | undefined {
     : undefined;
 }
 
+/** The step before this one in the flow (the flow header's Back). */
+export function previousStep(s: FlowState): Step {
+  switch (s.step) {
+    case "review":
+      return "questions";
+    case "questions":
+      return canShow("confirm", s) ? "confirm" : "start";
+    default:
+      return "start";
+  }
+}
+
 /** The server trims and ignores case when comparing names, and so does this key. */
 export const fixKey = (f: NameFix) => `${f.original.trim()}=>${f.corrected.trim()}`.toLowerCase();
 
