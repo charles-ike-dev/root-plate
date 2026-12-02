@@ -42,6 +42,11 @@ const KEY = "rootplate";
 let snapshot: Snapshot | null = null;
 /** The history entry on screen; null until `connectHistory` runs. */
 let entry: Entry | null = null;
+/** Set when the flow leaves the screen: the next mount works out its step again. */
+let remount = false;
+/** A meal's photo that flowForUrl replaced with a new meal, released on connecting. */
+let droppedPhoto: string | null = null;
+let droppedView: string | null = null;
 /** Set while "start again" rewinds history to the flow's first entry (index 0). */
 let rewinding = false;
 let rewindTimer: ReturnType<typeof setTimeout> | undefined;
@@ -70,25 +75,41 @@ function writeEntry(next: Entry, push: boolean) {
   else history.replaceState({ [KEY]: next }, "", url);
 }
 
+/**
+ * The flow to show for the URL and history entry, from a meal (saved, or kept in memory
+ * while the flow wasn't on screen). The URL says the step, unless the entry belongs to
+ * another meal. The questions opened anew (no entry of ours) start a new meal, as "No
+ * photo? Answer a few questions" does, unless the meal was itself in the questions;
+ * other steps can only show the meal they're given.
+ */
+function flowForUrl(meal: FlowState | null): FlowState {
+  const here = readEntry(history.state);
+  const otherMeal = !!here && here.flow !== meal?.id;
+  const step = otherMeal ? "start" : (stepFromPath(location.pathname) ?? "start");
+  const fresh = step === "questions" && !here && meal?.step !== "questions";
+  if (fresh && meal?.photoId) droppedPhoto = meal.photoId;
+  return withId(
+    meal && !fresh
+      ? flowReducer(meal, { type: "restore", state: { ...meal, step } })
+      : step === "questions"
+        ? { ...initialFlow, step }
+        : initialFlow,
+  );
+}
+
 function current(): Snapshot {
   if (!snapshot) {
-    const saved = loadFlow();
-    // The URL says which step to show (after a refresh, or a step's URL opened
-    // directly), unless the history entry belongs to another meal.
-    const here = readEntry(history.state);
-    const otherMeal = !!here && here.flow !== saved?.id;
-    const step = otherMeal ? "start" : (stepFromPath(location.pathname) ?? "start");
-    // The questions opened anew (no entry of ours) start a new meal, unless the saved
-    // meal was itself in the questions; other steps can only show the saved meal.
-    const fresh = step === "questions" && !here && saved?.step !== "questions";
-    const flow = withId(
-      saved && !fresh
-        ? flowReducer(saved, { type: "restore", state: { ...saved, step } })
-        : step === "questions"
-          ? { ...initialFlow, step }
-          : initialFlow,
-    );
-    snapshot = { flow, photo: null };
+    snapshot = { flow: flowForUrl(loadFlow()), photo: null };
+  } else if (remount) {
+    // Back on screen after another page (say, a link back from Corrections): the same
+    // meal and photo, at the step the URL now asks for. Worked out here, before the
+    // first paint, so the step it left on never flashes.
+    remount = false;
+    const flow = flowForUrl(snapshot.flow);
+    const keep = flow.photoId === snapshot.flow.photoId;
+    // A dropped photo's preview is freed when the flow connects (see droppedPhoto).
+    if (!keep && snapshot.photo) droppedView = snapshot.photo.url;
+    snapshot = { flow, photo: keep ? snapshot.photo : null };
   }
   return snapshot;
 }
@@ -289,6 +310,9 @@ export function connectHistory(
     });
     restoring = { id, done };
   }
+  if (droppedPhoto && droppedPhoto !== id) void releasePhoto(droppedPhoto);
+  if (droppedView) URL.revokeObjectURL(droppedView);
+  droppedPhoto = droppedView = null;
   void finishDrops(id);
   void prunePhotos();
 
@@ -317,11 +341,9 @@ export function connectHistory(
   addEventListener("popstate", onPop);
   return () => {
     connected = false;
-    // Next time the flow mounts (say, a link back from Corrections), it starts from the
-    // URL and the saved flow, as on a first load, not from the step it left on.
-    const old = snapshot?.photo;
-    if (old) URL.revokeObjectURL(old.url);
-    snapshot = null;
+    // The meal and its photo stay in memory (storage may not have kept them); the next
+    // mount works out the step from the URL again (see current()).
+    remount = true;
     removeEventListener("popstate", onPop);
     entry = null;
     rewinding = false;

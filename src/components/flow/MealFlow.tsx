@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { STEP_TITLES, stepFromPath } from "@/lib/flow";
 import { SITE_TITLE } from "@/lib/site";
@@ -35,16 +35,24 @@ export function MealFlow() {
   const waiting = !hydrated && pathStep !== null && pathStep !== "start";
   const titleStep = waiting ? pathStep : step;
 
-  // Steps change the URL without loading a page, so the tab title follows here.
-  useEffect(() => {
+  // Steps change the URL without loading a page, so the tab title follows here. History
+  // entries keep the tree of the page first loaded, so Back can make Next.js put that
+  // page's title back, sometimes later (streamed metadata): while the flow is on
+  // screen, the head is watched and the step's title put back. A layout effect, so on
+  // leaving the flow the watch stops before the next page's title goes in.
+  useLayoutEffect(() => {
     const title = STEP_TITLES[titleStep];
     const ours = title ? `${title} · Rootplate` : SITE_TITLE;
     document.title = ours;
-    // Leaving the flow mustn't keep a step's title, unless the next page set its own.
+    const watch = new MutationObserver(() => {
+      if (document.title !== ours) document.title = ours;
+    });
+    watch.observe(document.head, { childList: true, subtree: true, characterData: true });
     return () => {
+      watch.disconnect();
+      // Leaving the flow mustn't keep a step's title, unless the next page set its own.
       if (document.title === ours) document.title = SITE_TITLE;
     };
-    // Also after Next restores a page's own title (say, Back from another page).
   }, [titleStep, pathname]);
 
   return (

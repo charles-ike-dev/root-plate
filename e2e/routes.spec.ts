@@ -183,3 +183,13 @@ test("the questions URL opened later starts a new meal, not the saved photo meal
   await expect(page.getByText("Sorry we got that wrong")).toHaveCount(0);
   await expect(page.getByRole("img", { name: "Your meal" })).toHaveCount(0);
 });
+
+test("after a refresh, Back shows the previous step's title", async ({ page }) => {
+  await fakeApi(page);
+  await toResult(page);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("We think this is")).toBeVisible();
+  await expect(page).toHaveTitle("Confirm your meal · Rootplate");
+});
