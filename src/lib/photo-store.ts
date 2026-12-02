@@ -70,7 +70,8 @@ function withStore<T>(
 
 const lockName = (id: string) => `rootplate-photo-${id}`;
 const locks = () => (typeof navigator !== "undefined" ? navigator.locks : undefined);
-const held = new Map<string, () => void>();
+/** This tab's locks: how to release each, and a promise that settles once released. */
+const held = new Map<string, { release: () => void; released: Promise<unknown> }>();
 
 /** Marks a photo as used by this tab until `releasePhoto`. */
 export function holdPhoto(id: string) {
@@ -78,8 +79,8 @@ export function holdPhoto(id: string) {
   if (!l || held.has(id)) return;
   let release = () => {};
   const done = new Promise<void>((r) => (release = r));
-  held.set(id, release);
-  l.request(lockName(id), { mode: "shared" }, () => done).catch(() => {});
+  const released = l.request(lockName(id), { mode: "shared" }, () => done).catch(() => {});
+  held.set(id, { release, released });
 }
 
 /** Deletes a photo unless a tab still uses it (without Web Locks, deletes it). */
@@ -93,10 +94,13 @@ async function deleteIfUnused(id: string) {
 }
 
 /** This tab is done with the photo: it is deleted unless another tab still uses it. */
-export function releasePhoto(id: string) {
-  held.get(id)?.();
+export async function releasePhoto(id: string) {
+  const lock = held.get(id);
   held.delete(id);
-  deleteIfUnused(id).catch(() => {});
+  lock?.release();
+  // Wait until the lock is really let go, or this tab would still count as a user.
+  await lock?.released;
+  await deleteIfUnused(id).catch(() => {});
 }
 
 // --- Save, load, clean up -----------------------------------------------------------

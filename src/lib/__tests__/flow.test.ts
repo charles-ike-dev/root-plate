@@ -90,7 +90,7 @@ describe("flowReducer", () => {
   it("only goes to a step that has what it needs, otherwise to start or the questions", () => {
     expect(run({ type: "go", step: "result" }).step).toBe("start");
     expect(run({ type: "go", step: "confirm" }).step).toBe("start");
-    expect(run({ type: "go", step: "review" }).step).toBe("questions");
+    expect(run({ type: "go", step: "review" }).step).toBe("start");
     expect(run({ type: "go", step: "questions" }).step).toBe("questions");
     const done = run(
       { type: "analysed", analysis, description: "", note: null },
@@ -104,6 +104,21 @@ describe("flowReducer", () => {
     const cleared = { ...answers, [meal.id]: { choices: [], other: "" } };
     const s = run({ type: "answered", answers }, { type: "progress", answers: cleared, index: 0 });
     expect(flowReducer(s, { type: "go", step: "review" }).step).toBe("questions");
+  });
+
+  it("changing the answers drops a result made from the old ones", () => {
+    const dish = { ...answers, dish: { choices: [], other: "Pizza" } };
+    const done = run(
+      { type: "answered", answers },
+      { type: "analysed", analysis, description: "", note: "saved" },
+    );
+    // Moving between questions without changing anything keeps the result.
+    const same = flowReducer(done, { type: "progress", answers, index: 2 });
+    expect(same.analysis).toBe(analysis);
+    const changed = flowReducer(done, { type: "progress", answers: dish, index: 1 });
+    expect(changed).toMatchObject({ analysis: null, correctionNote: null });
+    // Forward to the old result shows Review with the new answers instead.
+    expect(flowReducer(changed, { type: "go", step: "result" }).step).toBe("review");
   });
 
   it("a photo lost after a refresh leaves confirm for start, and keeps other steps", () => {

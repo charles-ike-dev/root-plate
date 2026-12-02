@@ -96,7 +96,7 @@ function apply(action: FlowAction, mode: "push" | "replace" = "push") {
   // (Kept while a duplicated tab still uses it: see lib/photo-store.ts. A photo that
   // failed to load may only be slow to open, so it is left for the daily clean-up.)
   if (before.photoId && before.photoId !== flow.photoId && action.type !== "photo-lost") {
-    releasePhoto(before.photoId);
+    void releasePhoto(before.photoId);
   }
   if (entry && flow.step !== entry.step) {
     const push = mode === "push";
@@ -162,12 +162,14 @@ export function connectHistory(
   entry = { step: flow.step, index: here?.index ?? 0 };
   if (here?.step !== flow.step) writeEntry(entry, false);
 
+  // A restore that lands after disconnecting (say, the page broke) must not save again.
+  let connected = true;
   const id = flow.photoId;
   if (id) holdPhoto(id);
   if (id && !current().photo) {
     restoring = loadPhoto(id).then((file) => {
       // Only if the flow still wants this photo (no reset or new photo meanwhile).
-      if (getFlow().photoId !== id || current().photo) return;
+      if (!connected || getFlow().photoId !== id || current().photo) return;
       if (file) return set({ photo: photoView(file) });
       // On start the photo isn't in use, so there's nothing to say.
       if (getFlow().step !== "start") onPhotoLost(getFlow().step);
@@ -196,6 +198,7 @@ export function connectHistory(
   };
   addEventListener("popstate", onPop);
   return () => {
+    connected = false;
     removeEventListener("popstate", onPop);
     entry = null;
     endRewind();

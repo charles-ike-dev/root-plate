@@ -86,10 +86,23 @@ export function canShow(step: Step, s: FlowState): boolean {
   }
 }
 
-/** The step to show for a wanted one: Review falls back to the questions, others to start. */
+/**
+ * The step to show for a wanted one (after Back, Forward or a refresh). With answers in
+ * progress, a result or review that can't be shown falls back to where they are made.
+ */
 export function stepToShow(step: Step, s: FlowState): Step {
   if (canShow(step, s)) return step;
-  return step === "review" ? "questions" : "start";
+  const answering = Object.keys(s.answers).length > 0;
+  if (answering && (step === "result" || step === "review")) {
+    return canShow("review", s) ? "review" : "questions";
+  }
+  return "start";
+}
+
+/** New answers; a result made before they changed no longer matches them. */
+function withAnswers(s: FlowState, answers: Answers): FlowState {
+  const changed = JSON.stringify(answers) !== JSON.stringify(s.answers);
+  return { ...s, answers, ...(changed ? { analysis: null, correctionNote: null } : {}) };
 }
 
 const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
@@ -107,9 +120,13 @@ export function flowReducer(s: FlowState, a: FlowAction): FlowState {
     case "open-questions":
       return { ...s, step: "questions", questionIndex: a.at ?? 0 };
     case "progress":
-      return { ...s, answers: a.answers, questionIndex: a.index };
+      return { ...withAnswers(s, a.answers), questionIndex: a.index };
     case "answered":
-      return { ...s, answers: a.answers, description: buildDescription(a.answers), step: "review" };
+      return {
+        ...withAnswers(s, a.answers),
+        description: buildDescription(a.answers),
+        step: "review",
+      };
     case "analysed":
       return {
         ...s,

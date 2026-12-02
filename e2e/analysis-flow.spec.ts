@@ -242,9 +242,27 @@ test("Analyze another meal starts again, and then Back leaves the app", async ({
   await uploadPhoto(page);
   await page.getByRole("button", { name: "Yes, analyze it" }).click();
   await expectResult(page, "Harira");
+  const storedPhotos = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const open = indexedDB.open("rootplate", 1);
+          open.onupgradeneeded = () => open.result.createObjectStore("photos");
+          open.onsuccess = () => {
+            const count = open.result.transaction("photos").objectStore("photos").count();
+            count.onsuccess = () => {
+              resolve(count.result);
+              open.result.close();
+            };
+          };
+        }),
+    );
+  expect(await storedPhotos()).toBe(1);
 
   await page.getByRole("button", { name: "Analyze another meal" }).click();
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
+  // The meal's photo is deleted from the browser once nothing uses it.
+  await expect.poll(storedPhotos).toBe(0);
   await page.reload();
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Harira" })).toHaveCount(0);
