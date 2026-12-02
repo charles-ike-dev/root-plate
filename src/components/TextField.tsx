@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
 
 /**
  * A labelled text input, from the Figma form fields (sign in, email dialog) and the
@@ -24,6 +24,8 @@ export function TextField({
   /** Error message under the field; also marks the input as invalid. */
   error?: ReactNode;
   className?: string;
+  /** The input element (React 19 passes ref as a prop; it reaches the input with the rest). */
+  ref?: Ref<HTMLInputElement>;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "className">) {
   const autoId = useId();
   const inputId = id ?? autoId;

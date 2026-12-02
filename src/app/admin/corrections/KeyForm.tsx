@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui";
 import { Button } from "@/components/Button";
 import { TextField } from "@/components/TextField";
@@ -18,6 +18,12 @@ export function KeyForm({
   const [keyInput, setKeyInput] = useState("");
   // A key being checked: one try at a time (each wrong key counts on the server).
   const [checking, setChecking] = useState(false);
+  // Focused without scrolling: the form appears when the server answers, which may be
+  // after the admin has scrolled elsewhere (autoFocus would jump back to it).
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    inputRef.current?.focus({ preventScroll: true });
+  }, []);
 
   return (
     <Card>
@@ -54,8 +60,8 @@ export function KeyForm({
         </div>
         <TextField
           label="Admin key"
+          ref={inputRef}
           type="password"
-          autoFocus
           autoComplete="off"
           value={keyInput}
           onChange={(e) => setKeyInput(e.target.value)}

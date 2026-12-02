@@ -4,7 +4,7 @@ import { isSendableKey } from "@/lib/admin-key";
 /** The admin key, kept for this tab only. */
 const KEY_STORAGE = "rootplate-admin-key";
 
-function readKey(): string {
+export function readKey(): string {
   try {
     const key = sessionStorage.getItem(KEY_STORAGE) ?? "";
     if (isSendableKey(key)) return key;
@@ -20,17 +20,21 @@ export function saveKey(key: string) {
   } catch {}
 }
 
-/** A rejected key isn't kept, so reloading doesn't send it again (and count again). */
-export function forgetKey() {
+/**
+ * A rejected key isn't kept, so reloading doesn't send it again (and count again). Only
+ * the key that was refused: a late answer to an old key keeps a new one typed since.
+ */
+export function forgetKey(refused: string) {
   try {
-    sessionStorage.removeItem(KEY_STORAGE);
+    if (sessionStorage.getItem(KEY_STORAGE) === refused) sessionStorage.removeItem(KEY_STORAGE);
   } catch {}
 }
 
-export function request(url: string, init: RequestInit = {}) {
+/** An admin request sent with `key` (the saved one unless given). */
+export function request(url: string, init: RequestInit = {}, key = readKey()) {
   return fetch(url, {
     ...init,
-    headers: { ...init.headers, "x-admin-token": readKey(), "Content-Type": "application/json" },
+    headers: { ...init.headers, "x-admin-token": key, "Content-Type": "application/json" },
   });
 }
 
@@ -55,10 +59,11 @@ export async function fetchCorrections(): Promise<ListResult> {
 }
 
 async function loadList(): Promise<ListResult> {
-  const res = await request("/api/corrections").catch(() => null);
+  const key = readKey();
+  const res = await request("/api/corrections", {}, key).catch(() => null);
   if (res?.status === 401 || res?.status === 429) {
     // (A 429 only ever answers a wrong key: the right one always works.)
-    forgetKey();
+    forgetKey(key);
     // Too many wrong keys: the key form stays, with the server's message.
     return { kind: "auth", message: res.status === 429 ? await serverMessage(res) : undefined };
   }

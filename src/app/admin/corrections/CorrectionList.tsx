@@ -22,27 +22,26 @@ export function CorrectionList({
 
   return (
     <>
-      <div
-        role="tablist"
-        className="inline-flex rounded-xl bg-surface-2 p-1 text-small font-semibold"
-      >
+      <div role="tablist" className="flex gap-2">
         {(["pending", "approved"] as const).map((t) => (
-          <button
+          <Button
             key={t}
             role="tab"
             aria-selected={tab === t}
+            variant={tab === t ? "secondary" : "ghost"}
+            size="small"
             onClick={() => onTab(t)}
-            className={`rounded-lg px-4 py-2 transition ${
-              tab === t ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink"
-            }`}
+            iconEnd={
+              t === "pending" &&
+              pendingCount > 0 && (
+                <span className="rounded-full bg-warn-soft px-2 py-0.5 text-caption font-semibold text-warn">
+                  {pendingCount}
+                </span>
+              )
+            }
           >
             {t === "pending" ? "Waiting for review" : "Approved"}
-            {t === "pending" && pendingCount > 0 && (
-              <span className="ml-2 rounded-full bg-warn-soft px-2 py-0.5 text-caption font-semibold text-warn">
-                {pendingCount}
-              </span>
-            )}
-          </button>
+          </Button>
         ))}
       </div>
 
@@ -68,7 +67,7 @@ export function CorrectionList({
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-2">
                   <span className="text-muted line-through decoration-bad/60">{c.original}</span>
-                  <ArrowRightIcon className="size-4 text-muted" />
+                  <ArrowRightIcon className="size-4 text-muted" label="changed to" />
                   <span className="font-semibold">{c.corrected}</span>
                 </p>
                 <p className="mt-1 truncate text-caption text-muted">

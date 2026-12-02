@@ -9,6 +9,7 @@ import { Button } from "@/components/Button";
 import {
   fetchCorrections,
   forgetKey,
+  readKey,
   request,
   serverMessage,
   type ListResult,
@@ -33,11 +34,13 @@ export default function CorrectionsPage() {
     // A list that couldn't be loaded shows only the error, not an empty queue.
     setItems(r.kind === "ok" ? r.items : null);
     setFailed(r.kind === "error");
-    setError(
-      r.kind === "error"
-        ? (r.message ?? "Could not load corrections.")
-        : (r.kind === "auth" && r.message) || null,
-    );
+    setError((prev) => {
+      if (r.kind === "error") return r.message ?? "Could not load corrections.";
+      if (r.kind === "ok") return null;
+      // Asking for the key: a late reply without a reason keeps the one already shown
+      // (too many wrong keys, the key no longer works).
+      return r.message ?? prev;
+    });
   }, []);
 
   useEffect(() => {
@@ -53,15 +56,17 @@ export default function CorrectionsPage() {
     const url = `/api/corrections?id=${encodeURIComponent(id)}`;
     inFlight.current++;
     started.current++;
+    const key = readKey();
     const res = await (
       action === "delete"
-        ? request(url, { method: "DELETE" })
-        : request(url, { method: "PATCH", body: JSON.stringify({ status: "approved" }) })
+        ? request(url, { method: "DELETE" }, key)
+        : request(url, { method: "PATCH", body: JSON.stringify({ status: "approved" }) }, key)
     ).catch(() => null);
     inFlight.current--;
-    if (res?.status === 401 || res?.status === 429) {
+    // A refusal of a key replaced since (the admin typed a new one) is just a failure.
+    if ((res?.status === 401 || res?.status === 429) && readKey() === key) {
       // The key stopped working (changed on the server, or locked out): ask for it again.
-      forgetKey();
+      forgetKey(key);
       stale.current = false; // the key form loads the list again anyway
       const message = res.status === 429 ? await serverMessage(res) : undefined;
       apply({ kind: "auth", message: message ?? "The admin key no longer works. Enter it again." });
