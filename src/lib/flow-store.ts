@@ -63,7 +63,8 @@ function readEntry(state: unknown): Entry | null {
 function writeEntry(next: Entry, push: boolean) {
   entry = next;
   // Next.js copies its own keys into the new state, so only ours are passed.
-  // A query string or hash (say, a campaign link) is kept while the page stays the same.
+  // A query string (say, a campaign link) is kept while the page stays the same. A hash
+  // is too, but connectHistory drops a section hash once it has scrolled to it.
   const path = STEP_PATHS[next.step];
   const url = path === location.pathname ? path + location.search + location.hash : path;
   // Without Next.js's own keys, also when replacing: it then copies them in and updates
@@ -224,7 +225,7 @@ function apply(action: FlowAction, mode: "push" | "replace" = "push", toTop = tr
     const push = mode === "push" && flow.step !== entry.step && !rewinding;
     writeEntry({ step: flow.step, index: entry.index + (push ? 1 : 0), flow: flow.id }, push);
   }
-  if (toTop && flow.step !== before.step) window.scrollTo({ top: 0, behavior: "smooth" });
+  if (toTop && flow.step !== before.step) window.scrollTo({ top: 0, behavior: motion() });
 }
 
 export const dispatchFlow = (action: FlowAction) => apply(action);
@@ -273,12 +274,17 @@ export function showStart(section?: string) {
   // One scroll only: to the section if there is one, else to the top.
   apply({ type: "go", step: "start" }, "push", !section);
   if (section) scrollToSection(section);
-  else if (was === "start") window.scrollTo({ top: 0, behavior: "smooth" });
+  else if (was === "start") window.scrollTo({ top: 0, behavior: motion() });
 }
 
 /** Scrolls to a section of the page once the step on screen has rendered it. */
 function scrollToSection(id: string) {
-  requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }));
+  requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: motion() }));
+}
+
+/** Smooth scrolling, unless the person asked for reduced motion. */
+function motion(): ScrollBehavior {
+  return matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }
 
 /** Starts the questions as a new meal. */

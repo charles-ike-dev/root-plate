@@ -124,6 +124,13 @@ test("leaving and re-entering the flow client-side keeps titles and steps right"
   await expect(page.getByRole("button", { name: START })).toBeVisible();
   await page.goForward();
   await expect(page.getByText("We think this is")).toBeVisible();
+
+  // Back to Corrections again (the flow kept in memory), then Back to analysis.
+  await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveTitle("Corrections · Rootplate");
+  await page.getByRole("link", { name: "Back to analysis" }).click();
+  await expect(page.getByText("We think this is")).toBeVisible();
 });
 
 test("the info button on a result scrolls to its disclaimer and stays on the result", async ({
