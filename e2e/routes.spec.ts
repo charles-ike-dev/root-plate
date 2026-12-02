@@ -1,0 +1,98 @@
+import path from "path";
+import { expect, test, type Page } from "@playwright/test";
+import { fakeApi } from "./fake-api";
+
+const MEAL_PHOTO = path.join(__dirname, "fixtures", "meal.png");
+const START = /No photo\? Answer a few questions/;
+
+async function toResult(page: Page) {
+  await page.goto("/");
+  await page.locator('input[type="file"]:not([capture])').setInputFiles(MEAL_PHOTO);
+  await expect(page).toHaveURL(/\/analyse\/confirm$/);
+  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await expect(page).toHaveURL(/\/analyse\/result$/);
+  await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
+}
+
+test("each step has its own URL, and Back goes through them", async ({ page }) => {
+  await fakeApi(page);
+  await toResult(page);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/analyse\/confirm$/);
+  await page.getByRole("button", { name: "No, it's something else" }).click();
+  await expect(page).toHaveURL(/\/analyse\/questions$/);
+  await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+  await expect(page.getByRole("button", { name: START })).toBeVisible();
+});
+
+test("a step's URL opened directly shows that step, if there's a meal for it", async ({ page }) => {
+  await fakeApi(page);
+  await toResult(page);
+  // A new visit to the result's URL in the same tab (not a reload) still shows it.
+  await page.goto("/analyse/result");
+  await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
+  await page.goto("/analyse/confirm");
+  await expect(page.getByText("We think this is")).toBeVisible();
+});
+
+test("a step's URL with nothing to show goes to the start, and its URL follows", async ({
+  page,
+}) => {
+  await fakeApi(page);
+  for (const url of ["/analyse/result", "/analyse/review", "/analyse/confirm"]) {
+    await page.goto(url);
+    await expect(page.getByRole("button", { name: START })).toBeVisible();
+    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+  }
+  // The questions can always be opened directly.
+  await page.goto("/analyse/questions");
+  await expect(page.getByText("Question 1 of")).toBeVisible();
+});
+
+test("old and bare URLs redirect", async ({ page }) => {
+  await page.goto("/corrections");
+  await expect(page).toHaveURL(/\/admin\/corrections$/);
+  await page.goto("/analyse");
+  await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+});
+
+test("no page scrolls sideways at phone, tablet or desktop width", async ({ page }) => {
+  await fakeApi(page);
+  await toResult(page);
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const url of ["/", "/analyse/questions", "/analyse/result", "/admin/corrections"]) {
+      await page.goto(url);
+      await expect(page.getByRole("main")).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `${url} at ${width}px`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
+test("the flow column matches the frames: 16px gutter on phones, 560px from tablets", async ({
+  page,
+}) => {
+  await fakeApi(page);
+  for (const [width, expected] of [
+    [390, 358],
+    [768, 560],
+    [1440, 560],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    // The column is main's content box (inside its gutter).
+    const box = await page.getByRole("main").evaluate((el) => {
+      const style = getComputedStyle(el);
+      const left = parseFloat(style.paddingLeft);
+      const rect = el.getBoundingClientRect();
+      return { x: rect.left + left, width: el.clientWidth - left - parseFloat(style.paddingRight) };
+    });
+    expect(Math.round(box.width), `column at ${width}px`).toBe(expected);
+    expect(Math.round(box.x), `column centred at ${width}px`).toBe((width - expected) / 2);
+  }
+});

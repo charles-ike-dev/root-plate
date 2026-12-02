@@ -22,7 +22,9 @@ export function MealFlow() {
     <>
       {/* The logo starts again, cancelling a request in progress. */}
       <SiteHeader onHome={m.reset} />
-      <main className="mx-auto w-full max-w-2xl flex-1 space-y-6 px-4 pb-16 pt-8 sm:pt-12">
+      {/* One column: full width with a 16px gutter on phones, 560px from tablets up.
+          Wider, two-column desktop screens come with their redesigns (tickets 18–23). */}
+      <main className="mx-auto w-full flex-1 space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12">
         {step === "start" && (
           <StartStep
             busy={m.busy}

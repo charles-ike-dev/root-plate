@@ -28,7 +28,7 @@ export class FlowErrorBoundary extends Component<{ children: ReactNode }, { fail
     return (
       <>
         <SiteHeader onHome={again} />
-        <main className="mx-auto w-full max-w-2xl flex-1 space-y-6 px-4 pb-16 pt-8 sm:pt-12">
+        <main className="mx-auto w-full flex-1 space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12">
           <ErrorBanner message="Something went wrong with this meal, so we cleared it." />
           <Button onClick={again} className="w-full">
             Start again

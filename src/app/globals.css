@@ -132,6 +132,13 @@
   --text-num--letter-spacing: -0.015em;
   --text-num--font-weight: 800;
 
+  /* Layout widths from the Figma frames, as max-w-flow and max-w-page:
+     - flow: one column, 560px, as on the tablet (768) frames; phones use the full
+       width with a 16px gutter.
+     - page: the desktop (1440) frames' 1200px content width. */
+  --container-flow: 560px;
+  --container-page: 1200px;
+
   /* Logo sizes (not text styles): the wordmark scales with font-size. */
   --text-wordmark: 26px;
   --text-wordmark-hero: clamp(36px, 11vw, 56px);

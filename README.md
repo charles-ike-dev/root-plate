@@ -56,8 +56,8 @@ Pull requests go into `dev`. Each one links its Linear ticket and, for UI work, 
 ```
 src/
   app/                 Pages and API routes (Next.js App Router)
-    page.tsx           Home page: renders the analysis flow
-    corrections/       Admin page to review corrected food names
+    (flow)/            The analysis flow: / and its steps under /analyse/ (one layout)
+    admin/corrections/ Admin page to review corrected food names
     api/describe/      Quick look at a photo (what is this meal?)
     api/analyze/       Full nutrition analysis
     api/corrections/   Submit corrections (public) and review them (admin)

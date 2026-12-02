@@ -1,5 +1,13 @@
 import { useSyncExternalStore } from "react";
-import { STEPS, flowReducer, initialFlow, type FlowAction, type FlowState } from "./flow";
+import {
+  STEPS,
+  STEP_PATHS,
+  flowReducer,
+  initialFlow,
+  stepFromPath,
+  type FlowAction,
+  type FlowState,
+} from "./flow";
 import { clearFlow, loadFlow, saveFlow } from "./flow-storage";
 import {
   finishDrops,
@@ -16,10 +24,12 @@ import {
  * refresh without a setState in an effect: the server renders the empty flow, and
  * the browser reads the saved one (useSyncExternalStore switches over after hydration).
  *
- * Each step is a browser history entry ({ rootplate: { step, index, flow } } in
- * history.state, where flow is the meal's id), so Back and Forward move between steps
- * of the same meal; an entry from another meal shows the start. Next.js keeps this custom state on its own
- * history writes (see "pushState" in the Next.js linking docs).
+ * Each step has its own URL (STEP_PATHS) and is a browser history entry
+ * ({ rootplate: { step, index, flow } } in history.state, where flow is the meal's id),
+ * so Back and Forward move between steps of the same meal; an entry from another meal
+ * shows the start. Steps change the URL with the native pushState (shallow routing):
+ * the (flow) layout renders the flow, so no page needs to load, and Next.js keeps this
+ * custom state on its own history writes (see "pushState" in the Next.js linking docs).
  */
 export type Photo = { file: File; url: string };
 type Snapshot = { flow: FlowState; photo: Photo | null };
@@ -50,23 +60,26 @@ function readEntry(state: unknown): Entry | null {
 function writeEntry(next: Entry, push: boolean) {
   entry = next;
   // Next.js copies its own keys into the new state, so only ours are passed.
-  if (push) history.pushState({ [KEY]: next }, "");
-  else history.replaceState({ ...history.state, [KEY]: next }, "");
+  const url = STEP_PATHS[next.step];
+  if (push) history.pushState({ [KEY]: next }, "", url);
+  else history.replaceState({ ...history.state, [KEY]: next }, "", url);
 }
 
 function current(): Snapshot {
   if (!snapshot) {
     const saved = loadFlow();
-    // After a refresh, the history entry says which step was on screen, if it is this
-    // meal's entry.
+    // The URL says which step to show (after a refresh, or a step's URL opened
+    // directly), unless the history entry belongs to another meal.
     const here = readEntry(history.state);
-    const step = (here && here.flow === saved?.id ? here.step : saved?.step) ?? "start";
-    snapshot = {
-      flow: saved
-        ? flowReducer(saved, { type: "restore", state: { ...saved, step } })
-        : initialFlow,
-      photo: null,
-    };
+    const otherMeal = !!here && here.flow !== saved?.id;
+    const step = otherMeal ? "start" : (stepFromPath(location.pathname) ?? "start");
+    // With no meal saved, only the questions can open directly, as a new meal.
+    const flow = saved
+      ? flowReducer(saved, { type: "restore", state: { ...saved, step } })
+      : step === "questions"
+        ? { ...initialFlow, id: newId(), step }
+        : initialFlow;
+    snapshot = { flow, photo: null };
   }
   return snapshot;
 }
@@ -203,7 +216,12 @@ export function connectHistory(
     apply({ type: "go", step: here.flow === flow.id ? here.step : "start" }, "replace");
   } else {
     entry = { step: flow.step, index: here?.index ?? 0, flow: flow.id };
-    if (here?.step !== flow.step || here?.flow !== flow.id) writeEntry(entry, false);
+    // Also when the URL asked for a step the flow can't show (say, a result that
+    // isn't there any more): the address bar then shows the step on screen.
+    const urlStep = stepFromPath(location.pathname);
+    if (here?.step !== flow.step || here?.flow !== flow.id || urlStep !== flow.step) {
+      writeEntry(entry, false);
+    }
   }
 
   // A restore that lands after disconnecting (say, the page broke) must not save again.
@@ -226,10 +244,9 @@ export function connectHistory(
   void finishDrops(id);
   void prunePhotos();
 
-  const path = location.pathname;
   const onPop = (e: PopStateEvent) => {
     // Back or Forward to another page of the app is that page's business.
-    if (!entry || location.pathname !== path) return;
+    if (!entry || stepFromPath(location.pathname) === null) return;
     // An entry without our key (say, Next.js replaced it) counts as the flow's start.
     const to = readEntry(e.state) ?? { step: "start" as const, index: 0, flow: null };
     const flow = getFlow();

@@ -149,7 +149,7 @@ test("coming back from another page shows the step of the entry landed on", asyn
   await expectResult(page, "Harira");
 
   await page.getByRole("link", { name: "Corrections" }).click();
-  await expect(page).toHaveURL(/\/corrections$/);
+  await expect(page).toHaveURL(/\/admin\/corrections$/);
   // Two entries back from Corrections is the Review step, not the result.
   await page.evaluate(() => history.go(-2));
   await expect(page.getByRole("heading", { name: "Here's what we understood" })).toBeVisible();
