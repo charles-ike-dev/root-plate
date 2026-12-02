@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { adminOnly, isAdmin } from "@/lib/admin";
 
 const req = (token?: string) =>
@@ -73,22 +73,27 @@ describe("admin key rules", () => {
 });
 
 describe("wrong admin keys", () => {
+  // Restored even when an assertion fails, so fake time can't leak into other tests.
+  afterEach(() => vi.useRealTimers());
+
   const KEY = "a-valid-admin-key-of-at-least-32-chars!";
   const from = (ip: string, token: string) =>
     new Request("http://test/api/corrections", {
       headers: { "x-forwarded-for": ip, "x-admin-token": token },
     });
 
-  it("block an address with a 429 after 10 wrong keys in an hour, even for the right key", async () => {
+  it("get a 429 after 10 from one address in an hour; the right key still works", async () => {
     vi.resetModules();
     vi.stubEnv("ADMIN_TOKEN", KEY);
     const { adminOnly } = await import("@/lib/admin");
     for (let i = 0; i < 10; i++) expect(adminOnly(from("9.9.9.9", "guess"))!.status).toBe(401);
-    const blocked = adminOnly(from("9.9.9.9", KEY))!;
+    const blocked = adminOnly(from("9.9.9.9", "guess"))!;
     expect(blocked.status).toBe(429);
-    expect(blocked.headers.get("Retry-After")).toMatch(/^\d+$/);
+    expect(blocked.headers.get("Retry-After")).toMatch(/^[0-9]+$/);
+    // Nobody can lock the admin out: the right key works from that address too.
+    expect(adminOnly(from("9.9.9.9", KEY))).toBeNull();
     // Another address isn't affected.
-    expect(adminOnly(from("8.8.8.8", KEY))).toBeNull();
+    expect(adminOnly(from("8.8.8.8", "guess"))!.status).toBe(401);
   });
 
   it("don't count a missing key (the page asking for one), and unlock after the hour", async () => {
@@ -102,9 +107,19 @@ describe("wrong admin keys", () => {
     for (let i = 0; i < 20; i++) expect(adminOnly(noKey)!.status).toBe(401);
     expect(adminOnly(from("7.7.7.7", KEY))).toBeNull();
     for (let i = 0; i < 10; i++) adminOnly(from("7.7.7.7", "guess"));
-    expect(adminOnly(from("7.7.7.7", KEY))!.status).toBe(429);
+    expect(adminOnly(from("7.7.7.7", "guess"))!.status).toBe(429);
     vi.advanceTimersByTime(60 * 60 * 1000 + 1000);
-    expect(adminOnly(from("7.7.7.7", KEY))).toBeNull();
-    vi.useRealTimers();
+    expect(adminOnly(from("7.7.7.7", "guess"))!.status).toBe(401);
+  });
+});
+
+describe("a server key that is too short", () => {
+  it("answers 503 and doesn't count against the visitor", async () => {
+    vi.resetModules();
+    vi.stubEnv("ADMIN_TOKEN", "too-short");
+    const { adminOnly } = await import("@/lib/admin");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const req = new Request("http://test", { headers: { "x-admin-token": "too-short" } });
+    for (let i = 0; i < 12; i++) expect(adminOnly(req)!.status).toBe(503);
   });
 });

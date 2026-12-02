@@ -26,17 +26,27 @@ function request(url: string, init: RequestInit = {}) {
 }
 
 type ListResult =
-  { kind: "ok"; items: Correction[] } | { kind: "auth" } | { kind: "error"; message?: string };
+  | { kind: "ok"; items: Correction[] }
+  | { kind: "auth"; message?: string }
+  | { kind: "error"; message?: string };
+
+/** The server's message for a refused request (too many wrong keys, a bad setup). */
+async function serverMessage(res: Response): Promise<string | undefined> {
+  const { error } = await res.json().catch(() => ({ error: undefined }));
+  return typeof error === "string" ? error : undefined;
+}
 
 async function fetchCorrections(): Promise<ListResult> {
   const res = await request("/api/corrections").catch(() => null);
-  if (res?.status === 401) return { kind: "auth" };
-  // Too many wrong keys: the server's message says how long to wait.
-  if (res?.status === 429) {
-    const { error } = await res.json().catch(() => ({ error: undefined }));
-    return { kind: "error", message: typeof error === "string" ? error : undefined };
+  if (res?.status === 401 || res?.status === 429) {
+    // A rejected key isn't kept, so reloading doesn't send it again (and count again).
+    try {
+      sessionStorage.removeItem(KEY_STORAGE);
+    } catch {}
+    // Too many wrong keys: the key form stays, with how long to wait.
+    return { kind: "auth", message: res.status === 429 ? await serverMessage(res) : undefined };
   }
-  if (!res?.ok) return { kind: "error" };
+  if (!res?.ok) return { kind: "error", message: res ? await serverMessage(res) : undefined };
   return { kind: "ok", items: (await res.json()).corrections };
 }
 
@@ -53,7 +63,7 @@ export default function CorrectionsPage() {
     setError(
       r.kind === "error"
         ? (r.message ?? "Could not load corrections. Refresh to try again.")
-        : null,
+        : (r.kind === "auth" && r.message) || null,
     );
   }, []);
 
@@ -76,7 +86,9 @@ export default function CorrectionsPage() {
     ).catch(() => null);
     if (!res?.ok) {
       setItems(before);
-      setError(`Could not ${action} that correction. Please try again.`);
+      // The server's reason for a refusal (say, too many wrong keys), else a retry.
+      const reason = res && res.status < 500 ? await serverMessage(res) : undefined;
+      setError(reason ?? `Could not ${action} that correction. Please try again.`);
     }
   }
 
@@ -111,7 +123,7 @@ export default function CorrectionsPage() {
                 setKeyInput("");
                 fetchCorrections().then((r) => {
                   apply(r);
-                  if (r.kind === "auth")
+                  if (r.kind === "auth" && !r.message)
                     setError("That key didn't work. Check the admin key and try again.");
                 });
               }}
