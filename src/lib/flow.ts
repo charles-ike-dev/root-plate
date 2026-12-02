@@ -19,7 +19,7 @@ export type FlowState = {
   step: Step;
   /**
    * The id of this flow's photo in the browser's photo store, or null with no photo.
-   * A new id for each photo, so tabs never share one by accident.
+   * A new id for each photo; only a duplicated tab (a copy of this flow) shares one.
    */
   photoId: string | null;
   detection: Detection | null;

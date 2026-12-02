@@ -56,19 +56,22 @@ export function useMealFlow() {
     setError(null);
   }, []);
 
-  useEffect(
-    () =>
-      connectHistory(
-        // Back or Forward: the request and any error belong to the step being left.
-        cancel,
-        (step) => {
-          // An analysis waiting for the photo would go ahead without it: stop it first.
-          cancel();
-          setError(step === "confirm" ? PHOTO_LOST.confirm : PHOTO_LOST.other);
-        },
-      ),
-    [cancel],
-  );
+  useEffect(() => {
+    const disconnect = connectHistory(
+      // Back or Forward: the request and any error belong to the step being left.
+      cancel,
+      (step) => {
+        // An analysis waiting for the photo would go ahead without it: stop it first.
+        cancel();
+        setError(step === "confirm" ? PHOTO_LOST.confirm : PHOTO_LOST.other);
+      },
+    );
+    // Leaving the page stops its request, so it can't move the flow on in the background.
+    return () => {
+      disconnect();
+      cancel();
+    };
+  }, [cancel]);
 
   /** Runs a request, cancelling any other. Only the latest request shows busy or errors. */
   async function run(label: string, work: (signal: AbortSignal) => Promise<(() => void) | void>) {

@@ -33,6 +33,12 @@ function endRewind() {
 /** Settles once a photo being restored after a refresh is back (or isn't coming). */
 let restoring: Promise<void> = Promise.resolve();
 const listeners = new Set<() => void>();
+/**
+ * Photos added in this page. Only these are deleted when the flow drops them: a photo
+ * restored after a refresh may also belong to a duplicated tab (which copies
+ * sessionStorage), so it is left for the daily clean-up instead.
+ */
+const ownPhotos = new Set<string>();
 
 function readEntry(state: unknown): Entry | null {
   const e = (state as Record<string, Entry> | null)?.[KEY];
@@ -92,7 +98,8 @@ function apply(action: FlowAction, mode: "push" | "replace" = "push") {
   // A flow without a photo (after a reset, or the questions from the start) shows none,
   // and a photo the flow no longer uses is deleted from the browser.
   set({ flow, photo: flow.photoId ? current().photo : photoView(null) });
-  if (before.photoId && before.photoId !== flow.photoId) void deletePhoto(before.photoId);
+  const dropped = before.photoId !== flow.photoId ? before.photoId : null;
+  if (dropped && ownPhotos.delete(dropped)) void deletePhoto(dropped);
   if (entry && flow.step !== entry.step) {
     const push = mode === "push";
     writeEntry({ step: flow.step, index: entry.index + (push ? 1 : 0) }, push);
@@ -110,6 +117,7 @@ const newId = () =>
 /** Starts a new flow with this photo and keeps the photo for a refresh. */
 export function startWithPhoto(file: File) {
   const photoId = newId();
+  ownPhotos.add(photoId);
   set({ photo: photoView(file) });
   apply({ type: "photo", photoId });
   void savePhoto(photoId, file);
