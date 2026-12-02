@@ -8,6 +8,7 @@ import {
   dispatchFlow,
   photoFile,
   resetFlow,
+  showStart,
   startQuestions as startNewQuestions,
   startWithPhoto,
   syncOnMount,
@@ -16,17 +17,9 @@ import {
 import { PHOTO_ERRORS, photoProblem } from "@/lib/photo-rules";
 import { resizeImage } from "@/lib/resize-image";
 import { buildDescription, type Answers } from "@/lib/questions";
+import { NOT_FOOD, PHOTO_LOST } from "./messages";
 import { sendFixes } from "./send-fixes";
 import type { NameFix } from "@/lib/schema";
-
-export const NOT_FOOD =
-  "We couldn't find any food in that photo. Try another one or answer our questions.";
-/** The photo couldn't be restored after a refresh: on confirm, and on any other step. */
-export const PHOTO_LOST = {
-  confirm: "We couldn't keep your photo when the page reloaded. Please add it again.",
-  other:
-    "We couldn't keep your photo when the page reloaded, so a new analysis will use the description only.",
-};
 
 /**
  * The analysis flow for the page: its state (see lib/flow-store.ts) plus the requests
@@ -206,6 +199,10 @@ export function useMealFlow() {
     reset: () => {
       cancel();
       resetFlow();
+    },
+    showStart: (section?: string) => {
+      cancel();
+      showStart(section);
     },
   };
 }

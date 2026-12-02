@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { BackToAnalysis } from "@/components/flow/BackToAnalysis";
 import type { Correction, CorrectionStatus } from "@/lib/corrections";
-import { Card, ErrorBanner, SiteHeader } from "@/components/ui";
+import { Card, ErrorBanner } from "@/components/ui";
+import { GuestHeader } from "@/components/shell/GuestHeader";
 import { Button } from "@/components/Button";
 import { ArrowRightIcon, BookIcon, CheckIcon, TrashIcon } from "@/components/icons";
 
@@ -74,7 +75,7 @@ export default function CorrectionsPage() {
 
   return (
     <>
-      <SiteHeader />
+      <GuestHeader />
       <main className="mx-auto w-full flex-1 animate-rise space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12">
         <BackToAnalysis />
         <div className="space-y-2">

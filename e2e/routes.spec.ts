@@ -1,13 +1,13 @@
 import path from "path";
 import { expect, test, type Page } from "@playwright/test";
-import { fakeApi } from "./fake-api";
+import { fakeApi, pickPhoto } from "./fake-api";
 
 const MEAL_PHOTO = path.join(__dirname, "fixtures", "meal.png");
 const START = /No photo\? Answer a few questions/;
 
 async function toResult(page: Page) {
   await page.goto("/");
-  await page.locator('input[type="file"]:not([capture])').setInputFiles(MEAL_PHOTO);
+  await pickPhoto(page, MEAL_PHOTO);
   await expect(page).toHaveURL(/\/analyse\/confirm$/);
   await page.getByRole("button", { name: "Yes, analyze it" }).click();
   await expect(page).toHaveURL(/\/analyse\/result$/);
@@ -137,7 +137,7 @@ test("a query string on arrival is kept", async ({ page }) => {
 test("leaving the flow resets the tab title", async ({ page }) => {
   await fakeApi(page);
   await toResult(page);
-  await page.getByRole("link", { name: "Corrections" }).click();
+  await page.goto("/admin/corrections");
   await expect(page).toHaveTitle("Corrections · Rootplate");
 });
 
@@ -153,7 +153,7 @@ test("Back from another page shows the step's title, not the first page's", asyn
   await fakeApi(page);
   // The first page loaded is / (its own title is the site's); the result came by pushState.
   await toResult(page);
-  await page.getByRole("link", { name: "Corrections" }).click();
+  await page.goto("/admin/corrections");
   await expect(page).toHaveTitle("Corrections · Rootplate");
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
@@ -164,7 +164,7 @@ test("Back to the page first loaded changes the step without reloading", async (
   await fakeApi(page);
   await page.goto("/");
   await page.evaluate(() => ((window as unknown as { marker: number }).marker = 1));
-  await page.locator('input[type="file"]:not([capture])').setInputFiles(MEAL_PHOTO);
+  await pickPhoto(page, MEAL_PHOTO);
   await expect(page).toHaveURL(/\/analyse\/confirm$/);
   await page.goBack();
   await expect(page.getByRole("button", { name: START })).toBeVisible();
@@ -188,7 +188,7 @@ test("the questions URL opened later keeps the meal in progress and shows the st
 test("Back to analysis on Corrections returns to the meal's step", async ({ page }) => {
   await fakeApi(page);
   await toResult(page);
-  await page.getByRole("link", { name: "Corrections" }).click();
+  await page.goto("/admin/corrections");
   await page.getByRole("link", { name: "Back to analysis" }).click();
   await expect(page).toHaveURL(/\/analyse\/result$/);
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
@@ -207,7 +207,7 @@ test("after a refresh, Back shows the previous step's title", async ({ page }) =
 test("a link back into the flow never paints the step it left on", async ({ page }) => {
   await fakeApi(page);
   await toResult(page);
-  await page.getByRole("link", { name: "Corrections" }).click();
+  await page.goto("/admin/corrections");
   await expect(page).toHaveURL(/\/admin\/corrections$/);
   // Check every frame from the click on: the old result must never be visible.
   await page.evaluate(() => {
@@ -233,7 +233,7 @@ test("Back to analysis works after Corrections was refreshed, and Ctrl-click kee
 }) => {
   await fakeApi(page);
   await toResult(page);
-  await page.getByRole("link", { name: "Corrections" }).click();
+  await page.goto("/admin/corrections");
   await expect(page).toHaveURL(/\/admin\/corrections$/);
   await page.reload();
   const back = page.getByRole("link", { name: "Back to analysis" });
@@ -257,7 +257,7 @@ test("Back to analysis after a refresh of Corrections returns to questions in pr
   await page.getByRole("radio", { name: "Dinner", exact: true }).click();
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByText("Question 2 of")).toBeVisible();
-  await page.getByRole("link", { name: "Corrections" }).click();
+  await page.goto("/admin/corrections");
   await expect(page).toHaveURL(/\/admin\/corrections$/);
   await page.reload();
   await page.getByRole("link", { name: "Back to analysis" }).click();
@@ -271,7 +271,7 @@ test("Back to analysis from Corrections opened first returns to the meal, not ou
   await fakeApi(page);
   await page.goto("/admin/corrections");
   await page.getByRole("banner").getByRole("link").first().click();
-  await page.locator('input[type="file"]:not([capture])').setInputFiles(MEAL_PHOTO);
+  await pickPhoto(page, MEAL_PHOTO);
   await expect(page).toHaveURL(/\/analyse\/confirm$/);
   await page.goBack();
   await page.goBack();
@@ -290,7 +290,7 @@ test("Back to analysis resumes questions in progress after / was opened in betwe
   await page.getByRole("radio", { name: "Dinner", exact: true }).click();
   await page.getByRole("button", { name: "Next" }).click();
   await page.goto("/");
-  await page.getByRole("link", { name: "Corrections" }).click();
+  await page.goto("/admin/corrections");
   await expect(page).toHaveURL(/\/admin\/corrections$/);
   await page.reload();
   await page.getByRole("link", { name: "Back to analysis" }).click();
@@ -302,7 +302,7 @@ test("Back to analysis resumes the meal even after / was opened in between", asy
   await fakeApi(page);
   await toResult(page);
   await page.goto("/");
-  await page.getByRole("link", { name: "Corrections" }).click();
+  await page.goto("/admin/corrections");
   await expect(page).toHaveURL(/\/admin\/corrections$/);
   await page.reload();
   await page.getByRole("link", { name: "Back to analysis" }).click();

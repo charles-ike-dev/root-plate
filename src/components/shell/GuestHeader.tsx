@@ -1,0 +1,96 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { MouseEvent } from "react";
+import { SIGN_IN_READY } from "@/lib/site";
+import { Wordmark } from "@/components/Wordmark";
+import { InfoIcon } from "@/components/icons";
+
+/** Pages where the header shows no "Sign in" (the owner's rule): the auth pages. */
+const AUTH_PATHS = ["/sign-in", "/sign-up", "/reset-password"];
+
+/**
+ * The desktop navigation. "How it works" and "About the estimates" point at the start
+ * page's own sections until the landing page (ticket 56) has its own.
+ */
+export const NAV = [
+  { href: "/", label: "Analyse a meal" },
+  { href: "/#how-it-works", label: "How it works" },
+  { href: "/#about-the-estimates", label: "About the estimates" },
+] as const;
+
+/** Whether the header offers "Sign in" on this page. */
+export function showSignIn(pathname: string, ready = SIGN_IN_READY): boolean {
+  return ready && !AUTH_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
+const focus =
+  "rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+
+/**
+ * The guest header, from Header/Mobile (56px: wordmark, "Sign in" and an info button)
+ * and Header/Desktop (72px in the 1200px container: wordmark, navigation, "Sign in").
+ * Inside the analysis flow, links to its own pages go through `onFlowLink`, so the
+ * flow moves its steps itself (see lib/flow-store.ts); elsewhere they are plain links.
+ */
+export function GuestHeader({ onFlowLink }: { onFlowLink?: (href: string) => void }) {
+  const pathname = usePathname();
+  const inAnalysis = pathname === "/" || pathname.startsWith("/analyse");
+  const flowLink = (href: string) => ({
+    href,
+    onClick: onFlowLink
+      ? (e: MouseEvent) => {
+          // A modified click (new tab or window) keeps the plain link.
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+          e.preventDefault();
+          onFlowLink(href);
+        }
+      : undefined,
+  });
+
+  return (
+    // The heights include the bottom border, as Figma draws it inside the frame.
+    <header className="sticky top-0 z-10 h-14 border-b border-line bg-bg lg:h-18">
+      <div className="mx-auto flex h-full w-full max-w-page items-center justify-between gap-14 px-4 lg:px-8 xl:px-0">
+        <Link {...flowLink("/")} className={`flex items-center ${focus}`}>
+          <Wordmark variant="quiet" className="text-wordmark text-brand lg:text-wordmark-lg" />
+        </Link>
+        <nav aria-label="Main" className="hidden flex-1 items-center gap-8 lg:flex">
+          {NAV.map(({ href, label }) => {
+            const current = href === "/" && inAnalysis;
+            return (
+              <Link
+                key={href}
+                {...flowLink(href)}
+                aria-current={current ? "page" : undefined}
+                className={`${focus} ${
+                  current ? "text-label text-ink" : "text-body-m text-muted hover:text-ink"
+                }`}
+              >
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="flex items-center gap-2">
+          {showSignIn(pathname) && (
+            <Link
+              href="/sign-in"
+              className={`text-small-b text-brand-strong lg:text-label lg:text-ink ${focus}`}
+            >
+              Sign in
+            </Link>
+          )}
+          <Link
+            {...flowLink("/#about-the-estimates")}
+            aria-label="About the estimates"
+            className={`grid size-10 place-items-center rounded-xl text-ink hover:bg-surface-2 lg:hidden ${focus}`}
+          >
+            <InfoIcon className="size-5" />
+          </Link>
+        </div>
+      </div>
+    </header>
+  );
+}

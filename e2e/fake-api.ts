@@ -1,4 +1,4 @@
-import type { Page, Request } from "@playwright/test";
+import { expect, type Page, type Request } from "@playwright/test";
 import type { Analysis, Detection } from "@/lib/schema";
 
 /** Saved answers that match the schemas in src/lib/schema.ts. */
@@ -77,4 +77,13 @@ export async function fakeApi(
     });
   }
   return calls;
+}
+
+/**
+ * Picks a photo with the plain upload input, once the page has hydrated: a file chosen
+ * before React is listening would be lost. Takes a path or a file payload.
+ */
+export async function pickPhoto(page: Page, file: Parameters<Page["setInputFiles"]>[1]) {
+  await expect(page.locator("main[data-ready]")).toBeAttached();
+  await page.locator('input[type="file"]:not([capture])').setInputFiles(file);
 }

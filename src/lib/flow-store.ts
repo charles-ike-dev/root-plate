@@ -265,6 +265,16 @@ function urlFollows() {
   }
 }
 
+/** Shows the start (the meal kept, as Back would), scrolled to one of its sections. */
+export function showStart(section?: string) {
+  apply({ type: "go", step: "start" });
+  if (section) {
+    requestAnimationFrame(() =>
+      document.getElementById(section)?.scrollIntoView({ behavior: "smooth" }),
+    );
+  }
+}
+
 /** Starts the questions as a new meal. */
 export const startQuestions = () => apply({ type: "start-questions", id: newId() });
 

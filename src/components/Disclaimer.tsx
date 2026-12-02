@@ -1,8 +1,8 @@
 import { InfoIcon } from "./icons";
 
-export function Disclaimer({ className = "" }: { className?: string }) {
+export function Disclaimer({ className = "", id }: { className?: string; id?: string }) {
   return (
-    <p className={`flex gap-2 text-caption leading-relaxed text-muted ${className}`}>
+    <p id={id} className={`flex gap-2 text-caption leading-relaxed text-muted ${className}`}>
       <InfoIcon className="mt-px size-4 shrink-0" />
       <span>
         Estimates for general information only. Calories from photos can be off by 20 to 40 percent.

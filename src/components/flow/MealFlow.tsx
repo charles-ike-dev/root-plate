@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { STEP_TITLES, stepFromPath } from "@/lib/flow";
 import { SITE_TITLE, TITLE_SUFFIX } from "@/lib/site";
 import { Disclaimer } from "@/components/Disclaimer";
-import { ErrorBanner, SiteHeader } from "@/components/ui";
+import { ErrorBanner } from "@/components/ui";
+import { GuestHeader } from "@/components/shell/GuestHeader";
 import { AnalysingStep } from "./AnalysingStep";
 import { ConfirmStep } from "./ConfirmStep";
 import { QuestionsStep } from "./QuestionsStep";
@@ -58,11 +59,15 @@ export function MealFlow() {
   return (
     <>
       {/* The logo starts again, cancelling a request in progress. */}
-      <SiteHeader onHome={m.reset} />
+      <GuestHeader
+        onFlowLink={(href) => (href === "/" ? m.reset() : m.showStart(href.split("#")[1]))}
+      />
       {/* One column: full width with a 16px gutter on phones, 560px from tablets up.
           Wider, two-column desktop screens come with their redesigns (tickets 18–23). */}
       <main
         aria-busy={waiting || undefined}
+        // Set once React has hydrated the page, so browser tests know it responds.
+        data-ready={hydrated || undefined}
         className="mx-auto w-full flex-1 space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12"
       >
         {waiting ? (
@@ -126,7 +131,12 @@ export function MealFlow() {
               />
             )}
 
-            {step !== "result" && <Disclaimer className="mx-auto max-w-lg justify-center pt-4" />}
+            {step !== "result" && (
+              <Disclaimer
+                id="about-the-estimates"
+                className="mx-auto max-w-lg scroll-mt-24 justify-center pt-4"
+              />
+            )}
           </>
         )}
       </main>
