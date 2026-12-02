@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import {
   STEPS,
   STEP_PATHS,
+  canShow,
   flowReducer,
   initialFlow,
   stepFromPath,
@@ -122,8 +123,19 @@ function current(): Snapshot {
 
 /** The step of the meal in progress (in memory, else saved), for links back to it. */
 export function resumeStep(): FlowState["step"] | null {
-  return snapshot?.flow.step ?? loadFlow()?.step ?? null;
+  const meal = snapshot?.flow ?? loadFlow();
+  if (!meal) return null;
+  if (meal.step !== "start") return meal.step;
+  // Shown at the start only because of a URL ("/" opened again): its furthest step.
+  const furthest = (["result", "review", "confirm"] as const).find((s) => canShow(s, meal));
+  return furthest ?? (Object.keys(meal.answers).length ? "questions" : null);
 }
+
+/** Set when the flow left the screen for another page of this app (a client navigation). */
+let leftFlow = false;
+
+/** Whether the page before this one, in this tab, was the flow (so Back returns to it). */
+export const cameFromFlow = () => leftFlow;
 
 /**
  * Called by the flow's layout effect when it is on screen again after another page
@@ -142,7 +154,8 @@ export function syncOnMount(): boolean {
 function hasMeal(flow: FlowState | null): boolean {
   return (
     !!flow &&
-    (!!flow.photoId || !!flow.detection || !!flow.analysis || Object.keys(flow.answers).length > 0)
+    // A photo that wasn't food (or wasn't checked) isn't a meal in progress.
+    (!!flow.detection?.isFood || !!flow.analysis || Object.keys(flow.answers).length > 0)
   );
 }
 
@@ -287,6 +300,7 @@ export function connectHistory(
   onTraverse: () => void,
   onPhotoLost: (step: FlowState["step"]) => void,
 ) {
+  leftFlow = false;
   const flow = current().flow;
   // A meal opened from a URL (the questions, directly) is saved, so a refresh keeps it.
   saveFlow(flow);
@@ -377,6 +391,7 @@ export function connectHistory(
     // The meal and its photo stay in memory (storage may not have kept them); the next
     // mount works out the step from the URL again (see syncOnMount).
     remount = true;
+    leftFlow = true;
     removeEventListener("popstate", onPop);
     entry = null;
     rewinding = false;
