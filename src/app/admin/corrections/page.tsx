@@ -67,11 +67,11 @@ export default function CorrectionsPage() {
         ? request(url, { method: "DELETE" }, key)
         : request(url, { method: "PATCH", body: JSON.stringify({ status: "approved" }) }, key)
     ).catch(() => null);
-    inFlight.current--;
     // A refusal of a key replaced since (the admin typed a new one) is just a failure;
     // one already forgotten (another action was refused first) still asks for the key.
     // A 429 is about the key only with the server's message (not a proxy's page).
     const message = res?.status === 429 ? await serverMessage(res) : undefined;
+    inFlight.current--; // only now: the answer is all in
     const now = readKey();
     if ((res?.status === 401 || message) && (now === key || now === "")) {
       // The key stopped working (changed on the server, or locked out): ask for it again.

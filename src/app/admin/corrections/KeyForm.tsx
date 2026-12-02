@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui";
 import { Button } from "@/components/Button";
 import { TextField } from "@/components/TextField";
-import { isSendableKey } from "@/lib/admin-key";
+import { isSendableKey, MIN_ADMIN_KEY_LENGTH } from "@/lib/admin-key";
 import { fetchCorrections, saveKey, type ListResult } from "./admin-client";
 
 /** Asks for the admin key and checks it by loading the list (one try at a time). */
@@ -36,6 +36,13 @@ export function KeyForm({
           if (!isSendableKey(key)) {
             onError(
               "That key has characters that can't be sent (say, a curly quote or dash). Type it again.",
+            );
+            return;
+          }
+          // Too short to be right: not sent, so it doesn't count as a wrong key.
+          if (key.length < MIN_ADMIN_KEY_LENGTH) {
+            onError(
+              `That key is too short: the admin key has at least ${MIN_ADMIN_KEY_LENGTH} characters.`,
             );
             return;
           }

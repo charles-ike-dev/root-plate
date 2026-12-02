@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import { adminLockout, recordAdminFailure } from "./rate-limit";
-import { isSendableKey } from "./admin-key";
+import { isSendableKey, MIN_ADMIN_KEY_LENGTH } from "./admin-key";
 
 /**
  * Admin access for reviewing corrections. Set ADMIN_TOKEN (at least 32 characters) in
@@ -10,8 +10,7 @@ import { isSendableKey } from "./admin-key";
  * production won't start (see src/instrumentation.ts).
  * Replacing the key with an admin role on the account is ROO-33 (43).
  */
-/** The shortest admin key accepted. */
-export const MIN_ADMIN_KEY_LENGTH = 32;
+export { MIN_ADMIN_KEY_LENGTH };
 const MIN_DISTINCT_CHARACTERS = 8;
 
 /**

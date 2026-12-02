@@ -22,12 +22,11 @@ export function CorrectionList({
 
   return (
     <>
-      <div role="tablist" className="flex gap-2">
+      <div role="group" aria-label="Show" className="flex gap-2">
         {(["pending", "approved"] as const).map((t) => (
           <Button
             key={t}
-            role="tab"
-            aria-selected={tab === t}
+            aria-pressed={tab === t}
             variant={tab === t ? "secondary" : "ghost"}
             size="small"
             onClick={() => onTab(t)}

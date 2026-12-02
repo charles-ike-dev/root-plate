@@ -3,11 +3,11 @@ import { E2E_ADMIN_KEY as KEY } from "./fake-api";
 
 test("wrong admin keys after 10 from one address get a 429; the right key always works", async ({
   request,
-}) => {
-  // A fresh address for each run (about 65,000 to pick from), so earlier runs and
-  // repeats against the same server, and other tests, never share its count.
-  const octet = () => Math.floor(Math.random() * 254) + 1;
-  const ip = `198.18.${octet()}.${octet()}`;
+}, testInfo) => {
+  // A fresh address for each run (about 32,000 per project, and the two projects never
+  // share one), so earlier runs and repeats against the same server never share a count.
+  const octet = (from: number) => from + Math.floor(Math.random() * 127);
+  const ip = `198.18.${octet(testInfo.project.name === "mobile" ? 1 : 128)}.${octet(1)}`;
   const get = (key: string) =>
     request.get("/api/corrections", { headers: { "x-admin-token": key, "x-forwarded-for": ip } });
 
