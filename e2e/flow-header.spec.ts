@@ -89,3 +89,12 @@ test("a double tap on Close starts again and nothing else", async ({ page }) => 
   await page.waitForTimeout(700);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
+
+test("the header's buttons work straight after the page loads", async ({ page }) => {
+  await fakeApi(page);
+  await page.goto("/analyse/questions");
+  await expect(page.locator("main[data-ready]")).toBeAttached();
+  // No waiting: the double-tap guard must not swallow a first tap.
+  await page.getByRole("banner").getByRole("button", { name: "Close and start again" }).click();
+  await expect(page.getByRole("button", { name: START })).toBeVisible();
+});

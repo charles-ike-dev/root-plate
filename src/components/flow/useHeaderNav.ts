@@ -17,7 +17,9 @@ export function useHeaderNav(flow: FlowState, cancel: () => void) {
   const [questionsKey, setQuestionsKey] = useState(0);
   // When the flow header's Back or Close last left a step. The guest header's wordmark
   // and info link appear where those buttons were, so a quick second tap must not count.
-  const backAt = useRef(0);
+  // Never at first: performance.now() counts from the page load, so 0 would ignore any
+  // tap in the first moments after it.
+  const backAt = useRef(-Infinity);
   const tooSoon = () => performance.now() - backAt.current < GHOST_TAP_MS;
 
   return {
