@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import type { FlowState } from "@/lib/flow";
 import { dispatchFlow, resetFlow, showStart, stepBack } from "@/lib/flow-store";
+import { findSection } from "@/lib/sections";
 
 /** How long after the flow header's Back or Close a guest-header tap counts as part of it. */
 const GHOST_TAP_MS = 600;
@@ -66,7 +67,7 @@ export function useHeaderNav(flow: FlowState, cancel: () => void) {
       const section = href.split("#")[1];
       // Only leaving a step cancels its request or clears its error; on the start
       // itself (say, a photo check running) a section link just scrolls.
-      const scrollsOnly = !!section && !!document.getElementById(section);
+      const scrollsOnly = !!section && !!findSection(section);
       if (!scrollsOnly && flow.step !== "start") cancel();
       showStart(section);
     },

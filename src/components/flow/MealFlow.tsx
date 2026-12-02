@@ -8,6 +8,7 @@ import { Disclaimer } from "@/components/Disclaimer";
 import { ErrorBanner } from "@/components/ui";
 import { FlowHeader } from "@/components/shell/FlowHeader";
 import { GuestHeader } from "@/components/shell/GuestHeader";
+import { SiteFooter } from "@/components/shell/SiteFooter";
 import { QUESTIONS } from "@/lib/questions";
 import { AnalysingStep } from "./AnalysingStep";
 import { ConfirmStep } from "./ConfirmStep";
@@ -170,15 +171,12 @@ export function MealFlow() {
               />
             )}
 
-            {step !== "result" && (
-              <Disclaimer
-                id="about-the-estimates"
-                className="mx-auto max-w-lg scroll-mt-24 justify-center pt-4"
-              />
-            )}
+            {/* Inside the content on phones and tablets; the footer shows it on desktop. */}
+            {step !== "result" && <Disclaimer className="pt-4 lg:hidden" />}
           </>
         )}
       </main>
+      <SiteFooter />
     </>
   );
 }

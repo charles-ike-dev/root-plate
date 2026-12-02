@@ -5,6 +5,7 @@ import { BackToAnalysis } from "@/components/flow/BackToAnalysis";
 import type { Correction, CorrectionStatus } from "@/lib/corrections";
 import { Card, ErrorBanner } from "@/components/ui";
 import { GuestHeader } from "@/components/shell/GuestHeader";
+import { SiteFooter } from "@/components/shell/SiteFooter";
 import { Button } from "@/components/Button";
 import { ArrowRightIcon, BookIcon, CheckIcon, TrashIcon } from "@/components/icons";
 
@@ -218,6 +219,7 @@ export default function CorrectionsPage() {
           </>
         )}
       </main>
+      <SiteFooter />
     </>
   );
 }

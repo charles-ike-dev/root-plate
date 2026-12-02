@@ -11,6 +11,7 @@ import {
   type FlowState,
 } from "./flow";
 import { clearFlow, loadFlow, saveFlow } from "./flow-storage";
+import { findSection } from "./sections";
 import {
   finishDrops,
   holdPhoto,
@@ -270,7 +271,7 @@ function urlFollows() {
 /** Shows the start (the meal kept, as Back would), scrolled to one of its sections. */
 export function showStart(section?: string) {
   // A section already on screen (the result's own disclaimer, say): just scroll to it.
-  if (section && document.getElementById(section)) return scrollToSection(section);
+  if (section && findSection(section)) return scrollToSection(section);
   const was = getFlow().step;
   // One scroll only: to the section if there is one, else to the top.
   apply({ type: "go", step: "start" }, "push", !section);
@@ -280,7 +281,7 @@ export function showStart(section?: string) {
 
 /** Scrolls to a section of the page once the step on screen has rendered it. */
 function scrollToSection(id: string) {
-  requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: motion() }));
+  requestAnimationFrame(() => findSection(id)?.scrollIntoView({ behavior: motion() }));
 }
 
 /** Smooth scrolling, unless the person asked for reduced motion. */
@@ -380,7 +381,7 @@ export function connectHistory(
       // from the address so it can't go stale (a refresh restores the scroll position
       // instead). Any other hash is left alone.
       requestAnimationFrame(() => {
-        const section = document.getElementById(id);
+        const section = findSection(id);
         if (!section) return;
         section.scrollIntoView({ behavior: motion() });
         // (Without Next.js's own keys, so its router takes the new address too.)

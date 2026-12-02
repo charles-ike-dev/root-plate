@@ -5,6 +5,7 @@ import { resetStore } from "@/lib/flow-store";
 import { Button } from "@/components/Button";
 import { ErrorBanner } from "@/components/ui";
 import { GuestHeader } from "@/components/shell/GuestHeader";
+import { SiteFooter } from "@/components/shell/SiteFooter";
 
 /**
  * If the flow breaks while rendering (say, a saved flow from an older version of the
@@ -49,6 +50,7 @@ export class FlowErrorBoundary extends Component<{ children: ReactNode }, { fail
             Start again
           </Button>
         </main>
+        <SiteFooter />
       </>
     );
   }
