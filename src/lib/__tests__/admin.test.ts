@@ -164,6 +164,8 @@ describe("a key that is long but not random", () => {
     expect(adminKeyProblem()).toMatch(/random/);
     vi.stubEnv("ADMIN_TOKEN", "abcdefgh".repeat(4));
     expect(adminKeyProblem()).toMatch(/random/);
+    vi.stubEnv("ADMIN_TOKEN", "abcdefghijklmnopq".repeat(2));
+    expect(adminKeyProblem()).toMatch(/random/);
     vi.stubEnv("ADMIN_TOKEN", "0123456789abcdef".repeat(2) + "x");
     expect(adminKeyProblem()).toBeNull();
   });

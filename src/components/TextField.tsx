@@ -65,7 +65,7 @@ export function TextField({
             type="button"
             onClick={() => setShown((s) => !s)}
             aria-controls={inputId}
-            aria-label={`${shown ? "Hide" : "Show"} ${typeof label === "string" ? label.toLowerCase() : "password"}`}
+            aria-label={`${shown ? "Hide" : "Show"} ${typeof label === "string" ? label : "password"}`}
             disabled={input.disabled}
             className="absolute inset-y-2 right-2 rounded-lg px-3 text-small-b text-brand-strong transition hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
           >

@@ -68,11 +68,12 @@ export async function fetchCorrections(): Promise<ListResult> {
 async function loadList(): Promise<ListResult> {
   const key = readKey();
   const res = await request("/api/corrections", {}, key).catch(() => null);
-  if (res?.status === 401 || res?.status === 429) {
-    // (A 429 only ever answers a wrong key: the right one always works.)
+  // Too many wrong keys (429, with the server's message; the right key always works):
+  // the key form stays, with that message. A 429 without one is a proxy's: an error.
+  const message = res?.status === 429 ? await serverMessage(res) : undefined;
+  if (res?.status === 401 || message) {
     forgetKey(key);
-    // Too many wrong keys: the key form stays, with the server's message.
-    return { kind: "auth", message: res.status === 429 ? await serverMessage(res) : undefined };
+    return { kind: "auth", message };
   }
   if (!res?.ok) return { kind: "error", message: res ? await serverMessage(res) : undefined };
   // A reply without a list (a proxy's page, a fake in tests) is an error, not a crash.
