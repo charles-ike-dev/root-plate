@@ -107,6 +107,8 @@ test("a refresh keeps the result and the photo, and the photo is sent again", as
 });
 
 test("Back and Forward move between steps, and a refresh keeps answers", async ({ page }) => {
+  // Two full sets of answers and several reloads: slow on a busy CI runner.
+  test.slow();
   await fakeApi(page);
   await page.goto("/");
   await page.getByRole("button", { name: /No photo\? Answer a few questions/ }).click();
@@ -149,7 +151,7 @@ test("coming back from another page shows the step of the entry landed on", asyn
   await expectResult(page, "Harira");
 
   await page.getByRole("link", { name: "Corrections" }).click();
-  await expect(page).toHaveURL(/\/corrections$/);
+  await expect(page).toHaveURL(/\/admin\/corrections$/);
   // Two entries back from Corrections is the Review step, not the result.
   await page.evaluate(() => history.go(-2));
   await expect(page.getByRole("heading", { name: "Here's what we understood" })).toBeVisible();
@@ -199,7 +201,8 @@ test("Back from the confirm screen cancels the analysis in progress", async ({ p
   await answered;
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
   await expect(page.getByRole("heading", { name: "Harira" })).toHaveCount(0);
-  await expect(page.getByRole("alert").filter({ hasText: /./ })).toHaveCount(0);
+  // (Error banners are in main; Next's route announcer reads out the new tab title.)
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
 });
 
 test("a photo lost on refresh sends the person back to add it again", async ({ page }) => {

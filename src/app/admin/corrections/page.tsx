@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import { BackToAnalysis } from "@/components/flow/BackToAnalysis";
 import type { Correction, CorrectionStatus } from "@/lib/corrections";
 import { Card, ErrorBanner, SiteHeader } from "@/components/ui";
 import { Button } from "@/components/Button";
-import { ArrowLeftIcon, ArrowRightIcon, BookIcon, CheckIcon, TrashIcon } from "@/components/icons";
+import { ArrowRightIcon, BookIcon, CheckIcon, TrashIcon } from "@/components/icons";
 
 const KEY_STORAGE = "rootplate-admin-key";
 
@@ -75,14 +75,8 @@ export default function CorrectionsPage() {
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto w-full max-w-2xl flex-1 animate-rise space-y-6 px-4 pb-16 pt-8 sm:pt-12">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-small font-medium text-muted hover:text-ink"
-        >
-          <ArrowLeftIcon className="size-4" />
-          Back to analysis
-        </Link>
+      <main className="mx-auto w-full flex-1 animate-rise space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12">
+        <BackToAnalysis />
         <div className="space-y-2">
           <h1 className="text-h1">Corrections</h1>
           <p className="leading-relaxed text-muted">

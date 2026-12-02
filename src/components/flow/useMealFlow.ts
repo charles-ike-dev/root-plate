@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ApiError, GENERIC_ERROR, analyzeMeal, describePhoto, isAbort } from "@/lib/api-client";
 import {
@@ -10,6 +10,7 @@ import {
   resetFlow,
   startQuestions as startNewQuestions,
   startWithPhoto,
+  syncOnMount,
   useFlowSnapshot,
 } from "@/lib/flow-store";
 import { PHOTO_ERRORS, photoProblem } from "@/lib/photo-rules";
@@ -48,6 +49,14 @@ export function useMealFlow() {
     request.current = null;
     setBusy(null);
     setError(null);
+  }, []);
+
+  // Before the paint: the step for the URL when the flow is back on screen. The store's
+  // subscription only comes back in a passive effect, so a changed step is rendered
+  // here (a layout-effect update renders before the paint, reading the new snapshot).
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useLayoutEffect(() => {
+    if (syncOnMount()) rerender();
   }, []);
 
   useEffect(() => {

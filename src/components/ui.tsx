@@ -22,7 +22,8 @@ export function SiteHeader({ onHome }: { onHome?: () => void }) {
   const logo = <Wordmark variant="quiet" className="text-wordmark text-brand" />;
   return (
     <header className="sticky top-0 z-10 border-b border-line/70 bg-bg/80 backdrop-blur">
-      <div className="mx-auto flex h-16 w-full max-w-2xl items-center justify-between px-4">
+      {/* The desktop frames' 1200px content width, with a gutter until it fits. */}
+      <div className="mx-auto flex h-16 w-full max-w-page items-center justify-between px-4 sm:px-6 xl:px-0">
         {onHome ? (
           <button type="button" onClick={onHome} className="flex items-center rounded-xl">
             {logo}
@@ -33,7 +34,7 @@ export function SiteHeader({ onHome }: { onHome?: () => void }) {
           </Link>
         )}
         <Link
-          href="/corrections"
+          href="/admin/corrections"
           className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-small font-medium text-muted transition hover:bg-surface-2 hover:text-ink"
         >
           <BookIcon className="size-4" />

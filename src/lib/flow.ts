@@ -12,6 +12,30 @@ import { QUESTIONS, buildDescription, hasFoodInfo, isAnswered, type Answers } fr
 export const STEPS = ["start", "confirm", "questions", "review", "result"] as const;
 export type Step = (typeof STEPS)[number];
 
+/** Each step's URL. The pages live in src/app/(flow); "start" is the home page. */
+export const STEP_PATHS: Record<Step, string> = {
+  start: "/",
+  confirm: "/analyse/confirm",
+  questions: "/analyse/questions",
+  review: "/analyse/review",
+  result: "/analyse/result",
+};
+
+/** Each step's tab title (with " · Rootplate" after it); the start uses the site's title. */
+export const STEP_TITLES: Record<Step, string | null> = {
+  start: null,
+  confirm: "Confirm your meal",
+  questions: "About your meal",
+  review: "Check your answers",
+  result: "Your results",
+};
+
+/** The step a URL path shows, or null for a page outside the flow. */
+export function stepFromPath(path: string): Step | null {
+  const clean = path.length > 1 ? path.replace(/\/+$/, "") : path;
+  return STEPS.find((s) => STEP_PATHS[s] === clean) ?? null;
+}
+
 /** Shown after a re-analysis with corrected names: only "saved" when the server saved them. */
 export type CorrectionNote = "saved" | "partly-saved" | "not-saved";
 
