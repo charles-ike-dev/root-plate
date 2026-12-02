@@ -1,4 +1,19 @@
-import { isAllowedType } from "./photo-rules";
+import { PHOTO_ERRORS, isAllowedType, photoProblem } from "./photo-rules";
+
+/**
+ * The photo to upload, or the reason it can't be used. Resized first: that also
+ * converts readable images of other types (HEIC, AVIF, a GIF's first frame) to JPEG.
+ * Then checked, so a photo that can't be used is never uploaded.
+ */
+export async function photoForUpload(file: File): Promise<File | string> {
+  let small: File;
+  try {
+    small = await resizeImage(file);
+  } catch {
+    return photoProblem({ type: file.type, size: 0 }) ?? PHOTO_ERRORS.unreadable;
+  }
+  return photoProblem(small) ?? small;
+}
 
 /**
  * Prepares a photo in the browser before upload: phone photos are often larger

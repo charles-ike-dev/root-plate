@@ -6,7 +6,9 @@ import { STEP_TITLES, stepFromPath } from "@/lib/flow";
 import { SITE_TITLE, TITLE_SUFFIX } from "@/lib/site";
 import { Disclaimer } from "@/components/Disclaimer";
 import { ErrorBanner } from "@/components/ui";
+import { FlowHeader } from "@/components/shell/FlowHeader";
 import { GuestHeader } from "@/components/shell/GuestHeader";
+import { QUESTIONS } from "@/lib/questions";
 import { AnalysingStep } from "./AnalysingStep";
 import { ConfirmStep } from "./ConfirmStep";
 import { QuestionsStep } from "./QuestionsStep";
@@ -17,6 +19,24 @@ import { useMealFlow } from "./useMealFlow";
 
 const noSubscribe = () => () => {};
 
+/** Moves focus to the new screen once it has rendered (keyboard and screen readers). */
+const focusMain = () =>
+  requestAnimationFrame(() => document.getElementById("main")?.focus({ preventScroll: true }));
+
+/** The flow header's title for a step, or null where the standard header shows. */
+function flowHeaderTitle(step: string, questionIndex: number | null, analyzing: boolean) {
+  if (analyzing) return null;
+  if (step === "confirm") return "Confirm your meal";
+  if (step === "questions") {
+    // null: the question isn't known yet (the saved flow is still loading).
+    return questionIndex === null
+      ? "Questions"
+      : `Question ${questionIndex + 1} of ${QUESTIONS.length}`;
+  }
+  if (step === "review") return "Review your answers";
+  return null;
+}
+
 /** The analysis flow: one screen per step (see lib/flow.ts for the steps). */
 export function MealFlow() {
   const m = useMealFlow();
@@ -24,6 +44,8 @@ export function MealFlow() {
   const preview = m.photo?.url ?? null;
   // A full-screen wait while the meal is analyzed (a re-analysis keeps the result visible).
   const analyzing = !!m.busy && (step === "confirm" || step === "review");
+  // Phones and tablets show the flow header on these steps (not while analysing, whose
+  // frame has the standard header); desktop keeps the guest header.
   // The server renders the empty flow, so on a step's own URL (say, a refreshed result)
   // the main area waits for the browser's saved flow instead of flashing the start.
   const hydrated = useSyncExternalStore(
@@ -34,6 +56,11 @@ export function MealFlow() {
   const pathname = usePathname();
   const pathStep = stepFromPath(pathname);
   const waiting = !hydrated && pathStep !== null && pathStep !== "start";
+  // While waiting, the URL's step picks the header, so it doesn't swap after loading.
+  // (The question number isn't known yet while waiting: just "Questions" until then.)
+  const flowTitle = waiting
+    ? flowHeaderTitle(pathStep, null, false)
+    : flowHeaderTitle(step, m.flow.questionIndex, analyzing);
   const titleStep = waiting ? pathStep : step;
 
   // Steps change the URL without loading a page, so the tab title follows here. History
@@ -58,19 +85,28 @@ export function MealFlow() {
 
   return (
     <>
-      {/* The logo starts again, cancelling a request in progress. */}
-      <GuestHeader
-        onFlowLink={(href, from) =>
-          from === "wordmark" ? m.reset() : m.showStart(href.split("#")[1])
-        }
-      />
+      {flowTitle && (
+        <FlowHeader
+          title={flowTitle}
+          // Focus moves on only when the step changes (Back and Close then go away).
+          onBack={() => m.back() && focusMain()}
+          onClose={() => m.close() && focusMain()}
+          className="lg:hidden"
+        />
+      )}
+      {/* The logo starts again, cancelling a request in progress; a tap right after
+          the flow header's Back or Close is ignored (see headerLink). */}
+      <GuestHeader className={flowTitle ? "max-lg:hidden" : ""} onFlowLink={m.headerLink} />
       {/* One column: full width with a 16px gutter on phones, 560px from tablets up.
           Wider, two-column desktop screens come with their redesigns (tickets 18–23). */}
       <main
+        id="main"
+        // Takes focus after the header's Back or Close, whose buttons may go away.
+        tabIndex={-1}
         aria-busy={waiting || undefined}
         // Set once React has hydrated the page, so browser tests know it responds.
         data-ready={hydrated || undefined}
-        className="mx-auto w-full flex-1 space-y-6 px-4 pt-8 pb-16 sm:max-w-flow sm:px-0 sm:pt-12"
+        className="mx-auto w-full flex-1 space-y-6 px-4 pt-8 pb-16 outline-none sm:max-w-flow sm:px-0 sm:pt-12"
       >
         {waiting ? (
           <p className="text-center text-small text-muted">Loading your meal…</p>
@@ -100,6 +136,7 @@ export function MealFlow() {
 
             {step === "questions" && (
               <QuestionsStep
+                key={m.questionsKey}
                 answers={m.flow.answers}
                 questionIndex={m.flow.questionIndex}
                 wrongDetection={!!detection?.isFood}

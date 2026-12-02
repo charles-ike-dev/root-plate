@@ -5,6 +5,7 @@ import {
   canShow,
   flowReducer,
   initialFlow,
+  previousStep,
   stepFromPath,
   type FlowAction,
   type FlowState,
@@ -289,6 +290,15 @@ function motion(): ScrollBehavior {
 
 /** Starts the questions as a new meal. */
 export const startQuestions = () => apply({ type: "start-questions", id: newId() });
+
+/**
+ * The flow header's Back: the step before this one (see previousStep), as a new history
+ * entry. It follows the flow, not the browser's history, so a double tap can't leave
+ * the app and an entry that can no longer be shown is never landed on.
+ */
+export function stepBack() {
+  apply({ type: "go", step: previousStep(getFlow()) });
+}
 
 /** Clears the flow and goes back to its first history entry, so Back leaves the app. */
 export function resetFlow() {

@@ -48,7 +48,7 @@ test("a step's URL with nothing to show goes to the start, and its URL follows",
   }
   // The questions can always be opened directly.
   await page.goto("/analyse/questions");
-  await expect(page.getByText("Question 1 of")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Question 1 of")).toBeVisible();
 });
 
 test("a link to / from another page shows the start, with the meal kept for Back", async ({
@@ -64,10 +64,10 @@ test("a link to / from another page shows the start, with the meal kept for Back
 
 test("questions opened directly survive a refresh", async ({ page }) => {
   await page.goto("/analyse/questions");
-  await expect(page.getByText("Question 1 of")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Question 1 of")).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(/\/analyse\/questions$/);
-  await expect(page.getByText("Question 1 of")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Question 1 of")).toBeVisible();
 });
 
 test("each step has its own tab title", async ({ page }) => {
@@ -269,13 +269,13 @@ test("Back to analysis after a refresh of Corrections returns to questions in pr
   await page.getByRole("button", { name: START }).click();
   await page.getByRole("radio", { name: "Dinner", exact: true }).click();
   await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByText("Question 2 of")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Question 2 of")).toBeVisible();
   await page.goto("/admin/corrections");
   await expect(page).toHaveURL(/\/admin\/corrections$/);
   await page.reload();
   await page.getByRole("link", { name: "Back to analysis" }).click();
   await expect(page).toHaveURL(/\/analyse\/questions$/);
-  await expect(page.getByText("Question 2 of")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Question 2 of")).toBeVisible();
 });
 
 test("Back to analysis from Corrections opened first returns to the meal, not out of the app", async ({
@@ -308,7 +308,7 @@ test("Back to analysis resumes questions in progress after / was opened in betwe
   await page.reload();
   await page.getByRole("link", { name: "Back to analysis" }).click();
   await expect(page).toHaveURL(/\/analyse\/questions$/);
-  await expect(page.getByText("Question 2 of")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Question 2 of")).toBeVisible();
 });
 
 test("Back to analysis resumes the meal even after / was opened in between", async ({ page }) => {

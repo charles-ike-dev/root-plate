@@ -8,17 +8,17 @@ import {
   dispatchFlow,
   photoFile,
   resetFlow,
-  showStart,
   startQuestions as startNewQuestions,
   startWithPhoto,
   syncOnMount,
   useFlowSnapshot,
 } from "@/lib/flow-store";
-import { PHOTO_ERRORS, photoProblem } from "@/lib/photo-rules";
-import { resizeImage } from "@/lib/resize-image";
+import { photoForUpload } from "@/lib/resize-image";
+import { dishCorrection } from "@/lib/flow";
 import { buildDescription, type Answers } from "@/lib/questions";
 import { NOT_FOOD, PHOTO_LOST } from "./messages";
 import { sendFixes } from "./send-fixes";
+import { useHeaderNav } from "./useHeaderNav";
 import type { NameFix } from "@/lib/schema";
 
 /**
@@ -107,20 +107,11 @@ export function useMealFlow() {
     if (!file) return;
     const token = ++pick.current;
     setError(null);
-    // Resize first: it also converts readable images of other types (HEIC, AVIF, a GIF's
-    // first frame) to JPEG. Then check, so a photo that can't be used is never uploaded.
-    let small: File;
-    try {
-      small = await resizeImage(file);
-    } catch {
-      if (token === pick.current) {
-        setError(photoProblem({ type: file.type, size: 0 }) ?? PHOTO_ERRORS.unreadable);
-      }
-      return;
-    }
+    const ready = await photoForUpload(file);
+    // A photo still being resized when the person moved on doesn't replace their flow.
     if (token !== pick.current) return;
-    const problem = photoProblem(small);
-    if (problem) return setError(problem);
+    if (typeof ready === "string") return setError(ready);
+    const small = ready;
     startWithPhoto(small);
     await run("Looking at your photo…", async (signal) => {
       const detection = await describePhoto(small, signal);
@@ -158,18 +149,10 @@ export function useMealFlow() {
 
   function analyzeFromAnswers() {
     // Built now from the answers on screen, which Back and Forward may have changed.
-    const text = buildDescription(flow.answers);
-    // The person rejected the photo detection and named the dish: remember it.
-    const dish = flow.answers.dish?.other.trim();
-    const original = flow.detection?.isFood
-      ? flow.detection.foods.map((f) => f.name).join(" + ")
-      : "";
-    const dishFix =
-      dish && original && original.toLowerCase() !== dish.toLowerCase()
-        ? { original, corrected: dish }
-        : undefined;
-    return analyze(text, { dishFix });
+    return analyze(buildDescription(flow.answers), { dishFix: dishCorrection(flow) });
   }
+
+  const header = useHeaderNav(flow, cancel);
 
   return {
     flow,
@@ -200,12 +183,6 @@ export function useMealFlow() {
       cancel();
       resetFlow();
     },
-    showStart: (section?: string) => {
-      // Only leaving a step cancels its request or clears its error; on the start
-      // itself (say, a photo check running) a section link just scrolls.
-      const scrollsOnly = !!section && !!document.getElementById(section);
-      if (!scrollsOnly && flow.step !== "start") cancel();
-      showStart(section);
-    },
+    ...header,
   };
 }
