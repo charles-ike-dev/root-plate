@@ -22,15 +22,15 @@ Open http://localhost:3000.
 
 Set these in `.env.local`. `.env.example` lists every variable the code reads.
 
-| Variable                          | Required      | Default           | What it does                                                                                                          |
-| --------------------------------- | ------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `ANTHROPIC_API_KEY`               | Yes           |                   | Key for the Claude API.                                                                                               |
-| `ANTHROPIC_MODEL`                 | No            | `claude-opus-5-5` | The Claude model used for detection and analysis.                                                                     |
-| `ADMIN_TOKEN`                     | In production |                   | Key for the `/corrections` review page. Without it, admin actions only work in development. Use a long random string. |
-| `RATE_LIMIT_DESCRIBE_PER_HOUR`    | No            | `30`              | Photo checks per visitor per hour.                                                                                    |
-| `RATE_LIMIT_ANALYZE_PER_HOUR`     | No            | `20`              | Analyses per visitor per hour.                                                                                        |
-| `RATE_LIMIT_CORRECTIONS_PER_HOUR` | No            | `20`              | Correction submissions per visitor per hour.                                                                          |
-| `DAILY_AI_CALL_LIMIT`             | No            | `500`             | Claude calls from all visitors together in 24 hours.                                                                  |
+| Variable                          | Required      | Default           | What it does                                                                                                                |
+| --------------------------------- | ------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `ANTHROPIC_API_KEY`               | Yes           |                   | Key for the Claude API.                                                                                                     |
+| `ANTHROPIC_MODEL`                 | No            | `claude-opus-5-5` | The Claude model used for detection and analysis.                                                                           |
+| `ADMIN_TOKEN`                     | In production |                   | Key for the `/admin/corrections` review page. Without it, admin actions only work in development. Use a long random string. |
+| `RATE_LIMIT_DESCRIBE_PER_HOUR`    | No            | `30`              | Photo checks per visitor per hour.                                                                                          |
+| `RATE_LIMIT_ANALYZE_PER_HOUR`     | No            | `20`              | Analyses per visitor per hour.                                                                                              |
+| `RATE_LIMIT_CORRECTIONS_PER_HOUR` | No            | `20`              | Correction submissions per visitor per hour.                                                                                |
+| `DAILY_AI_CALL_LIMIT`             | No            | `500`             | Claude calls from all visitors together in 24 hours.                                                                        |
 
 ## Checks and tests
 
@@ -109,7 +109,7 @@ Claude can't be retrained by an app. Instead:
 2. On every photo detection and analysis, the most relevant approved corrections (matching words first, then the most frequent and most recent, up to 25) are added to the prompt as known facts.
 3. The analysis is re-run with the user's names, so ingredients and calories match the real dish.
 
-New corrections are saved as **pending** and are not shown to Claude until an admin approves them at `/corrections`, so one bad or malicious correction cannot mislead everyone. The user's own re-analysis uses their names right away.
+New corrections are saved as **pending** and are not shown to Claude until an admin approves them at `/admin/corrections`, so one bad or malicious correction cannot mislead everyone. The user's own re-analysis uses their names right away.
 
 ## Abuse protection
 

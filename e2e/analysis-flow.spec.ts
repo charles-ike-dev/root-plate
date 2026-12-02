@@ -199,7 +199,8 @@ test("Back from the confirm screen cancels the analysis in progress", async ({ p
   await answered;
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
   await expect(page.getByRole("heading", { name: "Harira" })).toHaveCount(0);
-  await expect(page.getByRole("alert").filter({ hasText: /./ })).toHaveCount(0);
+  // (Error banners are in main; Next's route announcer reads out the new tab title.)
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
 });
 
 test("a photo lost on refresh sends the person back to add it again", async ({ page }) => {

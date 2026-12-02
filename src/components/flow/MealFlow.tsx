@@ -1,5 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
+import { STEP_TITLES } from "@/lib/flow";
+import { SITE_TITLE } from "@/lib/site";
 import { Disclaimer } from "@/components/Disclaimer";
 import { ErrorBanner, SiteHeader } from "@/components/ui";
 import { AnalysingStep } from "./AnalysingStep";
@@ -17,6 +20,12 @@ export function MealFlow() {
   const preview = m.photo?.url ?? null;
   // A full-screen wait while the meal is analyzed (a re-analysis keeps the result visible).
   const analyzing = !!m.busy && (step === "confirm" || step === "review");
+
+  // Steps change the URL without loading a page, so the tab title follows here.
+  useEffect(() => {
+    const title = STEP_TITLES[step];
+    document.title = title ? `${title} · Rootplate` : SITE_TITLE;
+  }, [step]);
 
   return (
     <>

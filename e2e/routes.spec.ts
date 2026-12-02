@@ -51,6 +51,37 @@ test("a step's URL with nothing to show goes to the start, and its URL follows",
   await expect(page.getByText("Question 1 of")).toBeVisible();
 });
 
+test("a link to / from another page shows the start, with the meal kept for Back", async ({
+  page,
+}) => {
+  await fakeApi(page);
+  await toResult(page);
+  await page.goto("/admin/corrections");
+  await page.getByRole("banner").getByRole("link").first().click();
+  await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+  await expect(page.getByRole("button", { name: START })).toBeVisible();
+});
+
+test("questions opened directly survive a refresh", async ({ page }) => {
+  await page.goto("/analyse/questions");
+  await expect(page.getByText("Question 1 of")).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(/\/analyse\/questions$/);
+  await expect(page.getByText("Question 1 of")).toBeVisible();
+});
+
+test("each step has its own tab title", async ({ page }) => {
+  await fakeApi(page);
+  await toResult(page);
+  await expect(page).toHaveTitle("Your results · Rootplate");
+  await page.reload();
+  await expect(page).toHaveTitle("Your results · Rootplate");
+  await page.goBack();
+  await expect(page).toHaveTitle("Confirm your meal · Rootplate");
+  await page.goBack();
+  await expect(page).toHaveTitle("Rootplate · Good health starts on your plate");
+});
+
 test("old and bare URLs redirect", async ({ page }) => {
   await page.goto("/corrections");
   await expect(page).toHaveURL(/\/admin\/corrections$/);

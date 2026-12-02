@@ -61,8 +61,11 @@ function writeEntry(next: Entry, push: boolean) {
   entry = next;
   // Next.js copies its own keys into the new state, so only ours are passed.
   const url = STEP_PATHS[next.step];
+  // Only our key, also when replacing: Next.js then copies its own keys and updates its
+  // router to the URL (state that already has its keys would skip that, and a pending
+  // Back or Forward would put the old URL back).
   if (push) history.pushState({ [KEY]: next }, "", url);
-  else history.replaceState({ ...history.state, [KEY]: next }, "", url);
+  else history.replaceState({ [KEY]: next }, "", url);
 }
 
 function current(): Snapshot {
@@ -208,20 +211,26 @@ export function connectHistory(
   onPhotoLost: (step: FlowState["step"]) => void,
 ) {
   const flow = current().flow;
+  // A meal opened from a URL (the questions, directly) is saved, so a refresh keeps it.
+  saveFlow(flow);
   const here = readEntry(history.state);
-  if (here && (here.flow !== flow.id || here.step !== flow.step)) {
+  if (!here) {
+    // A new entry (a first load, or a link into the flow from another page): the URL
+    // says the step. With nothing to show there, it is the start, and the URL follows.
+    entry = { step: flow.step, index: 0, flow: flow.id };
+    const wanted = stepFromPath(location.pathname) ?? "start";
+    if (wanted !== flow.step) apply({ type: "go", step: wanted }, "replace");
+    const now = getFlow();
+    writeEntry({ step: now.step, index: 0, flow: now.id }, false);
+  } else if (here.flow !== flow.id || here.step !== flow.step) {
     // Back on this page from another one (say, Corrections): show what Back or Forward
     // within the page would, the entry's step for this meal, the start for another.
     entry = { ...here };
     apply({ type: "go", step: here.flow === flow.id ? here.step : "start" }, "replace");
   } else {
-    entry = { step: flow.step, index: here?.index ?? 0, flow: flow.id };
-    // Also when the URL asked for a step the flow can't show (say, a result that
-    // isn't there any more): the address bar then shows the step on screen.
-    const urlStep = stepFromPath(location.pathname);
-    if (here?.step !== flow.step || here?.flow !== flow.id || urlStep !== flow.step) {
-      writeEntry(entry, false);
-    }
+    entry = { ...here };
+    // A refresh: the entry matches. Only the URL may differ (a hand-edited address).
+    if (stepFromPath(location.pathname) !== flow.step) writeEntry(entry, false);
   }
 
   // A restore that lands after disconnecting (say, the page broke) must not save again.

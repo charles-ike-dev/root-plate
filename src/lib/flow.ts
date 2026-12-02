@@ -21,6 +21,15 @@ export const STEP_PATHS: Record<Step, string> = {
   result: "/analyse/result",
 };
 
+/** Each step's tab title (with " · Rootplate" after it); the start uses the site's title. */
+export const STEP_TITLES: Record<Step, string | null> = {
+  start: null,
+  confirm: "Confirm your meal",
+  questions: "About your meal",
+  review: "Check your answers",
+  result: "Your results",
+};
+
 /** The step a URL path shows, or null for a page outside the flow. */
 export function stepFromPath(path: string): Step | null {
   const clean = path.length > 1 ? path.replace(/\/+$/, "") : path;
