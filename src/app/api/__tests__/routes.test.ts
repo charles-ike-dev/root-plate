@@ -60,8 +60,15 @@ const analysis: Analysis = {
   pairings: { compatible: [], incompatible: [] },
 };
 
+// Real replies always carry the model that answered and the token usage.
+const USAGE = {
+  input_tokens: 1000,
+  output_tokens: 500,
+  cache_creation_input_tokens: 0,
+  cache_read_input_tokens: 2000,
+};
 const aiReturns = (parsed_output: unknown, stop_reason = "end_turn") =>
-  parse.mockResolvedValue({ parsed_output, stop_reason });
+  parse.mockResolvedValue({ parsed_output, stop_reason, model: "claude-opus-5-5", usage: USAGE });
 
 // The SDK is an external package (not inlined by Vitest), so this copy is the same one
 // api-helpers.ts loads after vi.resetModules(), and its `instanceof` checks match.
@@ -106,6 +113,7 @@ async function routes() {
     describe: (await import("@/app/api/describe/route")).POST,
     analyze: (await import("@/app/api/analyze/route")).POST,
     corrections: await import("@/app/api/corrections/route"),
+    usage: (await import("@/app/api/usage/route")).GET,
   };
 }
 
@@ -121,6 +129,7 @@ beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "rootplate-routes-"));
   vi.spyOn(process, "cwd").mockReturnValue(dir);
   vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "info").mockImplementation(() => {});
 });
 
 afterEach(async () => {
@@ -377,6 +386,8 @@ describe("rate limits", () => {
     type Req = { messages: { content: { type: string; text?: string }[] }[] };
     parse.mockImplementation(async (req: Req) => ({
       stop_reason: "end_turn",
+      model: "claude-opus-5-5",
+      usage: USAGE,
       parsed_output: req.messages[0].content.some((b) => b.text?.includes("What food is in"))
         ? detection
         : analysis,
@@ -592,5 +603,110 @@ describe("/api/corrections", () => {
     const prompt = parse.mock.calls[0][0].messages[0].content[0].text as string;
     expect(prompt).toContain('Shown as "Tomato soup" but it was "Harira"');
     expect(prompt).not.toContain("Msemen");
+  });
+});
+
+// --- AI cost (ROO-124) ------------------------------------------------------------
+
+describe("AI cost", () => {
+  const ADMIN = { "x-admin-token": "admin-secret-for-tests-0123456789abcdef" };
+  type Call = {
+    model: string;
+    fallbacks?: unknown;
+    output_config: { effort?: string };
+    system: { text: string; cache_control?: unknown }[];
+    messages: { content: { type: string; text?: string }[] }[];
+  };
+  const lastCall = () => parse.mock.calls.at(-1)![0] as Call;
+  const records = async () =>
+    (await fs.readFile(path.join(dir, "data", "ai-usage.jsonl"), "utf8"))
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+
+  it("records each call with its meal, its cost and a visitor key, never the address", async () => {
+    aiReturns(detection);
+    const { describe: POST } = await routes();
+    await POST(formRequest("/api/describe", { image: photo(), mealId: "meal-1" }, "9.8.7.6"));
+    const [record] = await records();
+    expect(record).toMatchObject({
+      step: "detect",
+      model: "claude-opus-5-5",
+      mealId: "meal-1",
+      inputTokens: 1000,
+      outputTokens: 500,
+      cacheReadTokens: 2000,
+    });
+    // $4 in, $20 out, $0.20 cache reads per million tokens.
+    expect(record.costUsd).toBeCloseTo(0.0144, 6);
+    expect(record.visitor).toMatch(/^[0-9a-f]{16}$/);
+    expect(JSON.stringify(record)).not.toContain("9.8.7.6");
+  });
+
+  it("ignores a meal id that doesn't look like one", async () => {
+    aiReturns(analysis);
+    const { analyze } = await routes();
+    await analyze(formRequest("/api/analyze", { text: "soup", mealId: "../../etc <x>" }));
+    expect((await records())[0].mealId).toBeNull();
+  });
+
+  it("records a refused answer too, since it is billed", async () => {
+    aiReturns(null, "refusal");
+    const { analyze } = await routes();
+    expect((await analyze(formRequest("/api/analyze", { text: "soup" }))).status).toBe(422);
+    expect(await records()).toHaveLength(1);
+  });
+
+  it("marks the system prompt for caching, with the photo look's corrections inside it", async () => {
+    aiReturns(detection);
+    const { describe: POST, analyze } = await routes();
+    await POST(formRequest("/api/describe", { image: photo() }));
+    const detect = lastCall();
+    expect(detect.system.at(-1)?.cache_control).toEqual({ type: "ephemeral" });
+    // The message holds only what changes per call: the photo and its question.
+    expect(detect.messages[0].content.at(-1)?.text).toBe("What food is in this photo?");
+
+    aiReturns(analysis);
+    await analyze(formRequest("/api/analyze", { text: "soup" }));
+    expect(lastCall().system.at(-1)?.cache_control).toEqual({ type: "ephemeral" });
+  });
+
+  it("uses a different model per step from the environment, with only the options it takes", async () => {
+    vi.stubEnv("ANTHROPIC_MODEL_DETECT", "claude-haiku-5-5");
+    aiReturns(detection);
+    const { describe: POST, analyze } = await routes();
+    await POST(formRequest("/api/describe", { image: photo() }));
+    // Haiku 5.5 takes effort but has no server-side refusal fallback.
+    expect(lastCall()).toMatchObject({
+      model: "claude-haiku-5-5",
+      output_config: { effort: "low" },
+    });
+    expect(lastCall().fallbacks).toBeUndefined();
+
+    aiReturns(analysis);
+    await analyze(formRequest("/api/analyze", { text: "soup" }));
+    expect(lastCall()).toMatchObject({ model: "claude-opus-5-5", fallbacks: "default" });
+  });
+
+  it("reports the average and worst meal to the admin only, and one meal on request", async () => {
+    const { describe: POST, analyze, usage } = await routes();
+    aiReturns(detection);
+    await POST(formRequest("/api/describe", { image: photo(), mealId: "a" }));
+    aiReturns(analysis);
+    await analyze(formRequest("/api/analyze", { text: "soup", mealId: "a" }));
+    await analyze(formRequest("/api/analyze", { text: "soup", mealId: "b" }));
+
+    expect((await usage(jsonRequest("/api/usage", "GET"))).status).toBe(401);
+    const report = await (await usage(jsonRequest("/api/usage", "GET", undefined, ADMIN))).json();
+    expect(report.calls).toBe(3);
+    expect(report.meals.count).toBe(2);
+    expect(report.meals.averageUsd).toBeCloseTo((0.0144 * 3) / 2, 6);
+    expect(report.meals.worst).toEqual({ mealId: "a", usd: expect.closeTo(0.0288, 6) });
+
+    const one = await (
+      await usage(jsonRequest("/api/usage?meal=a", "GET", undefined, ADMIN))
+    ).json();
+    expect(one.calls).toHaveLength(2);
+    expect(one.totalUsd).toBeCloseTo(0.0288, 6);
   });
 });

@@ -49,6 +49,11 @@ test("photo journey: upload, confirm, results", async ({ page }) => {
   const sent = calls.analyze[0].postData() ?? "";
   expect(sent).toContain("A bowl of tomato and lentil soup");
   expect(sent).toContain('name="image"');
+  // Both calls carry the same meal id, so the server can add up what the meal cost.
+  const mealId = (body: string) => body.match(/name="mealId"\r\n\r\n([^\r\n]+)/)?.[1];
+  const id = mealId(calls.describe[0].postData() ?? "");
+  expect(id).toBeTruthy();
+  expect(mealId(sent)).toBe(id);
 });
 
 test("a refresh keeps the result and the photo, and the photo is sent again", async ({ page }) => {

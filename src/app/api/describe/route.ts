@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { detectFood } from "@/lib/analyze";
-import { errorResponse, missingKeyResponse, readImage } from "@/lib/api-helpers";
+import { callContext, errorResponse, missingKeyResponse, readImage } from "@/lib/api-helpers";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const maxDuration = 60;
@@ -24,7 +24,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Add a photo of your meal." }, { status: 400 });
   }
   try {
-    return NextResponse.json({ detection: await detectFood(img.image) });
+    return NextResponse.json({
+      detection: await detectFood(img.image, callContext(req, form)),
+    });
   } catch (err) {
     return errorResponse(err);
   }

@@ -54,21 +54,35 @@ function expectFoods<T extends { foods: unknown }>(value: T | undefined): T {
   return value;
 }
 
-/** Quick photo check: is there food, and what does it look like? */
-export async function describePhoto(image: File, signal?: AbortSignal): Promise<Detection> {
+/**
+ * Quick photo check: is there food, and what does it look like? `mealId` (the flow's
+ * id) lets the server add up what one meal cost.
+ */
+export async function describePhoto(
+  image: File,
+  signal?: AbortSignal,
+  mealId?: string | null,
+): Promise<Detection> {
   const form = new FormData();
   form.set("image", image);
+  if (mealId) form.set("mealId", mealId);
   const { detection } = await post<{ detection?: Detection }>("/api/describe", form, signal);
   return expectFoods(detection);
 }
 
 /** The full analysis of a description, with the photo and corrected names if any. */
 export async function analyzeMeal(
-  { text, image, nameFixes }: { text: string; image?: File | null; nameFixes?: NameFix[] },
+  {
+    text,
+    image,
+    nameFixes,
+    mealId,
+  }: { text: string; image?: File | null; nameFixes?: NameFix[]; mealId?: string | null },
   signal?: AbortSignal,
 ): Promise<Analysis> {
   const form = new FormData();
   form.set("text", text);
+  if (mealId) form.set("mealId", mealId);
   if (image) form.set("image", image);
   if (nameFixes?.length) form.set("nameFixes", JSON.stringify(nameFixes));
   const { analysis } = await post<{ analysis?: Analysis }>("/api/analyze", form, signal);

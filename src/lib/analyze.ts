@@ -9,22 +9,42 @@ import {
 } from "./schema";
 import { relevantCorrections } from "./corrections";
 import type { ImageType } from "./photo-rules";
+import { hasFallback, modelFor, takesEffort, type AiStep } from "./ai-models";
+import { recordUsage } from "./ai-usage";
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY
 
-export const MODEL = process.env.ANTHROPIC_MODEL ?? "claude-opus-5-5";
+/** Who a call is for, so its cost can be looked up per meal and per visitor. */
+export type CallContext = { mealId?: string | null; visitor?: string };
 
-// Haiku 4.5, Sonnet 4.5 and older models reject `effort` and have no
-// server-side refusal fallback, so only send those to newer models.
-const LEGACY_MODEL = /haiku|sonnet-4-5|opus-4-[01]|claude-3/.test(MODEL);
+/**
+ * The model for a step (ANTHROPIC_MODEL_DETECT / _ANALYZE, else ANTHROPIC_MODEL), with
+ * only the options that model accepts: effort, and the server-side refusal fallback
+ * (if a safety classifier declines, the API retries on a fallback model).
+ */
+function stepOptions(step: AiStep, level: "low" | "medium") {
+  const model = modelFor(step);
+  return {
+    model,
+    ...(hasFallback(model)
+      ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
+      : {}),
+    effort: takesEffort(model) ? { effort: level } : {},
+  };
+}
 
-const FALLBACK_OPTIONS = LEGACY_MODEL
-  ? {}
-  : // If a safety classifier declines, the API retries on a fallback model.
-    { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
-
-function effort(level: "low" | "medium") {
-  return LEGACY_MODEL ? {} : { effort: level };
+/**
+ * System prompt blocks, the last one marked for prompt caching: the same prefix on
+ * every call is then read from the cache at a fraction of the input price. (A prefix
+ * under the model's minimum, 512 tokens on current models, is simply not cached; the
+ * cache reads in the usage records show whether it is.)
+ */
+function cachedSystem(...texts: string[]): Anthropic.Beta.BetaTextBlockParam[] {
+  return texts.map((text, i) => ({
+    type: "text" as const,
+    text,
+    ...(i === texts.length - 1 ? { cache_control: { type: "ephemeral" as const } } : {}),
+  }));
 }
 
 export { ALLOWED_IMAGE_TYPES, type ImageType } from "./photo-rules";
@@ -76,18 +96,21 @@ Name each distinct dish or food using its common name (use the regional name whe
 Earlier users of the app have corrected food names. Treat these corrections as reliable knowledge and apply them when the same dish appears.
 If there is no food or drink in the image, set isFood to false.`;
 
-export async function detectFood(image: {
-  data: string;
-  mediaType: ImageType;
-}): Promise<Detection> {
+export async function detectFood(
+  image: { data: string; mediaType: ImageType },
+  context: CallContext = {},
+): Promise<Detection> {
+  // The photo look ranks corrections without a query, so the block is the same for
+  // every visitor: it goes in the cached system prompt rather than the message.
   const past = await pastCorrectionsBlock("");
+  const { model, effort, ...options } = stepOptions("detect", "low");
   const response = await client.beta.messages.parse({
-    model: MODEL,
+    model,
     max_tokens: 4000,
-    system: DETECT_SYSTEM,
-    ...FALLBACK_OPTIONS,
+    system: cachedSystem(...[DETECT_SYSTEM, past].filter((t): t is string => !!t)),
+    ...options,
     output_config: {
-      ...effort("low"),
+      ...effort,
       format: betaZodOutputFormat(DetectionSchema),
     },
     messages: [
@@ -98,14 +121,13 @@ export async function detectFood(image: {
             type: "image",
             source: { type: "base64", media_type: image.mediaType, data: image.data },
           },
-          {
-            type: "text",
-            text: [past, "What food is in this photo?"].filter(Boolean).join("\n\n"),
-          },
+          { type: "text", text: "What food is in this photo?" },
         ],
       },
     ],
   });
+  // Recorded before the stop check: a refused or cut-off answer is billed too.
+  await recordUsage({ step: "detect", model: response.model, usage: response.usage, ...context });
   checkStop(response.stop_reason);
   if (!response.parsed_output) {
     throw new AnalysisError("The AI returned an unexpected format. Please try again.");
@@ -113,11 +135,14 @@ export async function detectFood(image: {
   return response.parsed_output;
 }
 
-export async function analyzeFood(input: {
-  text?: string;
-  image?: { data: string; mediaType: ImageType };
-  nameFixes?: NameFix[];
-}): Promise<Analysis> {
+export async function analyzeFood(
+  input: {
+    text?: string;
+    image?: { data: string; mediaType: ImageType };
+    nameFixes?: NameFix[];
+  },
+  context: CallContext = {},
+): Promise<Analysis> {
   const text = input.text?.trim() ?? "";
   const parts: string[] = [];
   const past = await pastCorrectionsBlock(
@@ -150,18 +175,20 @@ export async function analyzeFood(input: {
   }
   content.push({ type: "text", text: parts.join("\n\n") });
 
+  const { model, effort, ...options } = stepOptions("analyze", "medium");
   const response = await client.beta.messages.parse({
-    model: MODEL,
+    model,
     max_tokens: 16000,
-    system: SYSTEM,
-    ...FALLBACK_OPTIONS,
+    system: cachedSystem(SYSTEM),
+    ...options,
     output_config: {
-      ...effort("medium"),
+      ...effort,
       format: betaZodOutputFormat(AnalysisSchema),
     },
     messages: [{ role: "user", content }],
   });
 
+  await recordUsage({ step: "analyze", model: response.model, usage: response.usage, ...context });
   checkStop(response.stop_reason);
   if (!response.parsed_output) {
     throw new AnalysisError("The AI returned an unexpected format. Please try again.");
