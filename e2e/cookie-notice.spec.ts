@@ -1,4 +1,8 @@
+import path from "path";
 import { expect, test } from "@playwright/test";
+import { fakeApi, pickPhoto } from "./fake-api";
+
+const MEAL_PHOTO = path.join(__dirname, "fixtures", "meal.png");
 
 // A first visit: nothing dismissed yet (the config pre-dismisses it for other tests).
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -88,4 +92,26 @@ test("where it would cover them it ends the page instead, and floats again on a 
   await page.goto("/admin/corrections");
   await expect(page.getByRole("heading", { name: "Corrections" })).toBeVisible();
   await expect(notice(page)).toHaveCSS("position", "fixed");
+});
+
+test("scrolled down, a resize still keeps it off the start screen's actions", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/");
+  await page.waitForSelector("main[data-ready]");
+  await page.mouse.wheel(0, 2000);
+  // A phone's address bar hiding changes the window's height while scrolled down.
+  await page.setViewportSize({ width: 375, height: 720 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(await coversAnAction(page)).toBe(false);
+});
+
+test("on Confirm, a short phone keeps the Yes and No buttons clear", async ({ page }) => {
+  await fakeApi(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/");
+  await pickPhoto(page, MEAL_PHOTO);
+  await expect(page).toHaveURL(/\/analyse\/confirm$/);
+  await expect(page.getByRole("button", { name: "Yes, analyze it" })).toBeVisible();
+  // Checked again a frame after the step's content changes.
+  await expect.poll(() => coversAnAction(page)).toBe(false);
 });

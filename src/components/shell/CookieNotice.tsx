@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/Button";
 import { LEGAL_PAGES_READY, PRIVACY_LINK } from "@/lib/site";
 
@@ -48,63 +48,113 @@ function subscribe(listener: () => void) {
   };
 }
 
-const overlaps = (a: DOMRect, b: DOMRect) =>
-  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-
-/** Whether the card, floating, covers any of the page's main actions (data-main-action). */
-function coversMainAction(card: HTMLElement) {
-  const box = card.getBoundingClientRect();
-  return [...document.querySelectorAll("[data-main-action]")].some((el) => {
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && overlaps(box, r);
-  });
-}
-
 // Floating as in Figma: 16px from the edges on phones, 520px wide and 40px from the
-// bottom left from tablets up. In the page: at its end, as wide as the content.
+// bottom left from tablets up (sm, 40rem). In the page: at its end, as wide as the content.
 const FLOATING = "fixed inset-x-4 bottom-4 z-40 sm:right-auto sm:bottom-10 sm:left-10 sm:w-[520px]";
 const IN_PAGE = "mx-4 mb-6 sm:mx-auto sm:w-full sm:max-w-flow";
 
-/** "measure": laid out floating, to see whether it can float; then "float" or "page". */
-type Placement = "measure" | "float" | "page";
+/** The gap between the floating card and the window's bottom (and left) edge. */
+const edgeGap = () => (window.matchMedia("(min-width: 40rem)").matches ? 40 : 16);
+
+/**
+ * Whether the card, floating, would cover any of the page's main actions
+ * (data-main-action), as the page looks scrolled to the top and settled. Worked out from
+ * the window and the card's height, so it needs no extra render, and neither scrolling
+ * nor an animation in progress can change it.
+ */
+function coversMainAction(height: number) {
+  const gap = edgeGap();
+  const card = {
+    left: gap,
+    right: gap === 40 ? gap + 520 : window.innerWidth - gap,
+    top: window.innerHeight - gap - height,
+    bottom: window.innerHeight - gap,
+  };
+  return [...document.querySelectorAll<HTMLElement>("[data-main-action]")].some((el) => {
+    const r = layoutBox(el);
+    if (!r.width || !r.height) return false;
+    return (
+      r.left < card.right &&
+      card.left < r.left + r.width &&
+      r.top < card.bottom &&
+      card.top < r.top + r.height
+    );
+  });
+}
+
+/**
+ * Where an element sits in the page, from its layout: unlike getBoundingClientRect, this
+ * ignores transforms (a step still sliding in with animate-rise) and the scroll.
+ */
+function layoutBox(el: HTMLElement) {
+  let top = 0;
+  let left = 0;
+  for (let n: HTMLElement | null = el; n; n = n.offsetParent as HTMLElement | null) {
+    top += n.offsetTop;
+    left += n.offsetLeft;
+  }
+  return { top, left, width: el.offsetWidth, height: el.offsetHeight };
+}
 
 export function CookieNotice() {
   // The server (and the first paint) treats it as dismissed, so it never flashes for
   // someone who already pressed OK.
   const dismissed = useSyncExternalStore(subscribe, isDismissed, () => true);
   const card = useRef<HTMLElement>(null);
-  const [placement, setPlacement] = useState<Placement>("measure");
+  const [place, setPlace] = useState({ floating: false, height: 0 });
   const pathname = usePathname();
+  // The tallest the card has been at this window width: it is a little wider in the
+  // page than floating, so deciding on its tallest keeps the choice from flip-flopping.
+  const tallest = useRef({ width: 0, height: 0 });
 
   // It floats only where it leaves the page's main actions in view; otherwise it ends
-  // the page. Measured before the first paint, and again on another page (another
-  // layout) or when the window changes size.
+  // the page. Checked before the first paint, whenever the page or window changes size
+  // (an error banner pushing an action down, a rotated phone) and whenever the page's
+  // content changes (another page, or a flow step, which changes the URL by itself).
   useLayoutEffect(() => {
-    if (placement === "measure" && card.current) {
-      setPlacement(coversMainAction(card.current) ? "page" : "float");
-    }
-  }, [placement, dismissed]);
-  const [measuredFor, setMeasuredFor] = useState(pathname);
-  if (measuredFor !== pathname) {
-    setMeasuredFor(pathname);
-    setPlacement("measure");
-  }
-  useEffect(() => {
-    const remeasure = () => setPlacement("measure");
-    window.addEventListener("resize", remeasure);
-    return () => window.removeEventListener("resize", remeasure);
-  }, []);
+    if (dismissed) return;
+    const decide = () => {
+      const el = card.current;
+      if (!el) return;
+      if (tallest.current.width !== window.innerWidth) {
+        tallest.current = { width: window.innerWidth, height: 0 };
+      }
+      const height = Math.max(tallest.current.height, el.offsetHeight);
+      tallest.current.height = height;
+      const floating = !coversMainAction(height);
+      setPlace((p) => (p.floating === floating && p.height === height ? p : { floating, height }));
+    };
+    // A ResizeObserver reports once as soon as it starts, before the first paint.
+    const sized = new ResizeObserver(decide);
+    sized.observe(document.body);
+    // Content changes come in bursts (a render touches many nodes): one check a frame.
+    let frame = 0;
+    const changed = new MutationObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(decide);
+    });
+    changed.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("resize", decide);
+    return () => {
+      sized.disconnect();
+      changed.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", decide);
+    };
+  }, [dismissed, pathname]);
 
   if (dismissed) return null;
 
   return (
     <>
       {/* While it floats, room at the end of the page, so nothing stays hidden under it. */}
-      {placement === "float" && <div aria-hidden className="h-56 shrink-0 print:hidden" />}
+      {place.floating && (
+        <div aria-hidden className="shrink-0 print:hidden" style={{ height: place.height + 56 }} />
+      )}
       <section
         ref={card}
         aria-labelledby="cookie-notice-title"
-        className={`space-y-3 rounded-[20px] border border-line bg-surface p-5 shadow-card print:hidden ${placement === "page" ? IN_PAGE : FLOATING}`}
+        className={`space-y-3 rounded-[20px] border border-line bg-surface p-5 shadow-card print:hidden ${place.floating ? FLOATING : IN_PAGE}`}
       >
         <h2 id="cookie-notice-title" className="text-label text-ink">
           Cookies on Rootplate

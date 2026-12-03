@@ -175,7 +175,7 @@ export function Questionnaire({
         )}
       </div>
 
-      <div className="flex gap-3 pt-1">
+      <div data-main-action className="flex gap-3 pt-1">
         <Button
           variant="secondary"
           disabled={step === 0}
