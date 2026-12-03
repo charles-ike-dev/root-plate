@@ -129,3 +129,22 @@ test("on Confirm, a short phone keeps the Yes and No buttons clear", async ({ pa
   // Checked again a frame after the step's content changes.
   await expect.poll(() => coversAnAction(page)).toBe(false);
 });
+
+test("Back and Forward between kept pages re-check where it sits", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "the header's page links show on desktop");
+  await page.goto("/admin/corrections");
+  await expect(page.getByRole("heading", { name: "Corrections" })).toBeVisible();
+  await expect(notice(page)).toHaveCSS("position", "fixed");
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Analyse a meal" })
+    .click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(notice(page)).toHaveCSS("position", "static");
+  await page.goBack();
+  await expect(notice(page)).toHaveCSS("position", "fixed");
+  // The start page comes back from Next's cache, shown again by a style change only.
+  await page.goForward();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(notice(page)).toHaveCSS("position", "static");
+});

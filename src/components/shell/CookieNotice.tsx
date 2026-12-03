@@ -33,7 +33,11 @@ function isDismissed() {
  * user carries on from the page rather than from the top.
  */
 function dismiss() {
-  const main = document.querySelector<HTMLElement>("#main, main");
+  // The visible one: Next keeps pages left behind in the document, hidden.
+  const shown = [...document.querySelectorAll<HTMLElement>("main")].filter(
+    (el) => el.getClientRects().length,
+  );
+  const main = shown.find((el) => el.id === "main") ?? shown[0];
   if (main) {
     if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
     main.focus({ preventScroll: true });
@@ -73,12 +77,11 @@ function besideNoAction() {
   const left = wide ? 40 : 16;
   const right = wide ? 40 + 520 : window.innerWidth - 16;
   return ![...document.querySelectorAll<HTMLElement>("[data-main-action]")].some((el) => {
-    if (!el.offsetWidth || !el.offsetHeight) return false;
-    let x = 0;
-    for (let n: HTMLElement | null = el; n; n = n.offsetParent as HTMLElement | null) {
-      x += n.offsetLeft;
-    }
-    return x < right && left < x + el.offsetWidth;
+    // Where it sits in the window across (the transforms used here only move things up
+    // and down); a hidden one (a page Next keeps, hidden) has no box.
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    return r.left < right && left < r.right;
   });
 }
 
@@ -95,11 +98,27 @@ export function CookieNotice() {
   // changes (another page, or a flow step) or the window does.
   useLayoutEffect(() => {
     if (dismissed) return;
-    const decide = () => setFloating(besideNoAction());
-    decide();
+    // Renders only when the answer changes, so most checks are one layout read.
+    let current: boolean | null = null;
+    const decide = () => {
+      const next = besideNoAction();
+      if (next === current) return;
+      current = next;
+      flushSync(() => setFloating(next));
+    };
+    // In this layout effect a plain update already lands before the first paint.
+    const first = () => setFloating((current = besideNoAction()));
+    first();
     // Mutation records arrive just after React commits, before the browser paints.
-    const changed = new MutationObserver(() => flushSync(decide));
-    changed.observe(document.body, { childList: true, subtree: true });
+    const changed = new MutationObserver(decide);
+    // Nodes added or removed, and pages or parts shown or hidden (Next keeps the pages
+    // you leave and shows them again by changing their style).
+    changed.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["style", "class", "hidden"],
+    });
     window.addEventListener("resize", decide);
     return () => {
       changed.disconnect();
