@@ -65,7 +65,7 @@ export function securityHeaders(
     // The camera on the app's own pages only (meal photos); nothing else is needed.
     {
       key: "Permissions-Policy",
-      value: "camera=(self), microphone=(), geolocation=(), browsing-topics=()",
+      value: "camera=(self), microphone=(), geolocation=()",
     },
   ];
 }
