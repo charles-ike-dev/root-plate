@@ -42,10 +42,15 @@ function moveFocusOn() {
   const shown = (el: HTMLElement | null) => (el?.getClientRects().length ? el : null);
   const main =
     shown(document.getElementById("main")) ?? shown(document.querySelector<HTMLElement>("main"));
-  if (main && !main.hasAttribute("tabindex")) main.tabIndex = -1;
-  const next = main ?? shown(document.querySelector<HTMLElement>("header a, header button"));
-  // focusVisible: a ring around the whole page would only get in the way.
-  next?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
+  if (main && !main.hasAttribute("tabindex")) {
+    // Focusable for this only (not a tab stop), and without a ring around the page.
+    main.tabIndex = -1;
+    main.style.outline = "none";
+  }
+  // Else the header; on a page with neither (Next's 404), the document itself.
+  const next =
+    main ?? shown(document.querySelector<HTMLElement>("header a, header button")) ?? document.body;
+  next.focus({ preventScroll: true });
 }
 
 function dismiss() {

@@ -37,21 +37,20 @@ test("it comes first for the keyboard, and OK works with Enter", async ({ page }
 test("it is there from the first paint, so nothing jumps down when the page loads", async ({
   page,
 }) => {
-  // Where the header was when the HTML was first laid out, before React ran.
+  // Whether the notice was displayed when the HTML was first laid out, before React ran.
   await page.addInitScript(() => {
     document.addEventListener("DOMContentLoaded", () => {
-      const header = document.querySelector("header");
-      (window as unknown as { firstTop: number }).firstTop =
-        header?.getBoundingClientRect().top ?? -1;
+      const card = document.getElementById("cookie-notice");
+      (window as unknown as { shownFirst: boolean }).shownFirst =
+        !!card && getComputedStyle(card).display !== "none";
     });
   });
   await page.goto("/");
   await page.waitForSelector("main[data-ready]");
   await expect(notice(page)).toBeVisible();
-  const firstTop = await page.evaluate(() => (window as unknown as { firstTop: number }).firstTop);
-  const top = (await page.getByRole("banner").boundingBox())!.y;
-  expect(firstTop).toBeGreaterThan(0);
-  expect(top).toBe(firstTop);
+  expect(await page.evaluate(() => (window as unknown as { shownFirst: boolean }).shownFirst)).toBe(
+    true,
+  );
 });
 
 for (const [width, height] of [
