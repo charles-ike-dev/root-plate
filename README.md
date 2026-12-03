@@ -84,7 +84,7 @@ src/
     api-client.ts      Typed browser client for the API routes
     portions.ts        Portion maths for the results
 public/                App icons
-data/                  corrections.json, created at runtime (gitignored)
+data/                  corrections.json and ai-usage.jsonl, created at runtime (gitignored)
 ```
 
 ## The flow

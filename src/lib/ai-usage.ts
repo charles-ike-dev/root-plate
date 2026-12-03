@@ -17,16 +17,31 @@ type Price = { input: number; output: number; cacheWrite: number; cacheRead: num
 
 // From Anthropic's price list; check it again when adding a model or before quoting
 // figures. Haiku 5.5's rate is for prompts up to 100K tokens (ours are far smaller).
-// Opus 5, Opus 4.8 and Sonnet 5 are here because the refusal fallback can answer with
-// them.
+// Older models are here because the refusal fallback can answer with them, or a step
+// can be set to one.
 const PRICES: Record<string, Price> = {
+  "claude-fable-5-2": { input: 8, output: 40, cacheWrite: 10, cacheRead: 0.2 },
+  "claude-mythos-5-2": { input: 8, output: 40, cacheWrite: 10, cacheRead: 0.2 },
+  "claude-fable-5-1": { input: 10, output: 50, cacheWrite: 12.5, cacheRead: 0.25 },
+  "claude-mythos-5-1": { input: 10, output: 50, cacheWrite: 12.5, cacheRead: 0.25 },
   "claude-opus-5-5": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
   "claude-sonnet-5-5": { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheWrite: 0.125, cacheRead: 0.01 },
   "claude-opus-5": { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
-  "claude-opus-4-8": { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
   "claude-sonnet-5": { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.2 },
+  "claude-opus-4-8": { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
+  "claude-opus-4-7": { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
+  "claude-opus-4-6": { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
+  "claude-sonnet-4-6": { input: 3, output: 15, cacheWrite: 3.75, cacheRead: 0.3 },
+  "claude-haiku-4-5": { input: 1, output: 5, cacheWrite: 1.25, cacheRead: 0.1 },
 };
+
+/**
+ * Refusal categories billed when the decline comes before any output (Anthropic's
+ * "How refusals are billed"; the list may change). A decline before any output in any
+ * other category, or with no category, isn't billed. One mid-answer always is.
+ */
+const BILLED_BEFORE_OUTPUT = new Set(["bio", "frontier_llm", "reasoning_extraction"]);
 
 /** The token counts of one attempt, as the API reports them. */
 export type Tokens = {
@@ -36,10 +51,13 @@ export type Tokens = {
   cache_read_input_tokens?: number | null;
 };
 
-/** What recordUsage needs from a response: the model and its usage. */
+/** What recordUsage needs from a response (a BetaMessage fits). */
 export type Billed = {
   model: string;
-  usage: Tokens & { iterations?: ((Tokens & { model?: string }) | object)[] | null };
+  usage: Tokens & { iterations?: ((Tokens & { model?: string | null }) | object)[] | null };
+  content?: readonly ({ type: string; trigger?: { category?: string | null } } | object)[];
+  stop_reason?: string | null;
+  stop_details?: { category?: string | null } | null;
 };
 
 export type UsageRecord = {
@@ -47,12 +65,13 @@ export type UsageRecord = {
   step: AiStep;
   /** The model that answered (a refusal fallback can differ from the one asked). */
   model: string;
-  /** Billed attempts: more than 1 when a model declined and a fallback answered. */
+  /** Attempts that ran: more than 1 when a model declined and a fallback answered. */
   attempts: number;
   /** The meal (one run through the flow) the call belongs to, when the browser sent it. */
   mealId: string | null;
   /** A pseudonymous visitor key (see visitorKey), until people sign in. */
   visitor: string;
+  /** Billed tokens (an unbilled decline's are left out). */
   inputTokens: number;
   outputTokens: number;
   cacheWriteTokens: number;
@@ -73,6 +92,9 @@ const priceOf = (model: string) => {
   return key ? PRICES[key] : undefined;
 };
 
+/** Whether the model has a price here (the server warns at a call when it hasn't). */
+export const isPriced = (model: string) => priceOf(model) !== undefined;
+
 /** The cost of one attempt in US dollars, or null for a model with no known price. */
 export function costOf(model: string, t: Tokens): number | null {
   const price = priceOf(model);
@@ -86,10 +108,24 @@ export function costOf(model: string, t: Tokens): number | null {
 }
 
 /**
- * The billed attempts of a response, each with its own model. With the refusal
- * fallback, `usage.iterations` lists the declined attempt and the fallback's (the
- * top-level usage covers only the attempt that answered); otherwise it's one attempt.
- * An entry without a model is the model that was asked (`requested`).
+ * The refusal category of each attempt that declined, in order: one per `fallback`
+ * block (its trigger), then the final answer's own if the whole chain declined.
+ */
+function declines(response: Billed): (string | null)[] {
+  const handoffs = (response.content ?? []).flatMap((b) =>
+    "type" in b && b.type === "fallback" ? [("trigger" in b && b.trigger?.category) || null] : [],
+  );
+  return response.stop_reason === "refusal"
+    ? [...handoffs, response.stop_details?.category ?? null]
+    : handoffs;
+}
+
+/**
+ * The attempts of a response, each with its own model and whether it is billed. With
+ * the refusal fallback, `usage.iterations` lists every attempt (the top-level usage
+ * covers only the one that answered); otherwise the response is one attempt. An entry
+ * without a model is the model that was asked (`requested`). A decline before any
+ * output is billed only in some categories (BILLED_BEFORE_OUTPUT).
  */
 export function attemptsOf(response: Billed, requested = response.model) {
   const listed = (response.usage.iterations ?? []).flatMap((i) =>
@@ -97,7 +133,15 @@ export function attemptsOf(response: Billed, requested = response.model) {
       ? [{ ...i, model: "model" in i && typeof i.model === "string" ? i.model : requested }]
       : [],
   );
-  return listed.length ? listed : [{ ...response.usage, model: response.model }];
+  const attempts = listed.length ? listed : [{ ...response.usage, model: response.model }];
+  const categories = declines(response);
+  return attempts.map((a, i) => ({
+    ...a,
+    billed:
+      i >= categories.length ||
+      a.output_tokens > 0 ||
+      BILLED_BEFORE_OUTPUT.has(categories[i] ?? ""),
+  }));
 }
 
 // Visitor keys are hashed with a salt that lives only as long as the server, so the
@@ -115,6 +159,15 @@ const usageFile = () => path.join(process.cwd(), "data", "ai-usage.jsonl");
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
+// Each warning once per server: a host without a writable disk, or a model with no
+// price, would otherwise repeat it on every call.
+const warned = new Set<string>();
+function warnOnce(key: string, ...message: unknown[]) {
+  if (warned.has(key)) return;
+  warned.add(key);
+  console.error(...message);
+}
+
 /** Records one call. Never throws: a full disk mustn't fail the person's analysis. */
 export async function recordUsage(entry: {
   step: AiStep;
@@ -124,19 +177,25 @@ export async function recordUsage(entry: {
   mealId?: string | null;
   visitor?: string;
 }): Promise<UsageRecord> {
-  const attempts = attemptsOf(entry.response, entry.requested);
-  const costs = attempts.map((a) => costOf(a.model, a));
+  const all = attemptsOf(entry.response, entry.requested);
+  const billed = all.filter((a) => a.billed);
+  const costs = billed.map((a) => costOf(a.model, a));
+  for (const a of billed) {
+    if (!isPriced(a.model)) {
+      warnOnce(`price ${a.model}`, `[ai] No price for ${a.model}: add it to src/lib/ai-usage.ts.`);
+    }
+  }
   const record: UsageRecord = {
     at: new Date().toISOString(),
     step: entry.step,
     model: entry.response.model,
-    attempts: attempts.length,
+    attempts: all.length,
     mealId: entry.mealId ?? null,
     visitor: entry.visitor ?? "unknown",
-    inputTokens: sum(attempts.map((a) => a.input_tokens ?? 0)),
-    outputTokens: sum(attempts.map((a) => a.output_tokens)),
-    cacheWriteTokens: sum(attempts.map((a) => a.cache_creation_input_tokens ?? 0)),
-    cacheReadTokens: sum(attempts.map((a) => a.cache_read_input_tokens ?? 0)),
+    inputTokens: sum(billed.map((a) => a.input_tokens ?? 0)),
+    outputTokens: sum(billed.map((a) => a.output_tokens)),
+    cacheWriteTokens: sum(billed.map((a) => a.cache_creation_input_tokens ?? 0)),
+    cacheReadTokens: sum(billed.map((a) => a.cache_read_input_tokens ?? 0)),
     costUsd: costs.includes(null) ? null : sum(costs as number[]),
   };
   console.info(
@@ -150,7 +209,11 @@ export async function recordUsage(entry: {
     await mkdir(path.dirname(usageFile()), { recursive: true });
     await appendFile(usageFile(), JSON.stringify(record) + "\n");
   } catch (err) {
-    console.error("[ai] Could not save the usage record:", err);
+    warnOnce(
+      "save",
+      "[ai] Could not save usage records (the [ai] log lines still have them):",
+      err,
+    );
   }
   return record;
 }
@@ -192,8 +255,9 @@ function stats(costs: (number | null)[]) {
  * cache writes and reads, to see whether caching pays) and per meal (average and
  * worst case). A meal is its id alone (a random id from the browser): the visitor key
  * changes when the server restarts or another instance answers, which would split a
- * meal in two. Meals with an unpriced call are left out of the meal figures, so they
- * never look cheaper than they were.
+ * meal in two. Only meals that reached an analysis count (a photo look that stopped
+ * there isn't "one analysis"), and meals with an unpriced call are left out, so the
+ * figures never look cheaper than they were. No calls means null, not zero.
  */
 export function summarizeUsage(records: UsageRecord[]) {
   const steps = (["detect", "analyze"] as const).map((step) => {
@@ -202,22 +266,23 @@ export function summarizeUsage(records: UsageRecord[]) {
       step,
       ...stats(mine.map((r) => r.costUsd)),
       models: [...new Set(mine.map((r) => r.model))],
-      maxOutputTokens: largest(mine.map((r) => r.outputTokens)) ?? 0,
+      maxOutputTokens: largest(mine.map((r) => r.outputTokens)),
       cacheWriteTokens: sum(mine.map((r) => r.cacheWriteTokens)),
       cacheReadTokens: sum(mine.map((r) => r.cacheReadTokens)),
     };
   });
 
-  const meals = new Map<string, (number | null)[]>();
+  const meals = new Map<string, { costs: (number | null)[]; analysed: boolean }>();
   for (const r of records) {
     if (!r.mealId) continue;
-    const costs = meals.get(r.mealId);
-    if (costs) costs.push(r.costUsd);
-    else meals.set(r.mealId, [r.costUsd]);
+    const meal = meals.get(r.mealId) ?? { costs: [], analysed: false };
+    meal.costs.push(r.costUsd);
+    meal.analysed ||= r.step === "analyze";
+    meals.set(r.mealId, meal);
   }
   const totals = [...meals]
-    .filter(([, costs]) => !costs.includes(null))
-    .map(([mealId, costs]) => ({ mealId, usd: sum(costs as number[]) }));
+    .filter(([, m]) => m.analysed && !m.costs.includes(null))
+    .map(([mealId, m]) => ({ mealId, usd: sum(m.costs as number[]) }));
   const worst = totals.reduce<(typeof totals)[number] | null>(
     (w, m) => (!w || m.usd > w.usd ? m : w),
     null,
@@ -235,10 +300,10 @@ export function summarizeUsage(records: UsageRecord[]) {
   };
 }
 
-/** Every call of one meal id, and their total cost. */
+/** Every call of one meal id, and their total cost (null when unknown or no calls). */
 export function mealUsage(records: UsageRecord[], mealId: string) {
   const calls = records.filter((r) => r.mealId === mealId);
-  const unknown = calls.some((c) => c.costUsd === null);
+  const unknown = !calls.length || calls.some((c) => c.costUsd === null);
   return {
     mealId,
     calls,
