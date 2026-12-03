@@ -317,7 +317,12 @@ describe("POST /api/analyze", () => {
 describe("AI failures", () => {
   const cases: [string, () => void, number, RegExp][] = [
     ["a refusal", () => aiReturns(null, "refusal"), 422, /declined/],
-    ["an answer cut off at the token limit", () => aiReturns(null, "max_tokens"), 422, /too long/],
+    [
+      "an answer cut off at the token limit",
+      () => aiReturns(null, "max_tokens"),
+      422,
+      /too long|too much/,
+    ],
     ["an unexpected format", () => aiReturns(null), 422, /unexpected format/],
     [
       "an AI rate limit",

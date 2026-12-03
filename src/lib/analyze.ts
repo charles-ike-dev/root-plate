@@ -62,7 +62,7 @@ async function ask<T>(
     messages: [{ role: "user", content: request.content }],
   });
   await recordUsage({ step, response, requested: model, ...context });
-  checkStop(response.stop_reason);
+  checkStop(response.stop_reason, step);
   // After a decline mid-answer, the content is the declined model's partial text, a
   // `fallback` block, then the fallback model's answer: read what comes after it.
   const lastFallback = response.content.findLastIndex((b) => b.type === "fallback");
@@ -115,12 +115,16 @@ async function pastCorrectionsBlock(query: string): Promise<string | null> {
   );
 }
 
-function checkStop(stop: string | null) {
+function checkStop(stop: string | null, step: AiStep) {
   if (stop === "refusal") {
     throw new AnalysisError("The AI declined to analyze this input.");
   }
   if (stop === "max_tokens") {
-    throw new AnalysisError("The analysis was too long. Try a simpler meal.");
+    throw new AnalysisError(
+      step === "detect"
+        ? "There was too much in the photo to describe. Try a photo of one meal."
+        : "The analysis was too long. Try a simpler meal.",
+    );
   }
 }
 

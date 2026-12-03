@@ -181,6 +181,15 @@ describe("summarizeUsage", () => {
     expect(report.meals.worst?.usd).toBeCloseTo(0.03);
   });
 
+  it("doesn't count a refused analysis as a meal, nor an unbilled decline in the averages", () => {
+    const report = summarizeUsage([
+      record({ mealId: "refused", stopReason: "refusal", billedAttempts: 0, costUsd: 0 }),
+      record({ mealId: "ok", stopReason: "end_turn", costUsd: 0.05 }),
+    ]);
+    expect(report.meals.count).toBe(1);
+    expect(report.steps[1].averageUsd).toBeCloseTo(0.05);
+  });
+
   it("counts only meals that reached an analysis", () => {
     const report = summarizeUsage([
       record({ mealId: "looked-only", step: "detect", costUsd: 0.001 }),

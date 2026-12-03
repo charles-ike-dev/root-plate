@@ -34,6 +34,7 @@ const PRICES: Record<string, Price> = {
   "claude-opus-4-8": { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
   "claude-opus-4-7": { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
   "claude-opus-4-6": { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
+  "claude-opus-4-5": { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
   "claude-sonnet-4-6": { input: 3, output: 15, cacheWrite: 3.75, cacheRead: 0.3 },
   "claude-haiku-4-5": { input: 1, output: 5, cacheWrite: 1.25, cacheRead: 0.1 },
 };
@@ -69,6 +70,10 @@ export type UsageRecord = {
   model: string;
   /** Attempts that ran: more than 1 when a model declined and a fallback answered. */
   attempts: number;
+  /** Attempts billed (0 when the only attempt declined before any output, unbilled). */
+  billedAttempts?: number;
+  /** Why the answer ended ("end_turn" for a usable one, "refusal", "max_tokens"). */
+  stopReason?: string | null;
   /** The meal (one run through the flow) the call belongs to, when the browser sent it. */
   mealId: string | null;
   /** A pseudonymous visitor key (see visitorKey), until people sign in. */
@@ -199,6 +204,8 @@ export async function recordUsage(entry: {
     step: entry.step,
     model: entry.response.model,
     attempts: all.length,
+    billedAttempts: billed.length,
+    stopReason: entry.response.stop_reason ?? null,
     mealId: entry.mealId ?? null,
     visitor: entry.visitor ?? "unknown",
     inputTokens: sum(billed.map((a) => a.input_tokens ?? 0)),
@@ -240,7 +247,10 @@ export async function readUsage(): Promise<UsageRecord[]> {
   return text.split("\n").flatMap((line) => {
     if (!line.trim()) return [];
     try {
-      return [JSON.parse(line) as UsageRecord];
+      const record: unknown = JSON.parse(line);
+      // Only records: a stray value (a hand edit, a damaged write) mustn't break the report.
+      const ok = typeof record === "object" && record !== null && "step" in record;
+      return ok ? [record as UsageRecord] : [];
     } catch {
       return [];
     }
@@ -274,7 +284,8 @@ export function summarizeUsage(records: UsageRecord[]) {
     const mine = records.filter((r) => r.step === step);
     return {
       step,
-      ...stats(mine.map((r) => r.costUsd)),
+      // Calls that cost something: an unbilled decline would pull the average down.
+      ...stats(mine.filter((r) => r.billedAttempts !== 0).map((r) => r.costUsd)),
       models: [...new Set(mine.map((r) => r.model))],
       // Per attempt: max_tokens limits each attempt, not a decline and its fallback together.
       maxOutputTokens: largest(mine.map((r) => r.maxAttemptOutputTokens ?? r.outputTokens)),
@@ -288,7 +299,9 @@ export function summarizeUsage(records: UsageRecord[]) {
     if (!r.mealId) continue;
     const meal = meals.get(r.mealId) ?? { costs: [], analysed: false };
     meal.costs.push(r.costUsd);
-    meal.analysed ||= r.step === "analyze";
+    // An analysis that was refused or cut off delivered nothing: not "one analysis" yet.
+    meal.analysed ||=
+      r.step === "analyze" && r.stopReason !== "refusal" && r.stopReason !== "max_tokens";
     meals.set(r.mealId, meal);
   }
   const totals = [...meals]
