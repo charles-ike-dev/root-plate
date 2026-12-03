@@ -47,6 +47,9 @@ export function Questionnaire({
   const hintId = useId();
   const countId = useId();
   const introId = useId();
+  // The intro (an apology after a wrong photo check) goes with the first question shown,
+  // not every one.
+  const introRef = intro && step === initialStep ? introId : null;
   const q = QUESTIONS[step];
   const a = answers[q.id] ?? emptyAnswer();
   const last = step === QUESTIONS.length - 1;
@@ -110,7 +113,7 @@ export function Questionnaire({
             ref={prompt}
             tabIndex={-1}
             // Focused on a new question: read with its context (the count, any intro).
-            aria-describedby={intro ? `${introId} ${countId}` : countId}
+            aria-describedby={introRef ? `${introRef} ${countId}` : countId}
             className="scroll-mt-24 rounded-lg text-h2 outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
           >
             {q.prompt}
@@ -160,7 +163,7 @@ export function Questionnaire({
             }}
             aria-label={q.prompt}
             // Its context, as the heading has it, for when it takes focus.
-            aria-describedby={[intro && introId, countId, hintId].filter(Boolean).join(" ")}
+            aria-describedby={[introRef, countId, hintId].filter(Boolean).join(" ")}
           />
         )}
 

@@ -23,8 +23,9 @@ const noSubscribe = () => () => {};
 const focusMain = () =>
   requestAnimationFrame(() => {
     const main = document.getElementById("main");
-    // Not when the new screen already put focus in itself (a question's heading).
-    if (!main?.contains(document.activeElement)) main?.focus({ preventScroll: true });
+    // Not when the new screen already took focus itself (a question's heading).
+    const taken = document.activeElement?.matches("main h2[tabindex='-1']");
+    if (!taken) main?.focus({ preventScroll: true });
   });
 
 /** The flow header's title for a step, or null where the standard header shows. */

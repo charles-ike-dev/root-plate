@@ -29,7 +29,8 @@ export function QuestionProgress({
         className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
         role="progressbar"
         aria-label="Questionnaire progress"
-        aria-valuemin={1}
+        // From 0, so question 1 of 10 reads as 10%, as the bar shows.
+        aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={step + 1}
       >
