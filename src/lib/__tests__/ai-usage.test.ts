@@ -252,5 +252,7 @@ describe("models per step", () => {
       false,
     ]);
     expect(takesEffort("claude-sonnet-4-5")).toBe(false);
+    expect(["claude-fable-5", "claude-sonnet-5-5", "claude-opus-5"].every(hasFallback)).toBe(true);
+    expect(["claude-sonnet-5", "claude-opus-4-8"].some(hasFallback)).toBe(false);
   });
 });

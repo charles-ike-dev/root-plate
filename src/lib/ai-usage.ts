@@ -141,6 +141,8 @@ export function attemptsOf(response: Billed, requested = response.model) {
       : [],
   );
   const attempts = listed.length ? listed : [{ ...response.usage, model: response.model }];
+  // Each decline has a `fallback` block (or is the final refusal), in order. An attempt
+  // with no matching category counts as billed, so the report never understates.
   const categories = declines(response);
   return attempts.map((a, i) => ({
     ...a,

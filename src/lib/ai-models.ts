@@ -20,7 +20,9 @@ export function modelFor(step: AiStep, env: ModelEnv = process.env): string {
 // Allow-lists by model family: a listed family (its versions and dated ids) gets the
 // option, and any other model gets neither, rather than one it rejects with a 400.
 const EFFORT = /^claude-(opus-4-[5-9]|opus-5|sonnet-4-6|sonnet-5|haiku-5|fable-5|mythos-5)/;
-const FALLBACK = /^claude-(opus-5|sonnet-5-5|fable-5-[12]|mythos-5-[12])/;
+// The fallback: the models Anthropic documents it for (Fable and Mythos 5.x, Opus 5.x,
+// Sonnet 5.5); Haiku 5.5 declines without one.
+const FALLBACK = /^claude-(opus-5|sonnet-5-5|fable-5|mythos-5)/;
 
 /** Whether the model takes `output_config.effort` (the levels used here: low, medium). */
 export const takesEffort = (model: string) => EFFORT.test(model);
