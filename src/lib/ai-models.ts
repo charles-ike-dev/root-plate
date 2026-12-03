@@ -17,8 +17,8 @@ export function modelFor(step: AiStep, env: ModelEnv = process.env): string {
   return own?.trim() || env.ANTHROPIC_MODEL?.trim() || DEFAULT_MODEL;
 }
 
-// Allow-lists, so a model not listed (an older or dated id) gets neither option rather
-// than one it rejects with a 400.
+// Allow-lists by model family: a listed family (its versions and dated ids) gets the
+// option, and any other model gets neither, rather than one it rejects with a 400.
 const EFFORT = /^claude-(opus-4-[5-9]|opus-5|sonnet-4-6|sonnet-5|haiku-5|fable-5|mythos-5)/;
 const FALLBACK = /^claude-(opus-5|sonnet-5-5|fable-5-[12]|mythos-5-[12])/;
 

@@ -24,6 +24,8 @@ const PRICES: Record<string, Price> = {
   "claude-mythos-5-2": { input: 8, output: 40, cacheWrite: 10, cacheRead: 0.2 },
   "claude-fable-5-1": { input: 10, output: 50, cacheWrite: 12.5, cacheRead: 0.25 },
   "claude-mythos-5-1": { input: 10, output: 50, cacheWrite: 12.5, cacheRead: 0.25 },
+  "claude-fable-5": { input: 10, output: 50, cacheWrite: 12.5, cacheRead: 1 },
+  "claude-mythos-5": { input: 10, output: 50, cacheWrite: 12.5, cacheRead: 1 },
   "claude-opus-5-5": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
   "claude-sonnet-5-5": { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheWrite: 0.125, cacheRead: 0.01 },
@@ -74,6 +76,8 @@ export type UsageRecord = {
   /** Billed tokens (an unbilled decline's are left out). */
   inputTokens: number;
   outputTokens: number;
+  /** The largest output of a single attempt (what max_tokens limits). */
+  maxAttemptOutputTokens?: number;
   cacheWriteTokens: number;
   cacheReadTokens: number;
   /** Null when an attempt's model has no price here. */
@@ -88,7 +92,10 @@ const PRICED = Object.keys(PRICES).sort((a, b) => b.length - a.length);
  * ("claude-opus-5-5-20260401" is priced as claude-opus-5-5).
  */
 const priceOf = (model: string) => {
-  const key = PRICED.find((k) => model === k || model.startsWith(`${k}-`));
+  // Only a date may follow: "claude-opus-5-6" is a different model, not Opus 5.
+  const key = PRICED.find(
+    (k) => model === k || (model.startsWith(k) && /^-\d{8}$/.test(model.slice(k.length))),
+  );
   return key ? PRICES[key] : undefined;
 };
 
@@ -194,6 +201,7 @@ export async function recordUsage(entry: {
     visitor: entry.visitor ?? "unknown",
     inputTokens: sum(billed.map((a) => a.input_tokens ?? 0)),
     outputTokens: sum(billed.map((a) => a.output_tokens)),
+    maxAttemptOutputTokens: largest(all.map((a) => a.output_tokens)) ?? 0,
     cacheWriteTokens: sum(billed.map((a) => a.cache_creation_input_tokens ?? 0)),
     cacheReadTokens: sum(billed.map((a) => a.cache_read_input_tokens ?? 0)),
     costUsd: costs.includes(null) ? null : sum(costs as number[]),
@@ -266,7 +274,8 @@ export function summarizeUsage(records: UsageRecord[]) {
       step,
       ...stats(mine.map((r) => r.costUsd)),
       models: [...new Set(mine.map((r) => r.model))],
-      maxOutputTokens: largest(mine.map((r) => r.outputTokens)),
+      // Per attempt: max_tokens limits each attempt, not a decline and its fallback together.
+      maxOutputTokens: largest(mine.map((r) => r.maxAttemptOutputTokens ?? r.outputTokens)),
       cacheWriteTokens: sum(mine.map((r) => r.cacheWriteTokens)),
       cacheReadTokens: sum(mine.map((r) => r.cacheReadTokens)),
     };

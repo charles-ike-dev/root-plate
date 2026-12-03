@@ -34,6 +34,8 @@ describe("costOf", () => {
     const tokens = { input_tokens: 1_000_000, output_tokens: 0 };
     expect(costOf("claude-opus-5-5-20260401", tokens)).toBeCloseTo(4);
     expect(costOf("claude-opus-5-20260101", tokens)).toBeCloseTo(5);
+    // A later version is another model, with its own price: unknown here, not Opus 5's.
+    expect(costOf("claude-opus-5-6", tokens)).toBeNull();
   });
 
   it("is unknown for a model with no price, rather than zero", () => {
@@ -163,6 +165,11 @@ describe("summarizeUsage", () => {
       maxOutputTokens: 400,
     });
     expect(analyze).toMatchObject({ calls: 1, maxOutputTokens: 3000, cacheReadTokens: 900 });
+  });
+
+  it("takes the largest output of one attempt, not a decline and its fallback together", () => {
+    const report = summarizeUsage([record({ outputTokens: 18000, maxAttemptOutputTokens: 9000 })]);
+    expect(report.steps[1].maxOutputTokens).toBe(9000);
   });
 
   it("keeps one meal together across visitor keys (a restart or another instance)", () => {
