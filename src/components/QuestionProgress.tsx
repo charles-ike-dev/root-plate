@@ -17,7 +17,11 @@ export function QuestionProgress({
         <span id={countId} className="font-medium text-muted">
           Question <span className="text-ink">{step + 1}</span> of {total}
         </span>
-        <button type="button" onClick={onCancel} className="font-medium text-muted hover:text-ink">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded font-medium text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        >
           Start over
         </button>
       </div>

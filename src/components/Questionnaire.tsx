@@ -159,6 +159,8 @@ export function Questionnaire({
               }
             }}
             aria-label={q.prompt}
+            // Its context, as the heading has it, for when it takes focus.
+            aria-describedby={[intro && introId, countId, hintId].filter(Boolean).join(" ")}
           />
         )}
 
