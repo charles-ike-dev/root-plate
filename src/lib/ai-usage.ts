@@ -61,9 +61,21 @@ export type UsageRecord = {
   costUsd: number | null;
 };
 
+// Longest first, so "claude-opus-5-5-…" finds Opus 5.5 before Opus 5.
+const PRICED = Object.keys(PRICES).sort((a, b) => b.length - a.length);
+
+/**
+ * The price of a model id: its own, or its family's for a dated snapshot id
+ * ("claude-opus-5-5-20260401" is priced as claude-opus-5-5).
+ */
+const priceOf = (model: string) => {
+  const key = PRICED.find((k) => model === k || model.startsWith(`${k}-`));
+  return key ? PRICES[key] : undefined;
+};
+
 /** The cost of one attempt in US dollars, or null for a model with no known price. */
 export function costOf(model: string, t: Tokens): number | null {
-  const price = PRICES[model];
+  const price = priceOf(model);
   if (!price) return null;
   const usd =
     (t.input_tokens ?? 0) * price.input +
@@ -173,9 +185,10 @@ function stats(costs: (number | null)[]) {
 /**
  * The cost report: per step (with the largest output, to set max_tokens against, and
  * cache writes and reads, to see whether caching pays) and per meal (average and
- * worst case). A meal is a meal id from one visitor, so nobody can add calls to
- * another visitor's meal. Meals with an unpriced call are left out of the meal
- * figures, so they never look cheaper than they were.
+ * worst case). A meal is its id alone (a random id from the browser): the visitor key
+ * changes when the server restarts or another instance answers, which would split a
+ * meal in two. Meals with an unpriced call are left out of the meal figures, so they
+ * never look cheaper than they were.
  */
 export function summarizeUsage(records: UsageRecord[]) {
   const steps = (["detect", "analyze"] as const).map((step) => {
@@ -190,17 +203,13 @@ export function summarizeUsage(records: UsageRecord[]) {
     };
   });
 
-  const meals = new Map<string, { mealId: string; costs: (number | null)[] }>();
+  const meals = new Map<string, (number | null)[]>();
   for (const r of records) {
-    if (!r.mealId) continue;
-    const key = `${r.visitor} ${r.mealId}`;
-    const meal = meals.get(key) ?? { mealId: r.mealId, costs: [] };
-    meal.costs.push(r.costUsd);
-    meals.set(key, meal);
+    if (r.mealId) meals.set(r.mealId, [...(meals.get(r.mealId) ?? []), r.costUsd]);
   }
-  const totals = [...meals.values()]
-    .filter((m) => !m.costs.includes(null))
-    .map((m) => ({ mealId: m.mealId, usd: sum(m.costs as number[]) }));
+  const totals = [...meals]
+    .filter(([, costs]) => !costs.includes(null))
+    .map(([mealId, costs]) => ({ mealId, usd: sum(costs as number[]) }));
   const worst = totals.reduce<(typeof totals)[number] | null>(
     (w, m) => (!w || m.usd > w.usd ? m : w),
     null,

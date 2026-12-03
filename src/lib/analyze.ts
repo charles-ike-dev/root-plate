@@ -67,7 +67,12 @@ async function ask<T>(
   if (!text) throw new AnalysisError(UNEXPECTED);
   try {
     return request.format.parse(text);
-  } catch {
+  } catch (err) {
+    // Which field broke the schema (say, after a schema change), for the server log.
+    console.error(
+      `[ai] ${step} answer from ${response.model} didn't match the schema:`,
+      String(err).slice(0, 500),
+    );
     throw new AnalysisError(UNEXPECTED);
   }
 }

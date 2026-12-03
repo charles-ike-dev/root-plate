@@ -41,6 +41,7 @@ Environment variables (see `.env.example`): `ANTHROPIC_API_KEY` (required), `ANT
 - `analyze`: the full analysis from `text` and an optional `image`, plus optional `nameFixes` (the user's corrected food names).
 - `corrections`: POST is public and rate-limited. GET, PATCH and DELETE are admin-only (the `x-admin-token` header, checked in `lib/admin.ts`).
 - `usage`: GET only, admin-only. The AI cost report (see AI cost below).
+- Admin-only handlers (`usage`, and GET/PATCH/DELETE on `corrections`) start with `adminOnly(req)` instead of `rateLimit`: it refuses anyone without the key, and wrong keys have their own limit.
 
 **Claude calls** (`src/lib/analyze.ts`). Both calls go through `ask()`, which calls `client.beta.messages.create` with `output_config.format: betaZodOutputFormat(Schema)`, records the usage, checks the stop reason, and only then parses the answer with that format's own `parse` (the code never parses JSON by hand). Not `messages.parse`: it throws on a cut-off answer before the usage could be recorded. The schemas in `lib/schema.ts` are the contract between Claude and the UI. A field's `.describe()` text acts as instructions to the model, so to change what Claude returns, edit the schema and the `SYSTEM` prompt together. `ask` sends `effort` and the server-side fallback beta only to models that take them (allow-lists in `lib/ai-models.ts`). `checkStop` turns `refusal`/`max_tokens` stops into user-facing `AnalysisError`s.
 

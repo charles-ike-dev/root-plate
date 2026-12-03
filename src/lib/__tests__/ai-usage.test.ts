@@ -30,6 +30,12 @@ describe("costOf", () => {
     expect(costOf("claude-haiku-5-5", tokens)).toBeCloseTo(0.1 + 0.5 + 0.125 + 0.01);
   });
 
+  it("prices a dated snapshot id as its family, never as a shorter id's", () => {
+    const tokens = { input_tokens: 1_000_000, output_tokens: 0 };
+    expect(costOf("claude-opus-5-5-20260401", tokens)).toBeCloseTo(4);
+    expect(costOf("claude-opus-5-20260101", tokens)).toBeCloseTo(5);
+  });
+
   it("is unknown for a model with no price, rather than zero", () => {
     expect(costOf("claude-something-new", { input_tokens: 1, output_tokens: 1 })).toBeNull();
   });
@@ -84,12 +90,13 @@ describe("summarizeUsage", () => {
     expect(analyze).toMatchObject({ calls: 1, maxOutputTokens: 3000, cacheReadTokens: 900 });
   });
 
-  it("keeps two visitors' meals apart even with the same meal id", () => {
+  it("keeps one meal together across visitor keys (a restart or another instance)", () => {
     const report = summarizeUsage([
       record({ mealId: "x", visitor: "a", costUsd: 0.01 }),
-      record({ mealId: "x", visitor: "b", costUsd: 0.01 }),
+      record({ mealId: "x", visitor: "b", costUsd: 0.02 }),
     ]);
-    expect(report.meals.count).toBe(2);
+    expect(report.meals.count).toBe(1);
+    expect(report.meals.worst?.usd).toBeCloseTo(0.03);
   });
 
   it("copes with a very long history", () => {
