@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { analyzeFood } from "@/lib/analyze";
 import { NameFixSchema } from "@/lib/schema";
-import { errorResponse, missingKeyResponse, readImage } from "@/lib/api-helpers";
+import { callContext, errorResponse, missingKeyResponse, readImage } from "@/lib/api-helpers";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const maxDuration = 120;
@@ -54,7 +54,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    const analysis = await analyzeFood({ text, image: img.image ?? undefined, nameFixes });
+    const analysis = await analyzeFood(
+      { text, image: img.image ?? undefined, nameFixes },
+      callContext(req, form),
+    );
     return NextResponse.json({ analysis });
   } catch (err) {
     return errorResponse(err);

@@ -6,6 +6,7 @@ import { ApiError, GENERIC_ERROR, analyzeMeal, describePhoto, isAbort } from "@/
 import {
   connectHistory,
   dispatchFlow,
+  getFlow,
   photoFile,
   resetFlow,
   startQuestions as startNewQuestions,
@@ -114,7 +115,7 @@ export function useMealFlow() {
     const small = ready;
     startWithPhoto(small);
     await run("Looking at your photo…", async (signal) => {
-      const detection = await describePhoto(small, signal);
+      const detection = await describePhoto(small, signal, getFlow().id);
       return () => {
         dispatchFlow({ type: "detected", detection });
         if (!detection.isFood) setError(NOT_FOOD);
@@ -137,7 +138,10 @@ export function useMealFlow() {
       if (dishFix) await sendFixes([dishFix], text);
       try {
         const image = await photoFile();
-        const analysis = await analyzeMeal({ text, image, nameFixes }, signal);
+        const analysis = await analyzeMeal(
+          { text, image, nameFixes, mealId: getFlow().id },
+          signal,
+        );
         return () => dispatchFlow({ type: "analysed", analysis, description: text, note });
       } catch (e) {
         // The note describes the result on screen, which this failed try didn't change.

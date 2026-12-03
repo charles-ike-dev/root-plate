@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
-import { AnalysisError } from "./analyze";
+import { AnalysisError, type CallContext } from "./analyze";
+import { visitorKey } from "./ai-usage";
+import { clientId } from "./rate-limit";
 import { photoProblem, type ImageType } from "./photo-rules";
 
 /** What visitors see when the server can't reach the AI. Details go to the log only. */
@@ -62,4 +64,19 @@ export function errorResponse(err: unknown) {
   }
   console.error(err);
   return NextResponse.json({ error: "Something went wrong." }, { status: 500 });
+}
+
+/** A meal id from the browser: short letters, digits, dashes and underscores only. */
+const MEAL_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * Who an AI call is for, for its usage record: the meal the browser says it belongs to
+ * (ignored unless it looks like an id) and a pseudonymous key for the visitor.
+ */
+export function callContext(req: Request, form: FormData): CallContext {
+  const mealId = String(form.get("mealId") ?? "");
+  return {
+    mealId: MEAL_ID.test(mealId) ? mealId : null,
+    visitor: visitorKey(clientId(req)),
+  };
 }

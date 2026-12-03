@@ -9,22 +9,75 @@ import {
 } from "./schema";
 import { relevantCorrections } from "./corrections";
 import type { ImageType } from "./photo-rules";
+import { hasFallback, modelFor, takesEffort, type AiStep } from "./ai-models";
+import { recordUsage } from "./ai-usage";
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY
 
-export const MODEL = process.env.ANTHROPIC_MODEL ?? "claude-opus-5-5";
+/** Who a call is for, so its cost can be looked up per meal and per visitor. */
+export type CallContext = { mealId?: string | null; visitor?: string };
 
-// Haiku 4.5, Sonnet 4.5 and older models reject `effort` and have no
-// server-side refusal fallback, so only send those to newer models.
-const LEGACY_MODEL = /haiku|sonnet-4-5|opus-4-[01]|claude-3/.test(MODEL);
+/**
+ * Marked for prompt caching: a prefix that repeats across calls is then read from the
+ * cache at a fraction of the input price. A prefix under the model's minimum (512
+ * tokens on current models) is simply not cached, and with calls more than 5 minutes
+ * apart each one only pays the cache write; the usage report shows both, to check.
+ */
+const CACHED = { cache_control: { type: "ephemeral" as const } };
 
-const FALLBACK_OPTIONS = LEGACY_MODEL
-  ? {}
-  : // If a safety classifier declines, the API retries on a fallback model.
-    { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
+const UNEXPECTED = "The AI returned an unexpected format. Please try again.";
 
-function effort(level: "low" | "medium") {
-  return LEGACY_MODEL ? {} : { effort: level };
+/**
+ * One structured call for a step. Its model comes from ANTHROPIC_MODEL_DETECT /
+ * _ANALYZE (else ANTHROPIC_MODEL), sent only the options it accepts: effort, and the
+ * server-side refusal fallback (on a decline the API retries on a fallback model).
+ *
+ * The usage is recorded before anything else, because every answer is billed, a
+ * refused or cut-off one too; then the stop reason is checked, and only then is the
+ * answer parsed, with the schema's own parser (cut-off JSON never gets that far).
+ */
+async function ask<T>(
+  step: AiStep,
+  request: {
+    effort: "low" | "medium";
+    max_tokens: number;
+    system: string;
+    content: Anthropic.Beta.BetaContentBlockParam[];
+    format: Anthropic.Beta.BetaJSONOutputFormat & { parse: (text: string) => T };
+  },
+  context: CallContext,
+): Promise<T> {
+  const model = modelFor(step);
+  const response = await client.beta.messages.create({
+    model,
+    max_tokens: request.max_tokens,
+    system: [{ type: "text", text: request.system, ...CACHED }],
+    ...(hasFallback(model)
+      ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
+      : {}),
+    output_config: {
+      ...(takesEffort(model) ? { effort: request.effort } : {}),
+      format: request.format,
+    },
+    messages: [{ role: "user", content: request.content }],
+  });
+  await recordUsage({ step, response, requested: model, ...context });
+  checkStop(response.stop_reason, step);
+  // After a decline mid-answer, the content is the declined model's partial text, a
+  // `fallback` block, then the fallback model's answer: read what comes after it.
+  const lastFallback = response.content.findLastIndex((b) => b.type === "fallback");
+  const text = response.content.slice(lastFallback + 1).find((b) => b.type === "text")?.text;
+  if (!text) throw new AnalysisError(UNEXPECTED);
+  try {
+    return request.format.parse(text);
+  } catch (err) {
+    // Which field broke the schema (say, after a schema change), for the server log.
+    console.error(
+      `[ai] ${step} answer from ${response.model} didn't match the schema:`,
+      String(err).slice(0, 500),
+    );
+    throw new AnalysisError(UNEXPECTED);
+  }
 }
 
 export { ALLOWED_IMAGE_TYPES, type ImageType } from "./photo-rules";
@@ -62,12 +115,16 @@ async function pastCorrectionsBlock(query: string): Promise<string | null> {
   );
 }
 
-function checkStop(stop: string | null) {
+function checkStop(stop: string | null, step: AiStep) {
   if (stop === "refusal") {
     throw new AnalysisError("The AI declined to analyze this input.");
   }
   if (stop === "max_tokens") {
-    throw new AnalysisError("The analysis was too long. Try a simpler meal.");
+    throw new AnalysisError(
+      step === "detect"
+        ? "There was too much in the photo to describe. Try a photo of one meal."
+        : "The analysis was too long. Try a simpler meal.",
+    );
   }
 }
 
@@ -76,48 +133,42 @@ Name each distinct dish or food using its common name (use the regional name whe
 Earlier users of the app have corrected food names. Treat these corrections as reliable knowledge and apply them when the same dish appears.
 If there is no food or drink in the image, set isFood to false.`;
 
-export async function detectFood(image: {
-  data: string;
-  mediaType: ImageType;
-}): Promise<Detection> {
+export async function detectFood(
+  image: { data: string; mediaType: ImageType },
+  context: CallContext = {},
+): Promise<Detection> {
+  // The photo look ranks corrections without a query, so the block is the same for
+  // every visitor: it comes first in the message, marked for caching with the system
+  // prompt before it. (In the message, not the system prompt: it is people's text.)
   const past = await pastCorrectionsBlock("");
-  const response = await client.beta.messages.parse({
-    model: MODEL,
-    max_tokens: 4000,
-    system: DETECT_SYSTEM,
-    ...FALLBACK_OPTIONS,
-    output_config: {
-      ...effort("low"),
+  return ask(
+    "detect",
+    {
+      effort: "low",
+      max_tokens: 4000,
+      system: DETECT_SYSTEM,
+      content: [
+        ...(past ? [{ type: "text" as const, text: past, ...CACHED }] : []),
+        {
+          type: "image",
+          source: { type: "base64", media_type: image.mediaType, data: image.data },
+        },
+        { type: "text", text: "What food is in this photo?" },
+      ],
       format: betaZodOutputFormat(DetectionSchema),
     },
-    messages: [
-      {
-        role: "user",
-        content: [
-          {
-            type: "image",
-            source: { type: "base64", media_type: image.mediaType, data: image.data },
-          },
-          {
-            type: "text",
-            text: [past, "What food is in this photo?"].filter(Boolean).join("\n\n"),
-          },
-        ],
-      },
-    ],
-  });
-  checkStop(response.stop_reason);
-  if (!response.parsed_output) {
-    throw new AnalysisError("The AI returned an unexpected format. Please try again.");
-  }
-  return response.parsed_output;
+    context,
+  );
 }
 
-export async function analyzeFood(input: {
-  text?: string;
-  image?: { data: string; mediaType: ImageType };
-  nameFixes?: NameFix[];
-}): Promise<Analysis> {
+export async function analyzeFood(
+  input: {
+    text?: string;
+    image?: { data: string; mediaType: ImageType };
+    nameFixes?: NameFix[];
+  },
+  context: CallContext = {},
+): Promise<Analysis> {
   const text = input.text?.trim() ?? "";
   const parts: string[] = [];
   const past = await pastCorrectionsBlock(
@@ -150,21 +201,15 @@ export async function analyzeFood(input: {
   }
   content.push({ type: "text", text: parts.join("\n\n") });
 
-  const response = await client.beta.messages.parse({
-    model: MODEL,
-    max_tokens: 16000,
-    system: SYSTEM,
-    ...FALLBACK_OPTIONS,
-    output_config: {
-      ...effort("medium"),
+  return ask(
+    "analyze",
+    {
+      effort: "medium",
+      max_tokens: 16000,
+      system: SYSTEM,
+      content,
       format: betaZodOutputFormat(AnalysisSchema),
     },
-    messages: [{ role: "user", content }],
-  });
-
-  checkStop(response.stop_reason);
-  if (!response.parsed_output) {
-    throw new AnalysisError("The AI returned an unexpected format. Please try again.");
-  }
-  return response.parsed_output;
+    context,
+  );
 }
