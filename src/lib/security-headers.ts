@@ -45,6 +45,9 @@ export function contentSecurityPolicy(dev = process.env.NODE_ENV === "developmen
     `form-action ${list("'self'", ...THIRD_PARTY.formAction)}`,
     // No other site may show the app in a frame (clickjacking).
     `frame-ancestors 'none'`,
+    // An http:// file from another site is fetched over HTTPS instead of being blocked
+    // as mixed content. Not in development, which is served over plain HTTP.
+    ...(dev ? [] : ["upgrade-insecure-requests"]),
   ].join("; ");
 }
 
