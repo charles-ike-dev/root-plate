@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { E2E_ADMIN_KEY } from "./e2e/fake-api";
+import { COOKIE_NOTICE_KEY } from "./src/lib/site";
 
 const PORT = 3100;
 
@@ -27,7 +28,7 @@ export default defineConfig({
       origins: [
         {
           origin: `http://127.0.0.1:${PORT}`,
-          localStorage: [{ name: "rootplate-cookie-notice", value: "ok" }],
+          localStorage: [{ name: COOKIE_NOTICE_KEY, value: "ok" }],
         },
       ],
     },

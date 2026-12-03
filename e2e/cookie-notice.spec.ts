@@ -75,10 +75,9 @@ for (const [width, height] of [
   });
 }
 
-test("where there's room it floats over the page, as in the design", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1100 });
-  await page.goto("/");
-  await page.waitForSelector("main[data-ready]");
+test("on a page without main actions it floats, as in the design", async ({ page }) => {
+  await page.goto("/admin/corrections");
+  await expect(page.getByRole("heading", { name: "Corrections" })).toBeVisible();
   await expect(notice(page)).toHaveCSS("position", "fixed");
 });
 
@@ -94,15 +93,15 @@ test("where it would cover them it ends the page instead, and floats again on a 
   await expect(notice(page)).toHaveCSS("position", "fixed");
 });
 
-test("scrolled down, a resize still keeps it off the start screen's actions", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 667 });
+test("it never floats above or below the start screen's actions, whatever the scroll", async ({
+  page,
+}) => {
   await page.goto("/");
   await page.waitForSelector("main[data-ready]");
+  await expect(notice(page)).toHaveCSS("position", "static");
   await page.mouse.wheel(0, 2000);
-  // A phone's address bar hiding changes the window's height while scrolled down.
-  await page.setViewportSize({ width: 375, height: 720 });
-  await page.evaluate(() => window.scrollTo(0, 0));
-  expect(await coversAnAction(page)).toBe(false);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect(notice(page)).toHaveCSS("position", "static");
 });
 
 test("on Confirm, a short phone keeps the Yes and No buttons clear", async ({ page }) => {

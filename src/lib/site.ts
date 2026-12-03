@@ -16,6 +16,9 @@ export const SIGN_IN_READY = false;
  */
 export const LEGAL_PAGES_READY = false;
 
+/** Where the cookie notice remembers it was dismissed (localStorage, not a cookie). */
+export const COOKIE_NOTICE_KEY = "rootplate-cookie-notice";
+
 /** The privacy policy (path to confirm when ROO-112 builds it). */
 export const PRIVACY_LINK = { href: "/privacy", label: "Privacy policy" } as const;
 
