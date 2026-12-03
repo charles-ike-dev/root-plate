@@ -3,6 +3,7 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/Toast";
 import { SiteFooter } from "@/components/shell/SiteFooter";
+import { CookieNotice } from "@/components/shell/CookieNotice";
 import { SITE_TITLE, TITLE_SUFFIX } from "@/lib/site";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -37,6 +38,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {children}
           {/* On every page: the desktop footer with the health disclaimer. */}
           <SiteFooter />
+          {/* First visit only: last, so where it can't float it ends the page (CookieNotice). */}
+          <CookieNotice />
         </ToastProvider>
       </body>
     </html>

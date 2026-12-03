@@ -20,6 +20,17 @@ export default defineConfig({
     // A failed run keeps a trace and a screenshot (CI uploads them).
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    // The cookie notice starts dismissed, so it never sits over what a test clicks;
+    // e2e/cookie-notice.spec.ts clears this to test the notice itself.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: `http://127.0.0.1:${PORT}`,
+          localStorage: [{ name: "rootplate-cookie-notice", value: "ok" }],
+        },
+      ],
+    },
   },
   projects: [
     {

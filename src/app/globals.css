@@ -60,6 +60,13 @@
   }
 }
 
+/* Screens tall enough for a floating card (the cookie notice) to leave room for the page. */
+@custom-variant tall {
+  @media (min-height: 800px) {
+    @slot;
+  }
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
