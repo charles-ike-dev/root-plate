@@ -35,33 +35,57 @@ test("OK can be reached and pressed with the keyboard", async ({ page }) => {
   await expect(notice(page)).toHaveCount(0);
 });
 
-test("on a short phone it sits at the end of the page, off the photo buttons", async ({
-  page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "mobile", "phones only");
-  await page.setViewportSize({ width: 375, height: 667 });
-  await page.goto("/");
-  await page.waitForSelector("main[data-ready]");
-  const card = await notice(page).boundingBox();
-  const action = await page.getByRole("button", { name: "Take a photo" }).boundingBox();
-  expect(card && action && card.y > action.y + action.height).toBe(true);
-  await expect(notice(page)).toHaveCSS("position", "static");
-});
+/** Whether the notice covers any of the start screen's actions. */
+async function coversAnAction(page: import("@playwright/test").Page) {
+  const card = (await notice(page).boundingBox())!;
+  const actions = page.locator("[data-main-action]");
+  for (const action of await actions.all()) {
+    const box = await action.boundingBox();
+    if (!box || !box.width) continue;
+    if (
+      card.x < box.x + box.width &&
+      box.x < card.x + card.width &&
+      card.y < box.y + box.height &&
+      box.y < card.y + card.height
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+for (const [width, height] of [
+  [375, 667],
+  [390, 800],
+  [390, 844],
+  [768, 1024],
+  [1024, 768],
+  [1440, 900],
+]) {
+  test(`at ${width}x${height} it never covers the start screen's actions`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await page.waitForSelector("main[data-ready]");
+    await expect(notice(page)).toBeVisible();
+    expect(await coversAnAction(page)).toBe(false);
+  });
+}
 
 test("where there's room it floats over the page, as in the design", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1100 });
   await page.goto("/");
   await page.waitForSelector("main[data-ready]");
   await expect(notice(page)).toHaveCSS("position", "fixed");
-  // On the start screen it never covers the main action.
-  const card = (await notice(page).boundingBox())!;
-  const action = page.getByRole("button", { name: /Take a photo|Upload a photo/ }).filter({
-    visible: true,
-  });
-  const box = (await action.first().boundingBox())!;
-  const overlaps =
-    card.x < box.x + box.width &&
-    box.x < card.x + card.width &&
-    card.y < box.y + box.height &&
-    box.y < card.y + card.height;
-  expect(overlaps).toBe(false);
+});
+
+test("where it would cover them it ends the page instead, and floats again on a page without", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/");
+  await page.waitForSelector("main[data-ready]");
+  await expect(notice(page)).toHaveCSS("position", "static");
+  await page.goto("/admin/corrections");
+  await expect(page.getByRole("heading", { name: "Corrections" })).toBeVisible();
+  await expect(notice(page)).toHaveCSS("position", "fixed");
 });

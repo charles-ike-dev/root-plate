@@ -16,9 +16,12 @@ export const SIGN_IN_READY = false;
  */
 export const LEGAL_PAGES_READY = false;
 
+/** The privacy policy (path to confirm when ROO-112 builds it). */
+export const PRIVACY_LINK = { href: "/privacy", label: "Privacy policy" } as const;
+
 /** The legal pages, for the footer (paths to confirm when ROO-112 builds them). */
 export const LEGAL_LINKS = [
-  { href: "/privacy", label: "Privacy policy" },
+  PRIVACY_LINK,
   { href: "/terms", label: "Terms" },
   { href: "/refund-policy", label: "Refund policy" },
 ] as const;
