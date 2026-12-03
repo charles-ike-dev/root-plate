@@ -37,6 +37,8 @@ test("OK can be reached and pressed with the keyboard", async ({ page }) => {
   await expect(ok).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(notice(page)).toHaveCount(0);
+  // Focus carries on from the page, not the top of it.
+  await expect(page.locator("#main")).toBeFocused();
 });
 
 /** Whether the notice covers any of the start screen's actions. */
@@ -75,10 +77,23 @@ for (const [width, height] of [
   });
 }
 
-test("on a page without main actions it floats, as in the design", async ({ page }) => {
+test("on a page without main actions it floats, where the placement check expects", async ({
+  page,
+}, testInfo) => {
   await page.goto("/admin/corrections");
   await expect(page.getByRole("heading", { name: "Corrections" })).toBeVisible();
   await expect(notice(page)).toHaveCSS("position", "fixed");
+  // The box besideNoAction() assumes: 16px from the edges on phones, 520px wide at 40px
+  // from tablets up. A change to the card's classes must change both.
+  const box = (await notice(page).boundingBox())!;
+  const viewport = page.viewportSize()!;
+  if (testInfo.project.name === "mobile") {
+    expect([box.x, box.width]).toEqual([16, viewport.width - 32]);
+    expect(viewport.height - (box.y + box.height)).toBe(16);
+  } else {
+    expect([box.x, box.width]).toEqual([40, 520]);
+    expect(viewport.height - (box.y + box.height)).toBe(40);
+  }
 });
 
 test("where it would cover them it ends the page instead, and floats again on a page without", async ({

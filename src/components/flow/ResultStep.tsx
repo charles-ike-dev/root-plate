@@ -58,6 +58,7 @@ export function ResultStep({
         onCorrect={onCorrect}
       />
       <Button
+        data-main-action
         variant="secondary"
         onClick={onAgain}
         disabled={busy}

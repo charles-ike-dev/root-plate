@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/Button";
 import { COOKIE_NOTICE_KEY, LEGAL_PAGES_READY, PRIVACY_LINK } from "@/lib/site";
 
@@ -28,7 +28,16 @@ function isDismissed() {
   }
 }
 
+/**
+ * Hides the notice. Focus goes to the page's main content, so a keyboard or screen reader
+ * user carries on from the page rather than from the top.
+ */
 function dismiss() {
+  const main = document.querySelector<HTMLElement>("#main, main");
+  if (main) {
+    if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
+    main.focus({ preventScroll: true });
+  }
   dismissedHere = true;
   try {
     localStorage.setItem(COOKIE_NOTICE_KEY, "ok");
@@ -49,6 +58,7 @@ function subscribe(listener: () => void) {
 
 // Floating as in Figma: 16px from the edges on phones, 520px wide and 40px from the
 // bottom left from tablets up (sm, 40rem). In the page: at its end, as wide as the content.
+// besideNoAction() works out the same box: keep the two in step (a browser test checks).
 const FLOATING = "fixed inset-x-4 bottom-4 z-40 sm:right-auto sm:bottom-10 sm:left-10 sm:w-[520px]";
 const IN_PAGE = "mx-4 mb-6 sm:mx-auto sm:w-full sm:max-w-flow";
 
@@ -79,28 +89,23 @@ export function CookieNotice() {
   const card = useRef<HTMLElement>(null);
   const [floating, setFloating] = useState(false);
   const [height, setHeight] = useState(0);
-  const pathname = usePathname();
 
   // It floats only beside the page's main actions; otherwise it ends the page. Decided
-  // before the first paint, and again when the page's content (another page, or a flow
-  // step, which changes the URL by itself) or the window changes.
+  // before the first paint, and again, before the next paint, when the page's content
+  // changes (another page, or a flow step) or the window does.
   useLayoutEffect(() => {
     if (dismissed) return;
     const decide = () => setFloating(besideNoAction());
     decide();
-    let frame = 0;
-    const changed = new MutationObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(decide);
-    });
+    // Mutation records arrive just after React commits, before the browser paints.
+    const changed = new MutationObserver(() => flushSync(decide));
     changed.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("resize", decide);
     return () => {
       changed.disconnect();
-      cancelAnimationFrame(frame);
       window.removeEventListener("resize", decide);
     };
-  }, [dismissed, pathname]);
+  }, [dismissed]);
 
   // The card's height, for the room it needs at the end of the page while it floats.
   useLayoutEffect(() => {
