@@ -20,7 +20,13 @@ const KNOWN_DARK_BUTTON_CONTRAST = "#ffffff on #22976a";
 async function check(page: Page, screen: string, scheme: "light" | "dark") {
   // Let entrance animations finish, so colours are measured as people see them.
   await page.evaluate(() =>
-    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))),
+    Promise.all(
+      document
+        .getAnimations()
+        // Not spinners and skeletons: an endless animation never finishes.
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    ),
   );
   const { violations, incomplete } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
@@ -154,9 +160,11 @@ test("the questions journey works with the keyboard alone", async ({ page }) => 
 
   await choose(page, "Dinner");
   await next(page);
-  await tabTo(page, page.getByRole("textbox", { name: "What is the dish called?" }));
+  // A text question starts in its field; a choice question on its heading.
+  await expect(page.getByRole("textbox", { name: "What is the dish called?" })).toBeFocused();
   await page.keyboard.type("Harira");
   await next(page);
+  await expect(page.locator("main h2").first()).toBeFocused();
   for (const answer of ["Beans or lentils", "Bread", "Tomatoes", "Stewed", "Olive oil", "Medium"]) {
     await choose(page, answer);
     await next(page);

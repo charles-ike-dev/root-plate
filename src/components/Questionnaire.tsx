@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
+import { useFocusOnStep } from "./useFocusOnStep";
 import {
   QUESTIONS,
   NONE,
@@ -36,25 +37,18 @@ export function Questionnaire({
     setAnswersState(next);
     onProgress?.(next, step);
   };
-  // Moving to another question takes focus to its heading, so keyboard and screen
-  // reader users start on the new question (not on Next, below its options).
-  const prompt = useRef<HTMLHeadingElement>(null);
-  const moved = useRef(false);
   const setStep = (next: number) => {
-    moved.current = true;
     setStepState(next);
     onProgress?.(answers, next);
   };
-  useEffect(() => {
-    if (moved.current) prompt.current?.focus({ preventScroll: true });
-    moved.current = false;
-  }, [step]);
   const [warn, setWarn] = useState<string | null>(null);
   const promptId = useId();
   const hintId = useId();
   const q = QUESTIONS[step];
   const a = answers[q.id] ?? emptyAnswer();
   const last = step === QUESTIONS.length - 1;
+  // The new question's heading takes focus (a text question focuses its own field).
+  const prompt = useFocusOnStep(step, q.kind === "text");
 
   const set = (next: Partial<typeof a>) => {
     setWarn(null);
