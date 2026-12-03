@@ -17,18 +17,29 @@ type Price = { input: number; output: number; cacheWrite: number; cacheRead: num
 
 // From Anthropic's price list; check it again when adding a model or before quoting
 // figures. Haiku 5.5's rate is for prompts up to 100K tokens (ours are far smaller).
+// Opus 5, Opus 4.8 and Sonnet 5 are here because the refusal fallback can answer with
+// them.
 const PRICES: Record<string, Price> = {
   "claude-opus-5-5": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
   "claude-sonnet-5-5": { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheWrite: 0.125, cacheRead: 0.01 },
+  "claude-opus-5": { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
+  "claude-opus-4-8": { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
+  "claude-sonnet-5": { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.2 },
 };
 
-/** The token counts of one call, as the API reports them in `usage`. */
+/** The token counts of one attempt, as the API reports them. */
 export type Tokens = {
-  input_tokens: number;
+  input_tokens: number | null;
   output_tokens: number;
   cache_creation_input_tokens?: number | null;
   cache_read_input_tokens?: number | null;
+};
+
+/** What recordUsage needs from a response: the model and its usage. */
+export type Billed = {
+  model: string;
+  usage: Tokens & { iterations?: ((Tokens & { model?: string }) | object)[] | null };
 };
 
 export type UsageRecord = {
@@ -36,6 +47,8 @@ export type UsageRecord = {
   step: AiStep;
   /** The model that answered (a refusal fallback can differ from the one asked). */
   model: string;
+  /** Billed attempts: more than 1 when a model declined and a fallback answered. */
+  attempts: number;
   /** The meal (one run through the flow) the call belongs to, when the browser sent it. */
   mealId: string | null;
   /** A pseudonymous visitor key (see visitorKey), until people sign in. */
@@ -44,20 +57,32 @@ export type UsageRecord = {
   outputTokens: number;
   cacheWriteTokens: number;
   cacheReadTokens: number;
-  /** Null for a model with no price here. */
+  /** Null when an attempt's model has no price here. */
   costUsd: number | null;
 };
 
-/** The cost of one call in US dollars, or null for a model with no known price. */
+/** The cost of one attempt in US dollars, or null for a model with no known price. */
 export function costOf(model: string, t: Tokens): number | null {
   const price = PRICES[model];
   if (!price) return null;
   const usd =
-    t.input_tokens * price.input +
+    (t.input_tokens ?? 0) * price.input +
     t.output_tokens * price.output +
     (t.cache_creation_input_tokens ?? 0) * price.cacheWrite +
     (t.cache_read_input_tokens ?? 0) * price.cacheRead;
   return usd / 1_000_000;
+}
+
+/**
+ * The billed attempts of a response, each with its own model. With the refusal
+ * fallback, `usage.iterations` lists the declined attempt and the fallback's (the
+ * top-level usage covers only the attempt that answered); otherwise it's one attempt.
+ */
+export function attemptsOf(response: Billed): (Tokens & { model: string })[] {
+  const listed = (response.usage.iterations ?? []).filter(
+    (i): i is Tokens & { model: string } => "model" in i && typeof i.model === "string",
+  );
+  return listed.length ? listed : [{ ...response.usage, model: response.model }];
 }
 
 // Visitor keys are hashed with a salt that lives only as long as the server, so the
@@ -73,28 +98,33 @@ export const visitorKey = (address: string) =>
 
 const usageFile = () => path.join(process.cwd(), "data", "ai-usage.jsonl");
 
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+
 /** Records one call. Never throws: a full disk mustn't fail the person's analysis. */
 export async function recordUsage(entry: {
   step: AiStep;
-  model: string;
-  usage: Tokens;
+  response: Billed;
   mealId?: string | null;
   visitor?: string;
 }): Promise<UsageRecord> {
+  const attempts = attemptsOf(entry.response);
+  const costs = attempts.map((a) => costOf(a.model, a));
   const record: UsageRecord = {
     at: new Date().toISOString(),
     step: entry.step,
-    model: entry.model,
+    model: entry.response.model,
+    attempts: attempts.length,
     mealId: entry.mealId ?? null,
     visitor: entry.visitor ?? "unknown",
-    inputTokens: entry.usage.input_tokens,
-    outputTokens: entry.usage.output_tokens,
-    cacheWriteTokens: entry.usage.cache_creation_input_tokens ?? 0,
-    cacheReadTokens: entry.usage.cache_read_input_tokens ?? 0,
-    costUsd: costOf(entry.model, entry.usage),
+    inputTokens: sum(attempts.map((a) => a.input_tokens ?? 0)),
+    outputTokens: sum(attempts.map((a) => a.output_tokens)),
+    cacheWriteTokens: sum(attempts.map((a) => a.cache_creation_input_tokens ?? 0)),
+    cacheReadTokens: sum(attempts.map((a) => a.cache_read_input_tokens ?? 0)),
+    costUsd: costs.includes(null) ? null : sum(costs as number[]),
   };
   console.info(
-    `[ai] ${record.step} ${record.model} in=${record.inputTokens} out=${record.outputTokens}` +
+    `[ai] ${record.step} ${record.model} attempts=${record.attempts}` +
+      ` in=${record.inputTokens} out=${record.outputTokens}` +
       ` cache_write=${record.cacheWriteTokens} cache_read=${record.cacheReadTokens}` +
       ` cost=${record.costUsd === null ? "unknown" : `$${record.costUsd.toFixed(5)}`}` +
       ` meal=${record.mealId ?? "-"} visitor=${record.visitor}`,
@@ -127,21 +157,25 @@ export async function readUsage(): Promise<UsageRecord[]> {
   });
 }
 
-type Stats = { calls: number; averageUsd: number | null; maxUsd: number | null };
+// Loops, not Math.max(...list): spreading a long list as arguments overflows the stack.
+const largest = (values: number[]) =>
+  values.reduce<number | null>((m, v) => (m === null || v > m ? v : m), null);
 
-function stats(costs: (number | null)[]): Stats {
+function stats(costs: (number | null)[]) {
   const known = costs.filter((c): c is number => c !== null);
   return {
     calls: costs.length,
-    averageUsd: known.length ? known.reduce((a, b) => a + b, 0) / known.length : null,
-    maxUsd: known.length ? Math.max(...known) : null,
+    averageUsd: known.length ? sum(known) / known.length : null,
+    maxUsd: largest(known),
   };
 }
 
 /**
- * The cost report: per step (with the largest output, to set max_tokens against) and
- * per meal (average and worst case). Meals with any unpriced call are left out of the
- * meal figures, so they never look cheaper than they were.
+ * The cost report: per step (with the largest output, to set max_tokens against, and
+ * cache writes and reads, to see whether caching pays) and per meal (average and
+ * worst case). A meal is a meal id from one visitor, so nobody can add calls to
+ * another visitor's meal. Meals with an unpriced call are left out of the meal
+ * figures, so they never look cheaper than they were.
  */
 export function summarizeUsage(records: UsageRecord[]) {
   const steps = (["detect", "analyze"] as const).map((step) => {
@@ -150,20 +184,23 @@ export function summarizeUsage(records: UsageRecord[]) {
       step,
       ...stats(mine.map((r) => r.costUsd)),
       models: [...new Set(mine.map((r) => r.model))],
-      maxOutputTokens: mine.length ? Math.max(...mine.map((r) => r.outputTokens)) : 0,
-      cacheReadTokens: mine.reduce((a, r) => a + r.cacheReadTokens, 0),
+      maxOutputTokens: largest(mine.map((r) => r.outputTokens)) ?? 0,
+      cacheWriteTokens: sum(mine.map((r) => r.cacheWriteTokens)),
+      cacheReadTokens: sum(mine.map((r) => r.cacheReadTokens)),
     };
   });
 
-  const meals = new Map<string, UsageRecord[]>();
+  const meals = new Map<string, { mealId: string; costs: (number | null)[] }>();
   for (const r of records) {
-    if (r.mealId) meals.set(r.mealId, [...(meals.get(r.mealId) ?? []), r]);
+    if (!r.mealId) continue;
+    const key = `${r.visitor} ${r.mealId}`;
+    const meal = meals.get(key) ?? { mealId: r.mealId, costs: [] };
+    meal.costs.push(r.costUsd);
+    meals.set(key, meal);
   }
-  const priced = [...meals].filter(([, calls]) => calls.every((c) => c.costUsd !== null));
-  const totals = priced.map(([id, calls]) => ({
-    id,
-    usd: calls.reduce((a, c) => a + (c.costUsd ?? 0), 0),
-  }));
+  const totals = [...meals.values()]
+    .filter((m) => !m.costs.includes(null))
+    .map((m) => ({ mealId: m.mealId, usd: sum(m.costs as number[]) }));
   const worst = totals.reduce<(typeof totals)[number] | null>(
     (w, m) => (!w || m.usd > w.usd ? m : w),
     null,
@@ -175,19 +212,19 @@ export function summarizeUsage(records: UsageRecord[]) {
     steps,
     meals: {
       count: totals.length,
-      averageUsd: totals.length ? totals.reduce((a, m) => a + m.usd, 0) / totals.length : null,
-      worst: worst ? { mealId: worst.id, usd: worst.usd } : null,
+      averageUsd: totals.length ? sum(totals.map((m) => m.usd)) / totals.length : null,
+      worst,
     },
   };
 }
 
-/** Every call of one meal, and their total cost. */
+/** Every call of one meal id, and their total cost. */
 export function mealUsage(records: UsageRecord[], mealId: string) {
   const calls = records.filter((r) => r.mealId === mealId);
   const unknown = calls.some((c) => c.costUsd === null);
   return {
     mealId,
     calls,
-    totalUsd: unknown ? null : calls.reduce((a, c) => a + (c.costUsd ?? 0), 0),
+    totalUsd: unknown ? null : sum(calls.map((c) => c.costUsd ?? 0)),
   };
 }

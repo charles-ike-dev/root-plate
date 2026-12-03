@@ -18,33 +18,58 @@ const client = new Anthropic(); // reads ANTHROPIC_API_KEY
 export type CallContext = { mealId?: string | null; visitor?: string };
 
 /**
- * The model for a step (ANTHROPIC_MODEL_DETECT / _ANALYZE, else ANTHROPIC_MODEL), with
- * only the options that model accepts: effort, and the server-side refusal fallback
- * (if a safety classifier declines, the API retries on a fallback model).
+ * Marked for prompt caching: a prefix that repeats across calls is then read from the
+ * cache at a fraction of the input price. A prefix under the model's minimum (512
+ * tokens on current models) is simply not cached, and with calls more than 5 minutes
+ * apart each one only pays the cache write; the usage report shows both, to check.
  */
-function stepOptions(step: AiStep, level: "low" | "medium") {
+const CACHED = { cache_control: { type: "ephemeral" as const } };
+
+const UNEXPECTED = "The AI returned an unexpected format. Please try again.";
+
+/**
+ * One structured call for a step. Its model comes from ANTHROPIC_MODEL_DETECT /
+ * _ANALYZE (else ANTHROPIC_MODEL), sent only the options it accepts: effort, and the
+ * server-side refusal fallback (on a decline the API retries on a fallback model).
+ *
+ * The usage is recorded before anything else, because every answer is billed, a
+ * refused or cut-off one too; then the stop reason is checked, and only then is the
+ * answer parsed, with the schema's own parser (cut-off JSON never gets that far).
+ */
+async function ask<T>(
+  step: AiStep,
+  request: {
+    effort: "low" | "medium";
+    max_tokens: number;
+    system: string;
+    content: Anthropic.Beta.BetaContentBlockParam[];
+    format: Anthropic.Beta.BetaJSONOutputFormat & { parse: (text: string) => T };
+  },
+  context: CallContext,
+): Promise<T> {
   const model = modelFor(step);
-  return {
+  const response = await client.beta.messages.create({
     model,
+    max_tokens: request.max_tokens,
+    system: [{ type: "text", text: request.system, ...CACHED }],
     ...(hasFallback(model)
       ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
       : {}),
-    effort: takesEffort(model) ? { effort: level } : {},
-  };
-}
-
-/**
- * System prompt blocks, the last one marked for prompt caching: the same prefix on
- * every call is then read from the cache at a fraction of the input price. (A prefix
- * under the model's minimum, 512 tokens on current models, is simply not cached; the
- * cache reads in the usage records show whether it is.)
- */
-function cachedSystem(...texts: string[]): Anthropic.Beta.BetaTextBlockParam[] {
-  return texts.map((text, i) => ({
-    type: "text" as const,
-    text,
-    ...(i === texts.length - 1 ? { cache_control: { type: "ephemeral" as const } } : {}),
-  }));
+    output_config: {
+      ...(takesEffort(model) ? { effort: request.effort } : {}),
+      format: request.format,
+    },
+    messages: [{ role: "user", content: request.content }],
+  });
+  await recordUsage({ step, response, ...context });
+  checkStop(response.stop_reason);
+  const text = response.content.find((b) => b.type === "text")?.text;
+  if (!text) throw new AnalysisError(UNEXPECTED);
+  try {
+    return request.format.parse(text);
+  } catch {
+    throw new AnalysisError(UNEXPECTED);
+  }
 }
 
 export { ALLOWED_IMAGE_TYPES, type ImageType } from "./photo-rules";
@@ -101,38 +126,27 @@ export async function detectFood(
   context: CallContext = {},
 ): Promise<Detection> {
   // The photo look ranks corrections without a query, so the block is the same for
-  // every visitor: it goes in the cached system prompt rather than the message.
+  // every visitor: it comes first in the message, marked for caching with the system
+  // prompt before it. (In the message, not the system prompt: it is people's text.)
   const past = await pastCorrectionsBlock("");
-  const { model, effort, ...options } = stepOptions("detect", "low");
-  const response = await client.beta.messages.parse({
-    model,
-    max_tokens: 4000,
-    system: cachedSystem(...[DETECT_SYSTEM, past].filter((t): t is string => !!t)),
-    ...options,
-    output_config: {
-      ...effort,
+  return ask(
+    "detect",
+    {
+      effort: "low",
+      max_tokens: 4000,
+      system: DETECT_SYSTEM,
+      content: [
+        ...(past ? [{ type: "text" as const, text: past, ...CACHED }] : []),
+        {
+          type: "image",
+          source: { type: "base64", media_type: image.mediaType, data: image.data },
+        },
+        { type: "text", text: "What food is in this photo?" },
+      ],
       format: betaZodOutputFormat(DetectionSchema),
     },
-    messages: [
-      {
-        role: "user",
-        content: [
-          {
-            type: "image",
-            source: { type: "base64", media_type: image.mediaType, data: image.data },
-          },
-          { type: "text", text: "What food is in this photo?" },
-        ],
-      },
-    ],
-  });
-  // Recorded before the stop check: a refused or cut-off answer is billed too.
-  await recordUsage({ step: "detect", model: response.model, usage: response.usage, ...context });
-  checkStop(response.stop_reason);
-  if (!response.parsed_output) {
-    throw new AnalysisError("The AI returned an unexpected format. Please try again.");
-  }
-  return response.parsed_output;
+    context,
+  );
 }
 
 export async function analyzeFood(
@@ -175,23 +189,15 @@ export async function analyzeFood(
   }
   content.push({ type: "text", text: parts.join("\n\n") });
 
-  const { model, effort, ...options } = stepOptions("analyze", "medium");
-  const response = await client.beta.messages.parse({
-    model,
-    max_tokens: 16000,
-    system: cachedSystem(SYSTEM),
-    ...options,
-    output_config: {
-      ...effort,
+  return ask(
+    "analyze",
+    {
+      effort: "medium",
+      max_tokens: 16000,
+      system: SYSTEM,
+      content,
       format: betaZodOutputFormat(AnalysisSchema),
     },
-    messages: [{ role: "user", content }],
-  });
-
-  await recordUsage({ step: "analyze", model: response.model, usage: response.usage, ...context });
-  checkStop(response.stop_reason);
-  if (!response.parsed_output) {
-    throw new AnalysisError("The AI returned an unexpected format. Please try again.");
-  }
-  return response.parsed_output;
+    context,
+  );
 }

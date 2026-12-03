@@ -7,9 +7,9 @@ import type { Analysis, Detection } from "@/lib/schema";
 
 /*
  * Route tests with a fake AI. The Anthropic client in src/lib/analyze.ts is real
- * except for `beta.messages.parse`, which each test scripts. No network, no key.
+ * except for `beta.messages.create`, which each test scripts. No network, no key.
  */
-const { parse } = vi.hoisted(() => ({ parse: vi.fn() }));
+const { create } = vi.hoisted(() => ({ create: vi.fn() }));
 
 vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
   const real = await importOriginal<typeof import("@anthropic-ai/sdk")>();
@@ -20,7 +20,7 @@ vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
         apiKey: "test-key",
         fetch: () => Promise.reject(new Error("Network is disabled in tests.")),
       });
-      Object.defineProperty(this, "beta", { value: { messages: { parse } } });
+      Object.defineProperty(this, "beta", { value: { messages: { create } } });
     }
   }
   return { ...real, default: FakeAnthropic, Anthropic: FakeAnthropic };
@@ -67,8 +67,16 @@ const USAGE = {
   cache_creation_input_tokens: 0,
   cache_read_input_tokens: 2000,
 };
-const aiReturns = (parsed_output: unknown, stop_reason = "end_turn") =>
-  parse.mockResolvedValue({ parsed_output, stop_reason, model: "claude-opus-5-5", usage: USAGE });
+// The answer comes back as JSON text, as from the API; null means no answer at all.
+const answer = (output: unknown) =>
+  output === null ? [] : [{ type: "text", text: JSON.stringify(output) }];
+const aiReturns = (output: unknown, stop_reason = "end_turn") =>
+  create.mockResolvedValue({
+    content: answer(output),
+    stop_reason,
+    model: "claude-opus-5-5",
+    usage: USAGE,
+  });
 
 // The SDK is an external package (not inlined by Vitest), so this copy is the same one
 // api-helpers.ts loads after vi.resetModules(), and its `instanceof` checks match.
@@ -122,7 +130,7 @@ async function routes() {
 let dir: string;
 
 beforeEach(async () => {
-  parse.mockReset();
+  create.mockReset();
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
   vi.stubEnv("ADMIN_TOKEN", "admin-secret-for-tests-0123456789abcdef");
   // Corrections live in a temporary folder, never in the real data/corrections.json.
@@ -145,7 +153,7 @@ describe("POST /api/describe", () => {
     const res = await POST(formRequest("/api/describe", { image: photo() }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ detection });
-    const [request] = parse.mock.calls[0];
+    const [request] = create.mock.calls[0];
     expect(request.messages[0].content[0]).toMatchObject({
       type: "image",
       source: { type: "base64", media_type: "image/jpeg" },
@@ -165,7 +173,7 @@ describe("POST /api/describe", () => {
     const res = await POST(formRequest("/api/describe", {}));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe("Add a photo of your meal.");
-    expect(parse).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("answers 400 for a file type that isn't an image", async () => {
@@ -173,7 +181,7 @@ describe("POST /api/describe", () => {
     const res = await POST(formRequest("/api/describe", { image: photo("application/pdf") }));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/isn't a JPEG, PNG or WebP file/);
-    expect(parse).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("answers 400 for a GIF, which the app no longer accepts", async () => {
@@ -181,7 +189,7 @@ describe("POST /api/describe", () => {
     const res = await POST(formRequest("/api/describe", { image: photo("image/gif") }));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/isn't a JPEG, PNG or WebP file/);
-    expect(parse).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("answers 400 for a photo over 5 MB", async () => {
@@ -191,7 +199,7 @@ describe("POST /api/describe", () => {
     );
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/5 MB or larger/);
-    expect(parse).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("answers 400 for a body that isn't form data", async () => {
@@ -199,7 +207,7 @@ describe("POST /api/describe", () => {
     const res = await POST(jsonRequest("/api/describe", "POST", { image: "x" }));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe("Invalid request.");
-    expect(parse).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("answers 503 with a generic message when the server has no API key", async () => {
@@ -210,7 +218,7 @@ describe("POST /api/describe", () => {
     const { error } = await res.json();
     expect(error).toBe("Analysis is unavailable right now. Please try again later.");
     expect(error).not.toMatch(/ANTHROPIC|\.env|KEY/i);
-    expect(parse).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 });
 
@@ -222,7 +230,7 @@ describe("POST /api/analyze", () => {
     const res = await POST(formRequest("/api/analyze", { text: "   " }));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe("Add a photo or answer the questions about your meal.");
-    expect(parse).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("answers 503 with a generic message when the server has no API key", async () => {
@@ -233,7 +241,7 @@ describe("POST /api/analyze", () => {
     const { error } = await res.json();
     expect(error).toBe("Analysis is unavailable right now. Please try again later.");
     expect(error).not.toMatch(/ANTHROPIC|\.env|KEY/i);
-    expect(parse).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("answers 400 for a body that isn't form data", async () => {
@@ -241,14 +249,14 @@ describe("POST /api/analyze", () => {
     const res = await POST(jsonRequest("/api/analyze", "POST", { text: "soup" }));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe("Invalid request.");
-    expect(parse).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("cuts the description to 2000 characters", async () => {
     aiReturns(analysis);
     const { analyze: POST } = await routes();
     await POST(formRequest("/api/analyze", { text: "a".repeat(1990) + "b".repeat(50) }));
-    const prompt = parse.mock.calls[0][0].messages[0].content[0].text as string;
+    const prompt = create.mock.calls[0][0].messages[0].content[0].text as string;
     expect(prompt).toContain("a".repeat(1990) + "b".repeat(10));
     expect(prompt).not.toContain("b".repeat(11));
   });
@@ -259,7 +267,7 @@ describe("POST /api/analyze", () => {
     const res = await POST(formRequest("/api/analyze", { text: "Meal: dinner.\nDish: harira." }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ analysis });
-    const content = parse.mock.calls[0][0].messages[0].content;
+    const content = create.mock.calls[0][0].messages[0].content;
     expect(content).toHaveLength(1);
     expect(content[0].text).toContain("Dish: harira.");
     expect(content[0].text).not.toContain("trust the description");
@@ -270,7 +278,7 @@ describe("POST /api/analyze", () => {
     const { analyze: POST } = await routes();
     const res = await POST(formRequest("/api/analyze", { text: "harira", image: photo() }));
     expect(res.status).toBe(200);
-    const content = parse.mock.calls[0][0].messages[0].content;
+    const content = create.mock.calls[0][0].messages[0].content;
     expect(content[0].type).toBe("image");
     expect(content[1].text).toContain("trust the description");
   });
@@ -283,7 +291,7 @@ describe("POST /api/analyze", () => {
       formRequest("/api/analyze", { text: "soup", nameFixes: JSON.stringify(fixes) }),
     );
     expect(res.status).toBe(200);
-    expect(parse.mock.calls[0][0].messages[0].content[0].text).toContain(
+    expect(create.mock.calls[0][0].messages[0].content[0].text).toContain(
       '"Tomato soup" is actually "Harira"',
     );
   });
@@ -300,7 +308,7 @@ describe("POST /api/analyze", () => {
     const res = await POST(formRequest("/api/analyze", { text: "soup", nameFixes }));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe("Invalid corrections.");
-    expect(parse).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 });
 
@@ -313,25 +321,25 @@ describe("AI failures", () => {
     ["an unexpected format", () => aiReturns(null), 422, /unexpected format/],
     [
       "an AI rate limit",
-      () => parse.mockRejectedValue(apiError(429, "rate limited")),
+      () => create.mockRejectedValue(apiError(429, "rate limited")),
       429,
       /Too many requests/,
     ],
     [
       "an invalid API key (generic message, no setup details)",
-      () => parse.mockRejectedValue(apiError(401, "invalid x-api-key")),
+      () => create.mockRejectedValue(apiError(401, "invalid x-api-key")),
       503,
       /^Analysis is unavailable right now\. Please try again later\.$/,
     ],
     [
       "an AI outage",
-      () => parse.mockRejectedValue(apiError(529, "overloaded")),
+      () => create.mockRejectedValue(apiError(529, "overloaded")),
       502,
       /AI service had a problem/,
     ],
     [
       "an unexpected error",
-      () => parse.mockRejectedValue(new Error("socket hang up")),
+      () => create.mockRejectedValue(new Error("socket hang up")),
       500,
       /Something went wrong/,
     ],
@@ -343,7 +351,7 @@ describe("AI failures", () => {
     const res = await POST(formRequest("/api/analyze", { text: "harira" }));
     expect(res.status).toBe(status);
     expect((await res.json()).error).toMatch(message);
-    expect(parse).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
   it.each(cases)("describe: %s", async (_, setUp, status, message) => {
@@ -352,7 +360,7 @@ describe("AI failures", () => {
     const res = await POST(formRequest("/api/describe", { image: photo() }));
     expect(res.status).toBe(status);
     expect((await res.json()).error).toMatch(message);
-    expect(parse).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -367,7 +375,7 @@ describe("rate limits", () => {
     const res = await POST(formRequest("/api/analyze", { text: "soup" }));
     expect(res.status).toBe(429);
     expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
-    expect(parse).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
   it("limits photo checks per visitor too", async () => {
@@ -377,20 +385,22 @@ describe("rate limits", () => {
     expect((await POST(formRequest("/api/describe", { image: photo() }))).status).toBe(200);
     const res = await POST(formRequest("/api/describe", { image: photo() }));
     expect(res.status).toBe(429);
-    expect(parse).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
   it("answers 429 to everyone once all AI calls together reach the daily limit", async () => {
     vi.stubEnv("DAILY_AI_CALL_LIMIT", "2");
     // Describe sends only an image and its question; analyze always sends a description.
     type Req = { messages: { content: { type: string; text?: string }[] }[] };
-    parse.mockImplementation(async (req: Req) => ({
+    create.mockImplementation(async (req: Req) => ({
       stop_reason: "end_turn",
       model: "claude-opus-5-5",
       usage: USAGE,
-      parsed_output: req.messages[0].content.some((b) => b.text?.includes("What food is in"))
-        ? detection
-        : analysis,
+      content: answer(
+        req.messages[0].content.some((b) => b.text?.includes("What food is in"))
+          ? detection
+          : analysis,
+      ),
     }));
     const { describe, analyze } = await routes();
     const first = await describe(formRequest("/api/describe", { image: photo() }, "1.1.1.1"));
@@ -402,7 +412,7 @@ describe("rate limits", () => {
     const res = await analyze(formRequest("/api/analyze", { text: "soup" }, "3.3.3.3"));
     expect(res.status).toBe(429);
     expect((await res.json()).error).toMatch(/busy today/);
-    expect(parse).toHaveBeenCalledTimes(2);
+    expect(create).toHaveBeenCalledTimes(2);
   });
 
   it("limits corrections per visitor too", async () => {
@@ -600,7 +610,7 @@ describe("/api/corrections", () => {
     aiReturns(analysis);
     const { analyze: POST } = await routes();
     await POST(formRequest("/api/analyze", { text: "soup" }));
-    const prompt = parse.mock.calls[0][0].messages[0].content[0].text as string;
+    const prompt = create.mock.calls[0][0].messages[0].content[0].text as string;
     expect(prompt).toContain('Shown as "Tomato soup" but it was "Harira"');
     expect(prompt).not.toContain("Msemen");
   });
@@ -617,7 +627,7 @@ describe("AI cost", () => {
     system: { text: string; cache_control?: unknown }[];
     messages: { content: { type: string; text?: string }[] }[];
   };
-  const lastCall = () => parse.mock.calls.at(-1)![0] as Call;
+  const lastCall = () => create.mock.calls.at(-1)![0] as Call;
   const records = async () =>
     (await fs.readFile(path.join(dir, "data", "ai-usage.jsonl"), "utf8"))
       .trim()
@@ -650,6 +660,20 @@ describe("AI cost", () => {
     expect((await records())[0].mealId).toBeNull();
   });
 
+  it("records an answer cut off at the token limit, the costliest kind", async () => {
+    create.mockResolvedValue({
+      content: [{ type: "text", text: '{"notFood": false, "foods": [{"na' }],
+      stop_reason: "max_tokens",
+      model: "claude-opus-5-5",
+      usage: { ...USAGE, output_tokens: 16000 },
+    });
+    const { analyze } = await routes();
+    const res = await analyze(formRequest("/api/analyze", { text: "soup" }));
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toMatch(/too long/);
+    expect((await records())[0].outputTokens).toBe(16000);
+  });
+
   it("records a refused answer too, since it is billed", async () => {
     aiReturns(null, "refusal");
     const { analyze } = await routes();
@@ -657,7 +681,7 @@ describe("AI cost", () => {
     expect(await records()).toHaveLength(1);
   });
 
-  it("marks the system prompt for caching, with the photo look's corrections inside it", async () => {
+  it("marks the system prompt for caching, and keeps the message to what changes", async () => {
     aiReturns(detection);
     const { describe: POST, analyze } = await routes();
     await POST(formRequest("/api/describe", { image: photo() }));

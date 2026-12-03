@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { costOf, mealUsage, summarizeUsage, type UsageRecord } from "@/lib/ai-usage";
+import { attemptsOf, costOf, mealUsage, summarizeUsage, type UsageRecord } from "@/lib/ai-usage";
 import { hasFallback, modelFor, takesEffort } from "@/lib/ai-models";
 
 const record = (over: Partial<UsageRecord>): UsageRecord => ({
   at: "2026-12-03T00:00:00.000Z",
   step: "analyze",
   model: "claude-opus-5-5",
+  attempts: 1,
   mealId: null,
   visitor: "v",
   inputTokens: 0,
@@ -34,6 +35,38 @@ describe("costOf", () => {
   });
 });
 
+describe("attemptsOf", () => {
+  const usage = { input_tokens: 10, output_tokens: 5 };
+
+  it("is the whole response when nothing fell back", () => {
+    expect(attemptsOf({ model: "claude-opus-5-5", usage })).toEqual([
+      { ...usage, model: "claude-opus-5-5" },
+    ]);
+  });
+
+  it("lists the declined attempt and the fallback, each with its own model", () => {
+    const declined = {
+      type: "message",
+      model: "claude-opus-5-5",
+      input_tokens: 100,
+      output_tokens: 40,
+    };
+    const rescued = {
+      type: "fallback_message",
+      model: "claude-opus-4-8",
+      input_tokens: 100,
+      output_tokens: 300,
+    };
+    const found = attemptsOf({
+      model: "claude-opus-4-8",
+      usage: { ...usage, iterations: [declined, rescued] },
+    });
+    expect(found.map((a) => a.model)).toEqual(["claude-opus-5-5", "claude-opus-4-8"]);
+    // Both are priced: the fallback models are in the price list.
+    expect(found.every((a) => costOf(a.model, a) !== null)).toBe(true);
+  });
+});
+
 describe("summarizeUsage", () => {
   it("gives per-step figures, with the largest output to set max_tokens against", () => {
     const report = summarizeUsage([
@@ -49,6 +82,19 @@ describe("summarizeUsage", () => {
       maxOutputTokens: 400,
     });
     expect(analyze).toMatchObject({ calls: 1, maxOutputTokens: 3000, cacheReadTokens: 900 });
+  });
+
+  it("keeps two visitors' meals apart even with the same meal id", () => {
+    const report = summarizeUsage([
+      record({ mealId: "x", visitor: "a", costUsd: 0.01 }),
+      record({ mealId: "x", visitor: "b", costUsd: 0.01 }),
+    ]);
+    expect(report.meals.count).toBe(2);
+  });
+
+  it("copes with a very long history", () => {
+    const many = Array.from({ length: 200_000 }, (_, i) => record({ outputTokens: i }));
+    expect(summarizeUsage(many).steps[1].maxOutputTokens).toBe(199_999);
   });
 
   it("leaves meals with an unpriced call out of the meal figures", () => {

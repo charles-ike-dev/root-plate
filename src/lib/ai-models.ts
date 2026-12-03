@@ -4,7 +4,7 @@
  * ANTHROPIC_MODEL sets both steps (default claude-opus-5-5). ANTHROPIC_MODEL_DETECT
  * (the quick photo look) and ANTHROPIC_MODEL_ANALYZE (the full analysis) override it
  * for one step, so a cheaper model can be tried for one step with no code change.
- * Check result quality before switching (see the README).
+ * Check result quality before switching (README: "AI cost").
  */
 export type AiStep = "detect" | "analyze";
 
@@ -17,14 +17,16 @@ export function modelFor(step: AiStep, env: ModelEnv = process.env): string {
   return own?.trim() || env.ANTHROPIC_MODEL?.trim() || DEFAULT_MODEL;
 }
 
-// Haiku 4.5, Sonnet 4.5 and older models reject `effort`.
-const NO_EFFORT = /haiku-4|claude-3|sonnet-4-5|opus-4-[01]/;
+// Allow-lists, so a model not listed (an older or dated id) gets neither option rather
+// than one it rejects with a 400.
+const EFFORT = /^claude-(opus-4-[5-9]|opus-5|sonnet-4-6|sonnet-5|haiku-5|fable-5|mythos-5)/;
+const FALLBACK = /^claude-(opus-5|sonnet-5-5|fable-5-[12]|mythos-5-[12])/;
 
-/** Whether the model takes `output_config.effort`. */
-export const takesEffort = (model: string) => !NO_EFFORT.test(model);
+/** Whether the model takes `output_config.effort` (the levels used here: low, medium). */
+export const takesEffort = (model: string) => EFFORT.test(model);
 
 /**
- * Whether the model has the server-side refusal fallback. Older models don't, and no
- * Haiku does (Haiku 5.5 included, though it takes `effort`).
+ * Whether the model has the server-side refusal fallback. No Haiku has it (Haiku 5.5
+ * takes effort, though).
  */
-export const hasFallback = (model: string) => takesEffort(model) && !/haiku/.test(model);
+export const hasFallback = (model: string) => FALLBACK.test(model);
