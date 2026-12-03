@@ -35,11 +35,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${jakarta.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
         <ToastProvider>
+          {/* First visit only, above everything: the cookie notice. */}
+          <CookieNotice />
           {children}
           {/* On every page: the desktop footer with the health disclaimer. */}
           <SiteFooter />
-          {/* First visit only: last, so where it can't float it ends the page (CookieNotice). */}
-          <CookieNotice />
         </ToastProvider>
       </body>
     </html>

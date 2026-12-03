@@ -105,11 +105,7 @@ export function StartStep({
                 JPEG, PNG or WebP.
               </p>
             </div>
-            {/* data-main-action: what a floating card (the cookie notice) must never cover. */}
-            <div
-              data-main-action
-              className="flex w-full max-w-sm flex-col gap-2 sm:flex-row sm:justify-center"
-            >
+            <div className="flex w-full max-w-sm flex-col gap-2 sm:flex-row sm:justify-center">
               <Button
                 onClick={() => cameraRef.current?.click()}
                 icon={<CameraIcon />}
@@ -142,7 +138,6 @@ export function StartStep({
 
       <button
         type="button"
-        data-main-action
         disabled={!!busy}
         onClick={onQuestions}
         className="group flex w-full items-center gap-4 rounded-2xl border border-line bg-surface p-4 text-left shadow-card transition hover:border-brand/40 disabled:opacity-50"

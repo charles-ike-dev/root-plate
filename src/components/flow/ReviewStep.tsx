@@ -40,7 +40,7 @@ export function ReviewStep({
           );
         })}
       </ul>
-      <Button data-main-action onClick={onAnalyze} icon={<SparkleIcon />} className="w-full">
+      <Button onClick={onAnalyze} icon={<SparkleIcon />} className="w-full">
         Analyze my meal
       </Button>
     </Card>
