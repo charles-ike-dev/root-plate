@@ -13,6 +13,12 @@
  * browser console open.
  */
 
+/*
+ * Known limit: the policy has no report-to, so a violation in production shows only in
+ * that visitor's console. Add a reporting endpoint with the monitoring service, when the
+ * app gets one.
+ */
+
 /** Other sites the app uses, per directive. Empty until sign-in and payments exist. */
 const THIRD_PARTY = {
   script: [] as string[],
