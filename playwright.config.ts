@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { E2E_ADMIN_KEY } from "./e2e/fake-api";
+import { COOKIE_NOTICE_KEY } from "./src/lib/site";
 
 const PORT = 3100;
 
@@ -20,6 +21,17 @@ export default defineConfig({
     // A failed run keeps a trace and a screenshot (CI uploads them).
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    // The cookie notice starts dismissed, so it never sits over what a test clicks;
+    // e2e/cookie-notice.spec.ts clears this to test the notice itself.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: `http://127.0.0.1:${PORT}`,
+          localStorage: [{ name: COOKIE_NOTICE_KEY, value: "ok" }],
+        },
+      ],
+    },
   },
   projects: [
     {
