@@ -74,3 +74,11 @@ for (const [width, height] of [
     if (width >= 640) expect(card.width).toBe(520);
   });
 }
+
+test("it is never printed", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("main[data-ready]");
+  await expect(notice(page)).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await expect(notice(page)).toBeHidden();
+});

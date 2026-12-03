@@ -16,7 +16,8 @@ import { COOKIE_NOTICE_KEY, LEGAL_PAGES_READY, PRIVACY_LINK } from "@/lib/site";
  * bottom, beside the redesigned start screen's actions; it can float there once the
  * start and flow redesigns, tickets 18–23, leave that room.)
  *
- * Its dismissal is kept in localStorage (COOKIE_NOTICE_KEY), which isn't a cookie.
+ * Its dismissal is kept in localStorage (COOKIE_NOTICE_KEY). UK rules treat browser
+ * storage like cookies; this, like the flow's own storage, is strictly necessary.
  * Where storage is blocked, OK still hides it until the page is left.
  */
 
@@ -33,15 +34,22 @@ function isDismissed() {
 }
 
 /**
- * Hides the notice. Focus moves on to the page (its main content, or else the header),
- * as the focused OK button goes away.
+ * When the notice goes away with focus in it, focus moves on to the page: its main
+ * content (without a focus ring around the whole page), or else the header.
  */
-function dismiss() {
+function moveFocusOn() {
+  if (!document.querySelector("#cookie-notice")?.contains(document.activeElement)) return;
   const shown = (el: HTMLElement | null) => (el?.getClientRects().length ? el : null);
-  const next =
-    shown(document.getElementById("main")) ??
-    shown(document.querySelector<HTMLElement>("header a, header button"));
-  next?.focus({ preventScroll: true });
+  const main =
+    shown(document.getElementById("main")) ?? shown(document.querySelector<HTMLElement>("main"));
+  if (main && !main.hasAttribute("tabindex")) main.tabIndex = -1;
+  const next = main ?? shown(document.querySelector<HTMLElement>("header a, header button"));
+  // focusVisible: a ring around the whole page would only get in the way.
+  next?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
+}
+
+function dismiss() {
+  moveFocusOn();
   delete document.documentElement.dataset.cookieNotice;
   dismissedHere = true;
   try {
@@ -54,8 +62,11 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   // OK in another tab hides it here too.
   // (No key: the storage was cleared.)
-  const onStorage = (e: StorageEvent) =>
-    (e.key === COOKIE_NOTICE_KEY || e.key === null) && listener();
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== COOKIE_NOTICE_KEY && e.key !== null) return;
+    if (isDismissed()) moveFocusOn();
+    listener();
+  };
   window.addEventListener("storage", onStorage);
   return () => {
     listeners.delete(listener);
@@ -72,7 +83,11 @@ export function CookieNotice() {
   return (
     // Lined up with the header's content: a 16px gutter on phones, the 1200px page
     // width on desktop.
-    <div className="mx-auto hidden w-full max-w-page px-4 pt-4 print:hidden lg:px-8 xl:px-0 [[data-cookie-notice=show]_&]:block">
+    <div
+      id="cookie-notice"
+      // Shown by the <html> mark; never printed (! beats the mark's stronger selector).
+      className="mx-auto hidden w-full max-w-page px-4 pt-4 print:hidden! lg:px-8 xl:px-0 [[data-cookie-notice=show]_&]:block"
+    >
       <section
         aria-labelledby="cookie-notice-title"
         className="space-y-3 rounded-[20px] border border-line bg-surface p-5 shadow-card sm:max-w-[520px]"
