@@ -13,7 +13,7 @@ export function ScoreRing({ score }: { score: number }) {
     <div
       className="relative size-24 shrink-0"
       role="img"
-      aria-label={`Health score ${score} out of 10`}
+      aria-label={`Health score ${score} out of 10: ${tone.label}`}
     >
       <svg viewBox="0 0 80 80" className="size-full -rotate-90">
         <circle cx="40" cy="40" r={r} fill="none" stroke="var(--surface-2)" strokeWidth="8" />

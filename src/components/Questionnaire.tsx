@@ -1,6 +1,8 @@
 "use client";
 
 import { useId, useState } from "react";
+import { useFocusOnStep } from "./useFocusOnStep";
+import { QuestionProgress } from "./QuestionProgress";
 import {
   QUESTIONS,
   NONE,
@@ -43,9 +45,16 @@ export function Questionnaire({
   const [warn, setWarn] = useState<string | null>(null);
   const promptId = useId();
   const hintId = useId();
+  const countId = useId();
+  const introId = useId();
+  // The intro (an apology after a wrong photo check) goes with the first question shown,
+  // not every one.
+  const introRef = intro && step === initialStep ? introId : null;
   const q = QUESTIONS[step];
   const a = answers[q.id] ?? emptyAnswer();
   const last = step === QUESTIONS.length - 1;
+  // The new question's heading takes focus (a text question focuses its own field).
+  const { heading: prompt, field } = useFocusOnStep(step);
 
   const set = (next: Partial<typeof a>) => {
     setWarn(null);
@@ -88,38 +97,25 @@ export function Questionnaire({
 
   return (
     <Card className="animate-rise space-y-6">
-      {intro}
+      {intro && <div id={introId}>{intro}</div>}
 
-      <div className="space-y-3">
-        <div className="flex items-center justify-between text-small">
-          <span className="font-medium text-muted">
-            Question <span className="text-ink">{step + 1}</span> of {QUESTIONS.length}
-          </span>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="font-medium text-muted hover:text-ink"
-          >
-            Start over
-          </button>
-        </div>
-        <div
-          className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
-          role="progressbar"
-          aria-valuemin={1}
-          aria-valuemax={QUESTIONS.length}
-          aria-valuenow={step + 1}
-        >
-          <div
-            className="h-full rounded-full bg-brand transition-all duration-500"
-            style={{ width: `${((step + 1) / QUESTIONS.length) * 100}%` }}
-          />
-        </div>
-      </div>
+      <QuestionProgress
+        step={step}
+        total={QUESTIONS.length}
+        countId={countId}
+        onCancel={onCancel}
+      />
 
       <div key={step} className="animate-rise space-y-5">
         <div>
-          <h2 id={promptId} className="text-h2">
+          <h2
+            id={promptId}
+            ref={prompt}
+            tabIndex={-1}
+            // Focused on a new question: read with its context (the count, any intro).
+            aria-describedby={introRef ? `${introRef} ${countId}` : countId}
+            className="scroll-mt-24 rounded-lg text-h2 outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
+          >
             {q.prompt}
           </h2>
           <p id={hintId} className="mt-1 text-small text-muted">
@@ -147,7 +143,8 @@ export function Questionnaire({
 
         {(q.kind === "text" || q.allowOther) && (
           <input
-            autoFocus={q.kind === "text"}
+            // A text question starts in its field (useFocusOnStep); an "other" box doesn't.
+            ref={q.kind === "text" ? field : undefined}
             className="w-full rounded-xl border border-line-strong bg-surface px-4 py-3 text-body placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15"
             value={a.other}
             maxLength={200}
@@ -165,6 +162,8 @@ export function Questionnaire({
               }
             }}
             aria-label={q.prompt}
+            // Its context, as the heading has it, for when it takes focus.
+            aria-describedby={[introRef, countId, hintId].filter(Boolean).join(" ")}
           />
         )}
 

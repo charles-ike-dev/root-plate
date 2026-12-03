@@ -30,7 +30,14 @@ export function FlowHeader({
     <header
       className={`sticky top-0 z-10 flex h-14 items-center border-b border-line bg-bg px-2 ${className}`}
     >
-      <button type="button" onClick={onBack} aria-label="Back" className={iconButton}>
+      <button
+        type="button"
+        onClick={onBack}
+        aria-label="Back"
+        // useFocusOnStep: a question this Back reopens takes focus from it.
+        data-flow-back
+        className={iconButton}
+      >
         <ArrowLeftIcon className="size-5" />
       </button>
       <h1 className="min-w-0 flex-1 truncate px-1 text-center text-label text-ink">{title}</h1>

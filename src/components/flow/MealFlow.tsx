@@ -21,7 +21,12 @@ const noSubscribe = () => () => {};
 
 /** Moves focus to the new screen once it has rendered (keyboard and screen readers). */
 const focusMain = () =>
-  requestAnimationFrame(() => document.getElementById("main")?.focus({ preventScroll: true }));
+  requestAnimationFrame(() => {
+    const main = document.getElementById("main");
+    // Not when the new screen already took focus itself (a question's heading).
+    const taken = document.activeElement?.matches("main h2[tabindex='-1']");
+    if (!taken) main?.focus({ preventScroll: true });
+  });
 
 /** The flow header's title for a step, or null where the standard header shows. */
 function flowHeaderTitle(step: string, questionIndex: number | null, analyzing: boolean) {
