@@ -19,6 +19,16 @@ export const LEGAL_PAGES_READY = false;
 /** Where the cookie notice remembers it was dismissed (localStorage, not a cookie). */
 export const COOKIE_NOTICE_KEY = "rootplate-cookie-notice";
 
+/**
+ * Run in <head> before the first paint: marks <html data-cookie-notice="show"> unless
+ * the notice was dismissed. The notice is in the server's HTML but hidden by CSS until
+ * this mark, so on a first visit it is there from the first paint (nothing jumps down
+ * later) and a returning visitor never sees it flash. Blocked storage means "show".
+ */
+export const COOKIE_NOTICE_SCRIPT = `try{if(localStorage.getItem(${JSON.stringify(
+  COOKIE_NOTICE_KEY,
+)})!=="ok")document.documentElement.dataset.cookieNotice="show"}catch(e){document.documentElement.dataset.cookieNotice="show"}`;
+
 /** The privacy policy (path to confirm when ROO-112 builds it). */
 export const PRIVACY_LINK = { href: "/privacy", label: "Privacy policy" } as const;
 

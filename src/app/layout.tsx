@@ -4,7 +4,7 @@ import "./globals.css";
 import { ToastProvider } from "@/components/Toast";
 import { SiteFooter } from "@/components/shell/SiteFooter";
 import { CookieNotice } from "@/components/shell/CookieNotice";
-import { SITE_TITLE, TITLE_SUFFIX } from "@/lib/site";
+import { COOKIE_NOTICE_SCRIPT, SITE_TITLE, TITLE_SUFFIX } from "@/lib/site";
 
 const jakarta = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
@@ -32,7 +32,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${jakarta.variable} h-full antialiased`}>
+    // suppressHydrationWarning: the cookie notice script marks <html> before React loads.
+    <html lang="en" className={`${jakarta.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: COOKIE_NOTICE_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col font-sans">
         <ToastProvider>
           {/* First visit only, above everything: the cookie notice. */}

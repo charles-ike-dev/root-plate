@@ -30,6 +30,28 @@ test("it comes first for the keyboard, and OK works with Enter", async ({ page }
   await expect(ok).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(notice(page)).toHaveCount(0);
+  // Focus carries on into the page.
+  await expect(page.locator("#main")).toBeFocused();
+});
+
+test("it is there from the first paint, so nothing jumps down when the page loads", async ({
+  page,
+}) => {
+  // Where the header was when the HTML was first laid out, before React ran.
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const header = document.querySelector("header");
+      (window as unknown as { firstTop: number }).firstTop =
+        header?.getBoundingClientRect().top ?? -1;
+    });
+  });
+  await page.goto("/");
+  await page.waitForSelector("main[data-ready]");
+  await expect(notice(page)).toBeVisible();
+  const firstTop = await page.evaluate(() => (window as unknown as { firstTop: number }).firstTop);
+  const top = (await page.getByRole("banner").boundingBox())!.y;
+  expect(firstTop).toBeGreaterThan(0);
+  expect(top).toBe(firstTop);
 });
 
 for (const [width, height] of [

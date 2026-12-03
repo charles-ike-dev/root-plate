@@ -32,7 +32,17 @@ function isDismissed() {
   }
 }
 
+/**
+ * Hides the notice. Focus moves on to the page (its main content, or else the header),
+ * as the focused OK button goes away.
+ */
 function dismiss() {
+  const shown = (el: HTMLElement | null) => (el?.getClientRects().length ? el : null);
+  const next =
+    shown(document.getElementById("main")) ??
+    shown(document.querySelector<HTMLElement>("header a, header button"));
+  next?.focus({ preventScroll: true });
+  delete document.documentElement.dataset.cookieNotice;
   dismissedHere = true;
   try {
     localStorage.setItem(COOKIE_NOTICE_KEY, "ok");
@@ -43,7 +53,9 @@ function dismiss() {
 function subscribe(listener: () => void) {
   listeners.add(listener);
   // OK in another tab hides it here too.
-  const onStorage = (e: StorageEvent) => e.key === COOKIE_NOTICE_KEY && listener();
+  // (No key: the storage was cleared.)
+  const onStorage = (e: StorageEvent) =>
+    (e.key === COOKIE_NOTICE_KEY || e.key === null) && listener();
   window.addEventListener("storage", onStorage);
   return () => {
     listeners.delete(listener);
@@ -52,22 +64,23 @@ function subscribe(listener: () => void) {
 }
 
 export function CookieNotice() {
-  // The server (and the first paint) treats it as dismissed, so it never flashes for
-  // someone who already pressed OK.
-  const dismissed = useSyncExternalStore(subscribe, isDismissed, () => true);
+  // The server renders it, hidden until COOKIE_NOTICE_SCRIPT marks <html> (see there);
+  // once hydrated, a dismissed notice is removed.
+  const dismissed = useSyncExternalStore(subscribe, isDismissed, () => false);
   if (dismissed) return null;
 
   return (
     // Lined up with the header's content: a 16px gutter on phones, the 1200px page
     // width on desktop.
-    <div className="mx-auto w-full max-w-page px-4 pt-4 print:hidden lg:px-8 xl:px-0">
+    <div className="mx-auto hidden w-full max-w-page px-4 pt-4 print:hidden lg:px-8 xl:px-0 [[data-cookie-notice=show]_&]:block">
       <section
         aria-labelledby="cookie-notice-title"
         className="space-y-3 rounded-[20px] border border-line bg-surface p-5 shadow-card sm:max-w-[520px]"
       >
-        <h2 id="cookie-notice-title" className="text-label text-ink">
+        {/* Not a heading: it comes before the page's own h1. It names the region. */}
+        <p id="cookie-notice-title" className="text-label text-ink">
           Cookies on Rootplate
-        </h2>
+        </p>
         <p className="text-small text-muted">
           We use only the cookies needed to keep you signed in and to remember your free analysis.
           We don&apos;t use advertising cookies.
