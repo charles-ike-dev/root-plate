@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   QUESTIONS,
   NONE,
@@ -36,10 +36,19 @@ export function Questionnaire({
     setAnswersState(next);
     onProgress?.(next, step);
   };
+  // Moving to another question takes focus to its heading, so keyboard and screen
+  // reader users start on the new question (not on Next, below its options).
+  const prompt = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
   const setStep = (next: number) => {
+    moved.current = true;
     setStepState(next);
     onProgress?.(answers, next);
   };
+  useEffect(() => {
+    if (moved.current) prompt.current?.focus({ preventScroll: true });
+    moved.current = false;
+  }, [step]);
   const [warn, setWarn] = useState<string | null>(null);
   const promptId = useId();
   const hintId = useId();
@@ -110,7 +119,6 @@ export function Questionnaire({
           aria-valuemin={1}
           aria-valuemax={QUESTIONS.length}
           aria-valuenow={step + 1}
-          aria-valuetext={`Question ${step + 1} of ${QUESTIONS.length}`}
         >
           <div
             className="h-full rounded-full bg-brand transition-all duration-500"
@@ -121,7 +129,7 @@ export function Questionnaire({
 
       <div key={step} className="animate-rise space-y-5">
         <div>
-          <h2 id={promptId} className="text-h2">
+          <h2 id={promptId} ref={prompt} tabIndex={-1} className="text-h2 outline-none">
             {q.prompt}
           </h2>
           <p id={hintId} className="mt-1 text-small text-muted">

@@ -19,23 +19,43 @@ const KNOWN_DARK_BUTTON_CONTRAST = "#ffffff on #22976a";
  */
 async function check(page: Page, screen: string, scheme: "light" | "dark") {
   // Let entrance animations finish, so colours are measured as people see them.
-  await page.waitForTimeout(400);
-  const { violations } = await new AxeBuilder({ page })
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))),
+  );
+  const { violations, incomplete } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
-  const problems = violations
+  // Contrast axe couldn't settle (text over a photo or a blurred backdrop): listed in the
+  // report, for a person to check.
+  const unsure = incomplete
+    .filter((v) => v.id === "color-contrast")
+    .flatMap((v) => v.nodes.map((n) => n.target.join(" ")));
+  if (unsure.length) {
+    test.info().annotations.push({
+      type: "contrast to check by eye",
+      description: `${screen} (${scheme}): ${unsure.join(", ")}`,
+    });
+  }
+  const found = violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")
-    .flatMap((v) =>
-      v.nodes
-        .filter((n) => {
-          if (scheme !== "dark" || v.id !== "color-contrast") return true;
-          const data = n.any[0]?.data as { fgColor?: string; bgColor?: string } | undefined;
-          // Buttons (and links styled as them) only: other text in that pair still fails.
-          const button = /^<(button|a)\b/.test(n.html);
-          return !button || `${data?.fgColor} on ${data?.bgColor}` !== KNOWN_DARK_BUTTON_CONTRAST;
-        })
-        .map((n) => `${screen}: ${v.id} ${n.target.join(" ")}: ${n.failureSummary}`),
-    );
+    .flatMap((v) => v.nodes.map((n) => ({ v, n, selector: String(n.target.at(-1)) })));
+  // Which of them are brand buttons (or links styled as them), asked of the page itself:
+  // axe shortens the html it reports, so its class list can't be trusted to be whole.
+  const brandButton = await page.evaluate(
+    (selectors) =>
+      selectors.map((s) => {
+        const el = document.querySelector(s)?.closest("button, a");
+        return !!el?.classList.contains("bg-brand") && el.classList.contains("text-on-brand");
+      }),
+    found.map((f) => f.selector),
+  );
+  const problems = found
+    .filter(({ v, n }, i) => {
+      if (scheme !== "dark" || v.id !== "color-contrast" || !brandButton[i]) return true;
+      const data = n.any[0]?.data as { fgColor?: string; bgColor?: string } | undefined;
+      return `${data?.fgColor} on ${data?.bgColor}` !== KNOWN_DARK_BUTTON_CONTRAST;
+    })
+    .map(({ v, n }) => `${screen}: ${v.id} ${n.target.join(" ")}: ${n.failureSummary}`);
   expect.soft(problems, problems.join("\n")).toEqual([]);
 }
 
@@ -86,8 +106,8 @@ for (const scheme of ["light", "dark"] as const) {
 // --- the keyboard alone -------------------------------------------------------------
 
 /** Presses Tab until `target` has focus (failing after a page's worth of stops). */
-async function tabTo(page: Page, target: Locator) {
-  for (let i = 0; i < 60; i++) {
+async function tabTo(page: Page, target: Locator, limit = 60) {
+  for (let i = 0; i < limit; i++) {
     if (await target.evaluate((el) => el === document.activeElement)) return;
     await page.keyboard.press("Tab");
   }
@@ -99,10 +119,14 @@ async function choose(page: Page, name: string) {
   const radio = page.getByRole("radio", { name, exact: true });
   const option = radio.or(page.getByRole("checkbox", { name, exact: true }));
   const group = page.getByRole("radiogroup").or(page.getByRole("group")).filter({ has: option });
-  for (let i = 0; i < 60; i++) {
+  // A few Tab stops at most: after Next, focus is on the new question's heading.
+  for (let i = 0; i < 6; i++) {
     if (await group.evaluate((g) => g.contains(document.activeElement))) break;
     await page.keyboard.press("Tab");
   }
+  expect(await group.evaluate((g) => g.contains(document.activeElement)), `Tab to "${name}"`).toBe(
+    true,
+  );
   for (let i = 0; i < 20; i++) {
     if (await option.evaluate((el) => el === document.activeElement)) break;
     await page.keyboard.press("ArrowRight"); // every option in turn (Down moves by row)
@@ -115,7 +139,8 @@ async function choose(page: Page, name: string) {
 }
 
 async function next(page: Page) {
-  await tabTo(page, page.getByRole("button", { name: /^(Next|Skip|Review answers)$/ }));
+  // Past the options (each checkbox is its own Tab stop) to Next: never a whole page.
+  await tabTo(page, page.getByRole("button", { name: /^(Next|Skip|Review answers)$/ }), 15);
   await page.keyboard.press("Enter");
 }
 
@@ -186,10 +211,15 @@ test.describe("reduced motion", () => {
   });
 });
 
-test("page animations run when motion isn't reduced (so the check above means something)", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await page.waitForSelector("main[data-ready]");
-  expect(await riseDuration(page)).toBeGreaterThan(0.1);
+test.describe("motion not reduced", () => {
+  // Explicitly: a machine set to reduce motion would otherwise turn the animation off.
+  test.use({ reducedMotion: "no-preference" });
+
+  test("page animations run when motion isn't reduced (so the check above means something)", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.waitForSelector("main[data-ready]");
+    expect(await riseDuration(page)).toBeGreaterThan(0.1);
+  });
 });
