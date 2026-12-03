@@ -267,3 +267,20 @@ test("opening the questions page directly leaves focus alone, with the count des
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   await expect(page.locator("main h2").first()).toHaveAccessibleDescription(/Question 1 of 10/);
 });
+
+test("Back from Review to the last question puts focus in that question", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "the flow header shows below desktop width");
+  await fakeApi(page);
+  await page.goto("/analyse/questions");
+  await answerQuestions(page);
+  await expect(page.getByRole("heading", { name: "Here's what we understood" })).toBeVisible();
+  await page.getByRole("banner").getByRole("button", { name: "Back" }).focus();
+  await page.keyboard.press("Enter");
+  // The last question is a text one: its field, and it stays there (not moved to main).
+  const field = page.getByRole("main").getByRole("textbox");
+  await expect(field).toBeFocused();
+  await page.waitForTimeout(300);
+  await expect(field).toBeFocused();
+});

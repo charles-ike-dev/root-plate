@@ -51,7 +51,7 @@ export function Questionnaire({
   const a = answers[q.id] ?? emptyAnswer();
   const last = step === QUESTIONS.length - 1;
   // The new question's heading takes focus (a text question focuses its own field).
-  const prompt = useFocusOnStep(step, q.kind === "text");
+  const { heading: prompt, field } = useFocusOnStep(step);
 
   const set = (next: Partial<typeof a>) => {
     setWarn(null);
@@ -140,7 +140,8 @@ export function Questionnaire({
 
         {(q.kind === "text" || q.allowOther) && (
           <input
-            autoFocus={q.kind === "text"}
+            // A text question starts in its field (useFocusOnStep); an "other" box doesn't.
+            ref={q.kind === "text" ? field : undefined}
             className="w-full rounded-xl border border-line-strong bg-surface px-4 py-3 text-body placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15"
             value={a.other}
             maxLength={200}
