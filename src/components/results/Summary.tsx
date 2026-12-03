@@ -52,7 +52,8 @@ export function Summary({
           </div>
           <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-4">
             <ScoreRing score={score} />
-            <div className="hidden min-w-0 sm:block">
+            {/* Hidden from screen readers: the ring's own label already says it. */}
+            <div aria-hidden="true" className="hidden min-w-0 sm:block">
               <p className="text-small font-medium text-muted">Health score</p>
               <p className="font-semibold" style={{ color: tone.color }}>
                 {tone.label}

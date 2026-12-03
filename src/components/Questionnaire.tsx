@@ -106,7 +106,7 @@ export function Questionnaire({
         <div
           className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
           role="progressbar"
-          aria-label="Questions answered"
+          aria-label="Questionnaire progress"
           aria-valuemin={1}
           aria-valuemax={QUESTIONS.length}
           aria-valuenow={step + 1}

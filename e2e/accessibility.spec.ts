@@ -30,7 +30,9 @@ async function check(page: Page, screen: string, scheme: "light" | "dark") {
         .filter((n) => {
           if (scheme !== "dark" || v.id !== "color-contrast") return true;
           const data = n.any[0]?.data as { fgColor?: string; bgColor?: string } | undefined;
-          return `${data?.fgColor} on ${data?.bgColor}` !== KNOWN_DARK_BUTTON_CONTRAST;
+          // Buttons (and links styled as them) only: other text in that pair still fails.
+          const button = /^<(button|a)\b/.test(n.html);
+          return !button || `${data?.fgColor} on ${data?.bgColor}` !== KNOWN_DARK_BUTTON_CONTRAST;
         })
         .map((n) => `${screen}: ${v.id} ${n.target.join(" ")}: ${n.failureSummary}`),
     );
@@ -64,21 +66,19 @@ for (const scheme of ["light", "dark"] as const) {
       await check(page, "review", scheme);
     });
 
-    test("the corrections page, the components and the cookie notice", async ({ browser }) => {
-      // A first visit, so the cookie notice shows too.
-      const context = await browser.newContext({
-        colorScheme: scheme,
-        storageState: { cookies: [], origins: [] },
+    test.describe("on a first visit", () => {
+      // Nothing dismissed, so the cookie notice shows too.
+      test.use({ storageState: { cookies: [], origins: [] } });
+
+      test("the corrections page, the components and the cookie notice", async ({ page }) => {
+        await page.goto("/admin/corrections");
+        await expect(page.getByRole("heading", { name: "Corrections" })).toBeVisible();
+        await expect(page.getByRole("region", { name: "Cookies on Rootplate" })).toBeVisible();
+        await check(page, "corrections", scheme);
+        await page.goto("/dev-components");
+        await expect(page.getByRole("main")).toBeVisible();
+        await check(page, "components", scheme);
       });
-      const page = await context.newPage();
-      await page.goto("/admin/corrections");
-      await expect(page.getByRole("heading", { name: "Corrections" })).toBeVisible();
-      await expect(page.getByRole("region", { name: "Cookies on Rootplate" })).toBeVisible();
-      await check(page, "corrections", scheme);
-      await page.goto("/dev-components");
-      await expect(page.getByRole("main")).toBeVisible();
-      await check(page, "components", scheme);
-      await context.close();
     });
   });
 }
@@ -108,8 +108,10 @@ async function choose(page: Page, name: string) {
     await page.keyboard.press("ArrowRight"); // every option in turn (Down moves by row)
   }
   await expect(option).toBeFocused();
-  // Arrows already select in a radio group; a checkbox needs Space.
-  if (!(await radio.count())) await page.keyboard.press("Space");
+  // Arrows select in a radio group, but not the option Tab landed on; Space selects
+  // that one, and toggles a checkbox.
+  if ((await option.getAttribute("aria-checked")) !== "true") await page.keyboard.press("Space");
+  await expect(option).toHaveAttribute("aria-checked", "true");
 }
 
 async function next(page: Page) {
@@ -167,15 +169,27 @@ test("the photo journey works with the keyboard alone", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
 });
 
+/** The animation length, in seconds, of the start screen's card as it slides in. */
+const riseDuration = (page: Page) =>
+  page
+    .locator("main .animate-rise")
+    .first()
+    .evaluate((el) => parseFloat(getComputedStyle(el).animationDuration));
+
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
   test("page animations are turned off", async ({ page }) => {
     await page.goto("/");
     await page.waitForSelector("main[data-ready]");
-    const duration = await page
-      .locator("main")
-      .evaluate((el) => parseFloat(getComputedStyle(el).animationDuration));
-    expect(duration).toBeLessThan(0.01);
+    expect(await riseDuration(page)).toBeLessThan(0.01);
   });
+});
+
+test("page animations run when motion isn't reduced (so the check above means something)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.waitForSelector("main[data-ready]");
+  expect(await riseDuration(page)).toBeGreaterThan(0.1);
 });
