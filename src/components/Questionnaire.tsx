@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { useFocusOnStep } from "./useFocusOnStep";
+import { QuestionProgress } from "./QuestionProgress";
 import {
   QUESTIONS,
   NONE,
@@ -44,6 +45,8 @@ export function Questionnaire({
   const [warn, setWarn] = useState<string | null>(null);
   const promptId = useId();
   const hintId = useId();
+  const countId = useId();
+  const introId = useId();
   const q = QUESTIONS[step];
   const a = answers[q.id] ?? emptyAnswer();
   const last = step === QUESTIONS.length - 1;
@@ -91,35 +94,14 @@ export function Questionnaire({
 
   return (
     <Card className="animate-rise space-y-6">
-      {intro}
+      {intro && <div id={introId}>{intro}</div>}
 
-      <div className="space-y-3">
-        <div className="flex items-center justify-between text-small">
-          <span className="font-medium text-muted">
-            Question <span className="text-ink">{step + 1}</span> of {QUESTIONS.length}
-          </span>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="font-medium text-muted hover:text-ink"
-          >
-            Start over
-          </button>
-        </div>
-        <div
-          className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
-          role="progressbar"
-          aria-label="Questionnaire progress"
-          aria-valuemin={1}
-          aria-valuemax={QUESTIONS.length}
-          aria-valuenow={step + 1}
-        >
-          <div
-            className="h-full rounded-full bg-brand transition-all duration-500"
-            style={{ width: `${((step + 1) / QUESTIONS.length) * 100}%` }}
-          />
-        </div>
-      </div>
+      <QuestionProgress
+        step={step}
+        total={QUESTIONS.length}
+        countId={countId}
+        onCancel={onCancel}
+      />
 
       <div key={step} className="animate-rise space-y-5">
         <div>
@@ -127,7 +109,9 @@ export function Questionnaire({
             id={promptId}
             ref={prompt}
             tabIndex={-1}
-            className="scroll-mt-24 text-h2 outline-none"
+            // Focused on a new question: read with its context (the count, any intro).
+            aria-describedby={intro ? `${introId} ${countId}` : countId}
+            className="scroll-mt-24 rounded-lg text-h2 outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
           >
             {q.prompt}
           </h2>

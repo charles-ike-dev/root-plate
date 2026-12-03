@@ -257,3 +257,13 @@ test("the flow header's Back between questions takes focus to the question shown
   await expect(page.getByRole("main").getByText("Question 1 of")).toBeVisible();
   await expect(page.locator("main h2").first()).toBeFocused();
 });
+
+test("opening the questions page directly leaves focus alone, with the count described", async ({
+  page,
+}) => {
+  await page.goto("/analyse/questions");
+  await expect(page.getByRole("main").getByText("Question 1 of")).toBeVisible();
+  // Nothing pressed yet: the page starts at the top, the cookie notice and header first.
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await expect(page.locator("main h2").first()).toHaveAccessibleDescription(/Question 1 of 10/);
+});
