@@ -44,14 +44,25 @@ async function check(page: Page, screen: string, scheme: "light" | "dark") {
   }
   const found = violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")
-    .flatMap((v) => v.nodes.map((n) => ({ v, n, selector: String(n.target.at(-1)) })));
+    // A plain selector in the page itself; a node in an iframe or shadow root has none
+    // (and is never treated as the known exception).
+    .flatMap((v) =>
+      v.nodes.map((n) => {
+        const [only, ...more] = n.target;
+        return { v, n, selector: typeof only === "string" && !more.length ? only : null };
+      }),
+    );
   // Which of them are brand buttons (or links styled as them), asked of the page itself:
   // axe shortens the html it reports, so its class list can't be trusted to be whole.
   const brandButton = await page.evaluate(
     (selectors) =>
       selectors.map((s) => {
-        const el = document.querySelector(s)?.closest("button, a");
-        return !!el?.classList.contains("bg-brand") && el.classList.contains("text-on-brand");
+        try {
+          const el = s ? document.querySelector(s)?.closest("button, a") : null;
+          return !!el?.classList.contains("bg-brand") && el.classList.contains("text-on-brand");
+        } catch {
+          return false;
+        }
       }),
     found.map((f) => f.selector),
   );
@@ -230,4 +241,19 @@ test.describe("motion not reduced", () => {
     await page.waitForSelector("main[data-ready]");
     expect(await riseDuration(page)).toBeGreaterThan(0.1);
   });
+});
+
+test("the flow header's Back between questions takes focus to the question shown", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "the flow header shows below desktop width");
+  await page.goto("/analyse/questions");
+  await expect(page.getByRole("main").getByText("Question 1 of")).toBeVisible();
+  await page.getByRole("radio", { name: "Dinner", exact: true }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("main").getByText("Question 2 of")).toBeVisible();
+  await page.getByRole("banner").getByRole("button", { name: "Back" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main").getByText("Question 1 of")).toBeVisible();
+  await expect(page.locator("main h2").first()).toBeFocused();
 });

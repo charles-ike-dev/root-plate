@@ -123,7 +123,12 @@ export function Questionnaire({
 
       <div key={step} className="animate-rise space-y-5">
         <div>
-          <h2 id={promptId} ref={prompt} tabIndex={-1} className="text-h2 outline-none">
+          <h2
+            id={promptId}
+            ref={prompt}
+            tabIndex={-1}
+            className="scroll-mt-24 text-h2 outline-none"
+          >
             {q.prompt}
           </h2>
           <p id={hintId} className="mt-1 text-small text-muted">
