@@ -1,43 +1,12 @@
 import path from "path";
 import { expect, test, type Page } from "@playwright/test";
-import { analysisFor, fakeApi, pickPhoto } from "./fake-api";
+import { analysisFor, answerQuestions, fakeApi, pickPhoto } from "./fake-api";
 
 const MEAL_PHOTO = path.join(__dirname, "fixtures", "meal.png");
 
 async function uploadPhoto(page: Page) {
   // The visible buttons open hidden file inputs; the first one is the plain upload.
   await pickPhoto(page, MEAL_PHOTO);
-}
-
-/** Answers every question with the given choices or text, then opens Review. */
-async function answerQuestions(page: Page) {
-  // Single-choice questions are radio groups, multiple-choice ones checkbox groups.
-  const choose = (name: string) =>
-    page
-      .getByRole("radio", { name, exact: true })
-      .or(page.getByRole("checkbox", { name, exact: true }))
-      .click();
-  const next = () => page.getByRole("button", { name: /^(Next|Skip|Review answers)$/ }).click();
-
-  await choose("Dinner");
-  await next();
-  await page.getByRole("textbox", { name: "What is the dish called?" }).fill("Harira");
-  await next();
-  await choose("Beans or lentils");
-  await next();
-  await choose("Bread");
-  await next();
-  await choose("Tomatoes");
-  await next();
-  await choose("Stewed");
-  await next();
-  await choose("Olive oil");
-  await next();
-  await choose("Medium");
-  await next();
-  await choose("Tea");
-  await next();
-  await next(); // the last question ("Anything else?") is optional
 }
 
 /** How many photos the app keeps in the browser (IndexedDB). */

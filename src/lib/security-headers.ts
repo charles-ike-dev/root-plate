@@ -24,7 +24,11 @@ const THIRD_PARTY = {
 
 const list = (...sources: string[]) => sources.filter(Boolean).join(" ");
 
-export function contentSecurityPolicy(dev = process.env.NODE_ENV === "development"): string {
+/**
+ * `dev`: served by `next dev` (next.config.ts decides it from the Next phase, which,
+ * unlike NODE_ENV, a shell can't get wrong).
+ */
+export function contentSecurityPolicy(dev: boolean): string {
   return [
     `default-src 'self'`,
     // React needs eval in development only (for its debugging stacks).
@@ -45,16 +49,14 @@ export function contentSecurityPolicy(dev = process.env.NODE_ENV === "developmen
     `form-action ${list("'self'", ...THIRD_PARTY.formAction)}`,
     // No other site may show the app in a frame (clickjacking).
     `frame-ancestors 'none'`,
-    // An http:// file from another site is fetched over HTTPS instead of being blocked
-    // as mixed content. Not in development, which is served over plain HTTP.
-    ...(dev ? [] : ["upgrade-insecure-requests"]),
+    // No upgrade-insecure-requests: a production build served over plain HTTP (a phone
+    // on the local network, an HTTP staging host) would then ask for its own files over
+    // HTTPS and load nothing. HSTS already keeps the real site on HTTPS.
   ].join("; ");
 }
 
 /** Headers for every response. */
-export function securityHeaders(
-  dev = process.env.NODE_ENV === "development",
-): { key: string; value: string }[] {
+export function securityHeaders(dev: boolean): { key: string; value: string }[] {
   return [
     { key: "Content-Security-Policy", value: contentSecurityPolicy(dev) },
     // HTTPS only, for two years. Not in development (an HTTPS dev server would pin

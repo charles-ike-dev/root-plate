@@ -1,6 +1,6 @@
 import path from "path";
 import { expect, test, type Page } from "@playwright/test";
-import { fakeApi, pickPhoto } from "./fake-api";
+import { answerQuestions, fakeApi, pickPhoto } from "./fake-api";
 
 const MEAL_PHOTO = path.join(__dirname, "fixtures", "meal.png");
 
@@ -40,15 +40,21 @@ test("every page and API answer carries the security headers", async ({ request 
   expect(api.headers()["content-security-policy"]).toBeTruthy();
 });
 
-test("the photo journey, questions and admin page run with no policy errors", async ({ page }) => {
+test("both journeys, the admin page and the components run with no policy errors", async ({
+  page,
+}) => {
   const violations = await watchViolations(page);
   await fakeApi(page);
 
-  // Questions first, while no meal is in progress, so they start a new one (with a meal
-  // in progress, a new visit shows the start instead).
-  await page.goto("/analyse/questions");
-  await expect(page.getByRole("main").getByText("Question 1 of")).toBeVisible();
+  // The questions path: every question, Review, then the result.
+  await page.goto("/");
+  await page.getByRole("button", { name: /No photo\? Answer a few questions/ }).click();
+  await answerQuestions(page);
+  await expect(page.getByRole("heading", { name: "Here's what we understood" })).toBeVisible();
+  await page.getByRole("button", { name: "Analyze my meal" }).click();
+  await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
 
+  // The photo path, from a new start.
   await page.goto("/");
   await pickPhoto(page, MEAL_PHOTO);
   await expect(page).toHaveURL(/\/analyse\/confirm$/);
