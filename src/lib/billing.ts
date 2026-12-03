@@ -5,6 +5,7 @@
  *
  * Today's values are the design's placeholders, used in test mode until the owner
  * confirms them (see the comment on ROO-86). Prices are in US dollars, in cents.
+ * Everything here is read-only: copy a list before sorting it.
  */
 
 export const CURRENCY = "usd";
@@ -14,6 +15,10 @@ export const CURRENCY = "usd";
  * Coinbase Commerce for crypto, which has no recurring payments, so a crypto plan is
  * paid one month at a time with a reminder. Their keys come from the environment
  * (.env.example), never from here.
+ *
+ * PayPal through Stripe depends on where the business is registered and on Stripe
+ * enabling it (recurring PayPal payments especially): confirm it on the account before
+ * the checkout tickets (48, 49) offer it.
  */
 export const PROVIDERS = {
   card: "stripe",
@@ -26,19 +31,20 @@ export const CRYPTO_CURRENCIES = ["BTC", "ETH", "USDC"] as const;
 
 export type PlanId = "free" | "plus";
 
+/** A plan is free (no prices) or paid (both a monthly and a yearly price, in cents). */
 export type Plan = {
-  id: PlanId;
-  name: string;
+  readonly id: PlanId;
+  readonly name: string;
   /** Credits given each month. */
-  monthlyCredits: number;
-  /** Price per month and per year, in cents; null for the free plan. */
-  monthlyPrice: number | null;
-  yearlyPrice: number | null;
+  readonly monthlyCredits: number;
   /** How many saved meals My meals keeps; null for no limit. */
-  historyLimit: number | null;
-};
+  readonly historyLimit: number | null;
+} & (
+  | { readonly monthlyPrice: null; readonly yearlyPrice: null }
+  | { readonly monthlyPrice: number; readonly yearlyPrice: number }
+);
 
-export const PLANS: Record<PlanId, Plan> = {
+export const PLANS: Readonly<Record<PlanId, Plan>> = {
   free: {
     id: "free",
     name: "Free",
@@ -57,10 +63,10 @@ export const PLANS: Record<PlanId, Plan> = {
   },
 };
 
-export type CreditPack = { id: string; credits: number; price: number };
+export type CreditPack = { readonly id: string; readonly credits: number; readonly price: number };
 
-/** One-off credit packs, in cents. */
-export const CREDIT_PACKS: CreditPack[] = [
+/** One-off credit packs, in cents, smallest first. */
+export const CREDIT_PACKS: readonly CreditPack[] = [
   { id: "pack-20", credits: 20, price: 299 },
   { id: "pack-50", credits: 50, price: 599 },
   { id: "pack-120", credits: 120, price: 1199 },
@@ -69,8 +75,13 @@ export const CREDIT_PACKS: CreditPack[] = [
 export const CREDIT_RULES = {
   /** Credits one analysis costs. */
   perAnalysis: 1,
-  /** Correcting a food name and re-analysing the same meal cost nothing. */
+  /** Sending a corrected food name costs nothing. */
   correctionsFree: true,
+  /**
+   * Re-analysing a result with corrected food names costs nothing. "The same meal"
+   * must be a result the server issued (its own analysis id, not the browser's meal
+   * id), with a cap on free re-runs: the credit ledger (ticket 46) decides both.
+   */
   reanalysisFree: true,
   /** Unused monthly plan credits carry over this many months, then lapse. */
   planCreditRolloverMonths: 1,

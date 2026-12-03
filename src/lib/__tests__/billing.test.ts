@@ -1,30 +1,33 @@
 import { describe, expect, it } from "vitest";
 import { CREDIT_PACKS, CREDIT_RULES, PLANS, formatPrice } from "@/lib/billing";
 
+// Rules the numbers must keep, whatever they are: a price change touches billing.ts only.
 describe("billing configuration", () => {
-  it("has the design's numbers", () => {
-    expect(PLANS.free).toMatchObject({ monthlyCredits: 5, monthlyPrice: null });
-    expect(PLANS.plus).toMatchObject({ monthlyCredits: 100, monthlyPrice: 499, yearlyPrice: 4990 });
-    expect(CREDIT_PACKS.map((p) => [p.credits, p.price])).toEqual([
-      [20, 299],
-      [50, 599],
-      [120, 1199],
-    ]);
-    expect(CREDIT_RULES.perAnalysis).toBe(1);
+  const plans = Object.values(PLANS);
+
+  it("gives every plan credits, and every paid plan a cheaper year", () => {
+    for (const plan of plans) {
+      expect(plan.monthlyCredits).toBeGreaterThan(0);
+      if (plan.monthlyPrice === null) continue;
+      expect(plan.yearlyPrice).toBeLessThan(plan.monthlyPrice * 12);
+    }
+    expect(plans.some((p) => p.monthlyPrice === null)).toBe(true); // a free plan exists
   });
 
-  it("stays consistent when the numbers change", () => {
-    const plus = PLANS.plus;
-    // A year costs less than twelve months.
-    expect(plus.yearlyPrice!).toBeLessThan(plus.monthlyPrice! * 12);
-    // Bigger packs never cost more per credit.
-    const perCredit = CREDIT_PACKS.map((p) => p.price / p.credits);
+  it("never charges more per credit for a bigger pack", () => {
+    const bySize = [...CREDIT_PACKS].sort((a, b) => a.credits - b.credits);
+    const perCredit = bySize.map((p) => p.price / p.credits);
     perCredit.slice(1).forEach((v, i) => expect(v).toBeLessThanOrEqual(perCredit[i]));
-    // Pack ids are unique, and every amount is a whole, positive number of cents.
     expect(new Set(CREDIT_PACKS.map((p) => p.id)).size).toBe(CREDIT_PACKS.length);
-    for (const n of [plus.monthlyPrice!, plus.yearlyPrice!, ...CREDIT_PACKS.map((p) => p.price)]) {
-      expect(Number.isInteger(n) && n > 0).toBe(true);
-    }
+  });
+
+  it("keeps every amount a whole, positive number of cents", () => {
+    const amounts = [
+      ...plans.flatMap((p) => (p.monthlyPrice === null ? [] : [p.monthlyPrice, p.yearlyPrice])),
+      ...CREDIT_PACKS.map((p) => p.price),
+    ];
+    for (const n of amounts) expect(Number.isInteger(n) && n > 0).toBe(true);
+    expect(CREDIT_RULES.perAnalysis).toBeGreaterThan(0);
   });
 
   it("formats prices in US dollars", () => {
