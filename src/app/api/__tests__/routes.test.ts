@@ -674,6 +674,38 @@ describe("AI cost", () => {
     expect((await records())[0].outputTokens).toBe(16000);
   });
 
+  it("uses the fallback model's answer after a decline mid-answer, and bills both", async () => {
+    create.mockResolvedValue({
+      content: [
+        { type: "text", text: '{"notFood": false, "fo' },
+        { type: "fallback", from: { model: "claude-opus-5-5" }, to: { model: "claude-opus-4-8" } },
+        { type: "text", text: JSON.stringify(analysis) },
+      ],
+      stop_reason: "end_turn",
+      model: "claude-opus-4-8",
+      usage: {
+        ...USAGE,
+        iterations: [
+          { type: "message", model: null, input_tokens: 1000, output_tokens: 20 },
+          {
+            type: "fallback_message",
+            model: "claude-opus-4-8",
+            input_tokens: 1000,
+            output_tokens: 500,
+          },
+        ],
+      },
+    });
+    const { analyze } = await routes();
+    const res = await analyze(formRequest("/api/analyze", { text: "soup" }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).analysis).toEqual(analysis);
+    const [record] = await records();
+    expect(record.attempts).toBe(2);
+    // Opus 5.5: 1000 in at $4, 20 out at $20; Opus 4.8: 1000 in at $5, 500 out at $25.
+    expect(record.costUsd).toBeCloseTo((4000 + 400 + 5000 + 12500) / 1e6, 8);
+  });
+
   it("records a refused answer too, since it is billed", async () => {
     aiReturns(null, "refusal");
     const { analyze } = await routes();

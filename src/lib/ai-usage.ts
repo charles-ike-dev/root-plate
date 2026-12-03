@@ -89,10 +89,13 @@ export function costOf(model: string, t: Tokens): number | null {
  * The billed attempts of a response, each with its own model. With the refusal
  * fallback, `usage.iterations` lists the declined attempt and the fallback's (the
  * top-level usage covers only the attempt that answered); otherwise it's one attempt.
+ * An entry without a model is the model that was asked (`requested`).
  */
-export function attemptsOf(response: Billed): (Tokens & { model: string })[] {
-  const listed = (response.usage.iterations ?? []).filter(
-    (i): i is Tokens & { model: string } => "model" in i && typeof i.model === "string",
+export function attemptsOf(response: Billed, requested = response.model) {
+  const listed = (response.usage.iterations ?? []).flatMap((i) =>
+    "output_tokens" in i
+      ? [{ ...i, model: "model" in i && typeof i.model === "string" ? i.model : requested }]
+      : [],
   );
   return listed.length ? listed : [{ ...response.usage, model: response.model }];
 }
@@ -116,10 +119,12 @@ const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 export async function recordUsage(entry: {
   step: AiStep;
   response: Billed;
+  /** The model asked, for attempts the API reports without one. */
+  requested?: string;
   mealId?: string | null;
   visitor?: string;
 }): Promise<UsageRecord> {
-  const attempts = attemptsOf(entry.response);
+  const attempts = attemptsOf(entry.response, entry.requested);
   const costs = attempts.map((a) => costOf(a.model, a));
   const record: UsageRecord = {
     at: new Date().toISOString(),
@@ -205,7 +210,10 @@ export function summarizeUsage(records: UsageRecord[]) {
 
   const meals = new Map<string, (number | null)[]>();
   for (const r of records) {
-    if (r.mealId) meals.set(r.mealId, [...(meals.get(r.mealId) ?? []), r.costUsd]);
+    if (!r.mealId) continue;
+    const costs = meals.get(r.mealId);
+    if (costs) costs.push(r.costUsd);
+    else meals.set(r.mealId, [r.costUsd]);
   }
   const totals = [...meals]
     .filter(([, costs]) => !costs.includes(null))

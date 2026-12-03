@@ -73,6 +73,31 @@ describe("attemptsOf", () => {
   });
 });
 
+describe("attemptsOf, an attempt reported without a model", () => {
+  it("is priced as the model that was asked", () => {
+    const found = attemptsOf(
+      {
+        model: "claude-opus-4-8",
+        usage: {
+          input_tokens: 1,
+          output_tokens: 1,
+          iterations: [
+            { type: "message", model: null, input_tokens: 100, output_tokens: 40 },
+            {
+              type: "fallback_message",
+              model: "claude-opus-4-8",
+              input_tokens: 100,
+              output_tokens: 300,
+            },
+          ],
+        },
+      },
+      "claude-opus-5-5",
+    );
+    expect(found.map((x) => x.model)).toEqual(["claude-opus-5-5", "claude-opus-4-8"]);
+  });
+});
+
 describe("summarizeUsage", () => {
   it("gives per-step figures, with the largest output to set max_tokens against", () => {
     const report = summarizeUsage([

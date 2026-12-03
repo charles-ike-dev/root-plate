@@ -61,9 +61,12 @@ async function ask<T>(
     },
     messages: [{ role: "user", content: request.content }],
   });
-  await recordUsage({ step, response, ...context });
+  await recordUsage({ step, response, requested: model, ...context });
   checkStop(response.stop_reason);
-  const text = response.content.find((b) => b.type === "text")?.text;
+  // After a decline mid-answer, the content is the declined model's partial text, a
+  // `fallback` block, then the fallback model's answer: read what comes after it.
+  const lastFallback = response.content.findLastIndex((b) => b.type === "fallback");
+  const text = response.content.slice(lastFallback + 1).find((b) => b.type === "text")?.text;
   if (!text) throw new AnalysisError(UNEXPECTED);
   try {
     return request.format.parse(text);
