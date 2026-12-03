@@ -90,3 +90,34 @@ export async function pickPhoto(page: Page, file: Parameters<Page["setInputFiles
   await expect(page.locator("main[data-ready]")).toBeAttached();
   await page.locator('input[type="file"]:not([capture])').setInputFiles(file);
 }
+
+/** Answers every question with the given choices or text, then opens Review. */
+export async function answerQuestions(page: Page) {
+  // Single-choice questions are radio groups, multiple-choice ones checkbox groups.
+  const choose = (name: string) =>
+    page
+      .getByRole("radio", { name, exact: true })
+      .or(page.getByRole("checkbox", { name, exact: true }))
+      .click();
+  const next = () => page.getByRole("button", { name: /^(Next|Skip|Review answers)$/ }).click();
+
+  await choose("Dinner");
+  await next();
+  await page.getByRole("textbox", { name: "What is the dish called?" }).fill("Harira");
+  await next();
+  await choose("Beans or lentils");
+  await next();
+  await choose("Bread");
+  await next();
+  await choose("Tomatoes");
+  await next();
+  await choose("Stewed");
+  await next();
+  await choose("Olive oil");
+  await next();
+  await choose("Medium");
+  await next();
+  await choose("Tea");
+  await next();
+  await next(); // the last question ("Anything else?") is optional
+}
