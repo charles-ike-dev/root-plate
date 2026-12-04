@@ -37,7 +37,10 @@ export async function db(): Promise<Db> {
     const pending = connect().catch((err) => {
       // Try again on the next call, unless a newer connection has taken its place.
       if (cache.rootplateDb === pending) cache.rootplateDb = undefined;
-      throw err;
+      // Marked, so callers know the database itself is unavailable (isConnectionError).
+      throw Object.assign(new Error("Could not open the database.", { cause: err }), {
+        code: "DB_CONNECT",
+      });
     });
     cache.rootplateDb = pending;
   }

@@ -1,5 +1,5 @@
 import { asc, count, eq, sql } from "drizzle-orm";
-import { db } from "@/db";
+import { db, type Db } from "@/db";
 import { corrections } from "@/db/schema";
 
 /**
@@ -36,28 +36,52 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Every correction, oldest first (a read: given up after LIST_WAIT_MS, not left hanging). */
 export function listCorrections(): Promise<Correction[]> {
-  return within(LIST_WAIT_MS, async () => {
-    const database = await db();
-    const rows = await database
-      .select()
-      .from(corrections)
-      .orderBy(asc(corrections.createdAt), asc(corrections.id));
-    return rows.map(toCorrection);
-  });
+  return within(LIST_WAIT_MS, () =>
+    limited(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(corrections)
+        .orderBy(asc(corrections.createdAt), asc(corrections.id));
+      return rows.map(toCorrection);
+    }),
+  );
 }
 
 /** How long the admin list waits for the database. */
 const LIST_WAIT_MS = 8000;
 
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
 /**
- * A database call that gives up after `ms`: the caller moves on (the call itself may
- * still finish later). Covers waiting for a free connection, which no timeout inside the
- * database can.
+ * Runs database work in a short transaction where no statement or lock wait takes over
+ * 5 s. A stuck query then gives its connection back within seconds, so a stalled
+ * database can't hold the pool's connections and leave every later request waiting.
+ */
+async function limited<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+  return (await db()).transaction(async (tx) => {
+    await tx.execute(sql`set local statement_timeout = '5s'`);
+    await tx.execute(sql`set local lock_timeout = '5s'`);
+    return work(tx);
+  });
+}
+
+/** The code on our own "the database didn't answer" errors. */
+const NO_ANSWER = "DB_NO_ANSWER";
+
+/**
+ * A read that gives up after `ms`: the caller moves on (the query is still bounded by
+ * `limited`). Never used for a write, which could still commit after being given up on.
  */
 async function within<T>(ms: number, work: () => Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`The database didn't answer in ${ms} ms.`)), ms);
+    timer = setTimeout(
+      () =>
+        reject(
+          Object.assign(new Error(`The database didn't answer in ${ms} ms.`), { code: NO_ANSWER }),
+        ),
+      ms,
+    );
   });
   try {
     return await Promise.race([work(), late]);
@@ -66,40 +90,39 @@ async function within<T>(ms: number, work: () => Promise<T>): Promise<T> {
   }
 }
 
+const codesOf = (err: unknown) =>
+  [err, (err as { cause?: unknown } | null)?.cause]
+    .map((e) => (e as { code?: unknown } | null)?.code)
+    .filter((c): c is string => typeof c === "string");
+
 /**
- * Whether an error means the database can't be reached (rather than one statement
- * failing): connection errors (SQLSTATE class 08, postgres.js's connection codes, a
- * network error) and our own "didn't answer" limit. A lock or statement timeout is that
- * one statement's trouble, not the database's.
+ * Whether an error means the database can't be reached at all, so the next statement
+ * would fail too: a connection error (SQLSTATE class 08, a server shutting down or
+ * starting, too many connections, postgres.js's connection codes, a network error), the
+ * database failing to open (DB_CONNECT), or our own no-answer limit. Codes only: an
+ * error's message can hold the user's text.
  */
 export function isConnectionError(err: unknown): boolean {
-  const codes = [err, (err as { cause?: unknown } | null)?.cause].map(
-    (e) => (e as { code?: unknown } | null)?.code,
+  return codesOf(err).some((c) =>
+    /^(08|57P0[123]|53300|CONNECT|CONNECTION_|ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|EPIPE|DB_CONNECT$|DB_NO_ANSWER$)/.test(
+      c,
+    ),
   );
-  if (
-    codes.some(
-      (c) =>
-        typeof c === "string" &&
-        /^(08|CONNECT|CONNECTION_|ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN)/.test(c),
-    )
-  ) {
-    return true;
-  }
-  return /didn't answer/.test(String((err as Error | null)?.message ?? ""));
 }
+
+/** A statement or lock timeout: the database is up, but too slow or busy right now. */
+export const isTimeoutError = (err: unknown) =>
+  codesOf(err).some((c) => c === "57014" || c === "55P03");
 
 /**
  * Saves a correction for review. Returns null when the review queue is full. Bounded in
  * the database (5 s to connect, 5 s per statement or lock), never by racing a timer: a
  * raced save could still commit after being reported as failed.
  */
-export async function addCorrection(
+export function addCorrection(
   c: Pick<Correction, "original" | "corrected" | "context">,
 ): Promise<Correction | null> {
-  return (await db()).transaction(async (tx) => {
-    // A stalled database or a held lock fails in seconds, not whenever the host gives up.
-    await tx.execute(sql`set local statement_timeout = '5s'`);
-    await tx.execute(sql`set local lock_timeout = '5s'`);
+  return limited(async (tx) => {
     // One addition at a time, so two at once can't both take the last free place.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('rootplate.corrections.add'))`);
     const [{ pending }] = await tx
@@ -118,37 +141,34 @@ export async function addCorrection(
 
 export async function setCorrectionStatus(id: string, status: CorrectionStatus): Promise<boolean> {
   if (!UUID.test(id)) return false;
-  const rows = await (
-    await db()
-  )
-    .update(corrections)
-    .set({ status })
-    .where(eq(corrections.id, id))
-    .returning({ id: corrections.id });
+  const rows = await limited((tx) =>
+    tx
+      .update(corrections)
+      .set({ status })
+      .where(eq(corrections.id, id))
+      .returning({ id: corrections.id }),
+  );
   return rows.length > 0;
 }
 
 export async function deleteCorrection(id: string): Promise<boolean> {
   if (!UUID.test(id)) return false;
-  const rows = await (
-    await db()
-  )
-    .delete(corrections)
-    .where(eq(corrections.id, id))
-    .returning({ id: corrections.id });
+  const rows = await limited((tx) =>
+    tx.delete(corrections).where(eq(corrections.id, id)).returning({ id: corrections.id }),
+  );
   return rows.length > 0;
 }
 
 /** The approved corrections, oldest first (the only ones that ever reach the AI). */
-async function approvedCorrections(): Promise<Correction[]> {
-  const rows = await (
-    await db()
-  )
-    .select()
-    .from(corrections)
-    .where(eq(corrections.status, "approved"))
-    .orderBy(asc(corrections.createdAt), asc(corrections.id));
-  return rows.map(toCorrection);
+function approvedCorrections(): Promise<Correction[]> {
+  return limited(async (tx) => {
+    const rows = await tx
+      .select()
+      .from(corrections)
+      .where(eq(corrections.status, "approved"))
+      .orderBy(asc(corrections.createdAt), asc(corrections.id));
+    return rows.map(toCorrection);
+  });
 }
 
 /**

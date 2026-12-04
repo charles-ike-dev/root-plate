@@ -20,7 +20,8 @@ const url = process.env.DATABASE_URL;
 if (!url) {
   console.error(
     "DATABASE_URL is not set: name the database to import into (see .env.example). " +
-      "For the development database, DATABASE_URL=pglite:data/pglite.",
+      "For the development database, for this command only: " +
+      "DATABASE_URL=pglite:data/pglite npm run db:import-corrections.",
   );
   process.exit(1);
 }

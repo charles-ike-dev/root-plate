@@ -7,6 +7,7 @@ import {
   deleteCorrection,
   listCorrections,
   isConnectionError,
+  isTimeoutError,
   MAX_PENDING,
   relevantCorrections,
   setCorrectionStatus,
@@ -100,14 +101,32 @@ describe("corrections store", () => {
 describe("isConnectionError", () => {
   it("tells a database that can't be reached from one statement failing", () => {
     const wrapped = (code: string) => Object.assign(new Error("query failed"), { cause: { code } });
-    for (const code of ["08006", "CONNECT_TIMEOUT", "CONNECTION_DESTROYED", "ECONNREFUSED"]) {
+    const down = [
+      "08006",
+      "57P03",
+      "53300",
+      "CONNECT_TIMEOUT",
+      "CONNECTION_DESTROYED",
+      "ECONNREFUSED",
+    ];
+    for (const code of [...down, "DB_CONNECT", "DB_NO_ANSWER"]) {
       expect(isConnectionError(wrapped(code)), code).toBe(true);
     }
-    expect(isConnectionError(new Error("The database didn't answer in 5 s."))).toBe(true);
-    // A lock or statement timeout, a constraint, a raised exception: that statement only.
+    // A constraint, a raised exception, a missing table: that statement only.
     for (const code of ["55P03", "57014", "23505", "P0001", "42P01"]) {
       expect(isConnectionError(wrapped(code)), code).toBe(false);
     }
+    // Codes only: a message, which can hold the user's own text, never decides.
+    expect(isConnectionError(new Error("didn't answer"))).toBe(false);
+  });
+
+  it("knows a statement or lock timeout", () => {
+    const wrapped = (code: string) => Object.assign(new Error("query failed"), { cause: { code } });
+    expect([wrapped("57014"), wrapped("55P03"), wrapped("23505")].map(isTimeoutError)).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 });
 

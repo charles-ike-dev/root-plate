@@ -4,6 +4,7 @@ import {
   addCorrection,
   deleteCorrection,
   isConnectionError,
+  isTimeoutError,
   listCorrections,
   sameFood,
   setCorrectionStatus,
@@ -68,7 +69,8 @@ export async function POST(req: Request) {
       results.push(entry ? "saved" : "refused");
     } catch (err) {
       firstError ??= err;
-      databaseDown = isConnectionError(err);
+      // A timeout means the shared lock or the database is stuck: the rest would wait too.
+      databaseDown = isConnectionError(err) || isTimeoutError(err);
       results.push("failed");
     }
   }
