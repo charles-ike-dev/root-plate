@@ -16,8 +16,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}"],
-    // Tests must never reach the real Anthropic API.
-    env: { ANTHROPIC_API_KEY: "" },
+    // Tests must never reach the real Anthropic API, nor a real database: each test file
+    // gets its own empty Postgres in memory (src/db/index.ts).
+    env: { ANTHROPIC_API_KEY: "", DATABASE_URL: "pglite:memory" },
     restoreMocks: true,
     unstubEnvs: true,
   },

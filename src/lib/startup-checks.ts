@@ -1,4 +1,18 @@
+import { databaseUrl } from "@/db";
 import { adminKeyProblem } from "./admin";
+
+/**
+ * In production the server refuses to start without a database (corrections live there
+ * since ROO-22): it logs why and exits, rather than answer every correction with a 500.
+ * Development falls back to an embedded database (src/db/index.ts), so it never stops.
+ */
+export function checkDatabase() {
+  if (databaseUrl()) return;
+  console.error(
+    "[db] Not starting: DATABASE_URL is not set (see .env.example and the README, Database).",
+  );
+  process.exit(1);
+}
 
 /**
  * In production the server refuses to start without a usable admin key: it logs why

@@ -2,7 +2,10 @@ import { promises as fs } from "fs";
 import os from "os";
 import path from "path";
 import Anthropic from "@anthropic-ai/sdk";
+import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { db } from "@/db";
+import { corrections as correctionsTable } from "@/db/schema";
 import type { Analysis, Detection } from "@/lib/schema";
 
 /*
@@ -129,11 +132,29 @@ async function routes() {
 
 let dir: string;
 
+/** Makes the database refuse a correction to this name, as a lost connection would. */
+async function refuseCorrectionsTo(name: string) {
+  const d = await db();
+  await d.execute(
+    sql.raw(`create or replace function refuse_name() returns trigger language plpgsql as $$
+      begin
+        if new.corrected = '${name}' then raise exception 'database error'; end if;
+        return new;
+      end $$`),
+  );
+  await d.execute(sql`create trigger refuse_name before insert on corrections
+    for each row execute function refuse_name()`);
+}
+
 beforeEach(async () => {
   create.mockReset();
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
   vi.stubEnv("ADMIN_TOKEN", "admin-secret-for-tests-0123456789abcdef");
-  // Corrections live in a temporary folder, never in the real data/corrections.json.
+  // Corrections are in this file's own Postgres in memory (vitest.config.mts): empty
+  // for each test. Other files (AI cost records) go in a temporary folder.
+  const d = await db();
+  await d.execute(sql`drop trigger if exists refuse_name on corrections`);
+  await d.delete(correctionsTable);
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "rootplate-routes-"));
   vi.spyOn(process, "cwd").mockReturnValue(dir);
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -438,11 +459,17 @@ describe("rate limits", () => {
 describe("/api/corrections", () => {
   const admin = { "x-admin-token": "admin-secret-for-tests-0123456789abcdef" };
 
-  // Each call loads fresh modules, so the corrections write queue isn't shared between
-  // calls: always await one submit before the next (no Promise.all over submit).
+  // Each call loads fresh route modules; the database (on globalThis) is shared.
   async function submit(fixes: { original: string; corrected: string }[], context?: string) {
     const { corrections } = await routes();
     return corrections.POST(jsonRequest("/api/corrections", "POST", { fixes, context }));
+  }
+  /** Every correction in the database. */
+  const saved = async () => (await db()).select().from(correctionsTable);
+  /** This many corrections already waiting for review. */
+  async function waiting(n: number) {
+    const rows = Array.from({ length: n }, (_, i) => ({ original: `o${i}`, corrected: `c${i}` }));
+    await (await db()).insert(correctionsTable).values(rows);
   }
 
   it("lets anyone submit corrections, saved as pending", async () => {
@@ -467,26 +494,17 @@ describe("/api/corrections", () => {
     const res = await submit([{ original: "Harira", corrected: " harira " }]);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ saved: 0, results: ["same"] });
-    await expect(fs.access(path.join(dir, "data", "corrections.json"))).rejects.toThrow();
+    expect(await saved()).toEqual([]);
   });
 
   it("does not save a change of spelling only (US to UK)", async () => {
     const res = await submit([{ original: "Zucchini fritters", corrected: "Courgette fritters" }]);
     expect(await res.json()).toEqual({ saved: 0, results: ["same"] });
-    await expect(fs.access(path.join(dir, "data", "corrections.json"))).rejects.toThrow();
+    expect(await saved()).toEqual([]);
   });
 
   it("answers 503, not a thank-you, when the review queue is full", async () => {
-    const pending = Array.from({ length: 500 }, (_, i) => ({
-      id: String(i),
-      original: `o${i}`,
-      corrected: `c${i}`,
-      context: "",
-      createdAt: "2026-01-01T00:00:00Z",
-      status: "pending",
-    }));
-    await fs.mkdir(path.join(dir, "data"), { recursive: true });
-    await fs.writeFile(path.join(dir, "data", "corrections.json"), JSON.stringify(pending));
+    await waiting(500);
     const res = await submit([{ original: "Soup", corrected: "Harira" }]);
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({
@@ -496,16 +514,7 @@ describe("/api/corrections", () => {
   });
 
   it("reports a partial save as saved, with the number refused", async () => {
-    const pending = Array.from({ length: 499 }, (_, i) => ({
-      id: String(i),
-      original: `o${i}`,
-      corrected: `c${i}`,
-      context: "",
-      createdAt: "2026-01-01T00:00:00Z",
-      status: "pending",
-    }));
-    await fs.mkdir(path.join(dir, "data"), { recursive: true });
-    await fs.writeFile(path.join(dir, "data", "corrections.json"), JSON.stringify(pending));
+    await waiting(499);
     const res = await submit([
       { original: "Soup", corrected: "Harira" },
       { original: "Bread", corrected: "Msemen" },
@@ -515,10 +524,7 @@ describe("/api/corrections", () => {
   });
 
   it("keeps what was saved when a later fix fails, and says which failed", async () => {
-    const real = fs.rename.bind(fs);
-    vi.spyOn(fs, "rename")
-      .mockImplementationOnce((a, b) => real(a, b))
-      .mockRejectedValue(Object.assign(new Error("disk error"), { code: "EIO" }));
+    await refuseCorrectionsTo("Msemen");
     const res = await submit([
       { original: "Soup", corrected: "Harira" },
       { original: "Bread", corrected: "Msemen" },
@@ -528,9 +534,7 @@ describe("/api/corrections", () => {
   });
 
   it("answers 500 when every fix fails with an error", async () => {
-    vi.spyOn(fs, "rename").mockRejectedValue(
-      Object.assign(new Error("disk error"), { code: "EIO" }),
-    );
+    await refuseCorrectionsTo("Harira");
     const res = await submit([{ original: "Soup", corrected: "Harira" }]);
     expect(res.status).toBe(500);
   });
@@ -598,12 +602,16 @@ describe("/api/corrections", () => {
     expect([noId.status, badStatus.status]).toEqual([400, 400]);
   });
 
-  it("answers 500 in JSON when the corrections file is damaged", async () => {
-    await fs.mkdir(path.join(dir, "data"), { recursive: true });
-    await fs.writeFile(path.join(dir, "data", "corrections.json"), "{damaged");
-    const res = await submit([{ original: "Soup", corrected: "Harira" }]);
-    expect(res.status).toBe(500);
-    expect((await res.json()).error).toBeTruthy();
+  it("answers 500 in JSON when the corrections can't be read", async () => {
+    const d = await db();
+    await d.execute(sql`alter table corrections rename to corrections_away`);
+    try {
+      const res = await submit([{ original: "Soup", corrected: "Harira" }]);
+      expect(res.status).toBe(500);
+      expect((await res.json()).error).toBeTruthy();
+    } finally {
+      await d.execute(sql`alter table corrections_away rename to corrections`);
+    }
   });
 
   it("approved corrections reach the AI prompt; pending ones don't", async () => {

@@ -1,0 +1,57 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { db } from "@/db";
+import { importCorrections } from "@/db/import-corrections";
+import { corrections } from "@/db/schema";
+
+// The old data/corrections.json, as the file store wrote it (and as it was before the
+// review step: no status).
+const fromFile = [
+  {
+    id: "2f1c9a7e-3b4d-4e5f-8a6b-7c8d9e0f1a2b",
+    original: "Tomato soup",
+    corrected: "Harira",
+    context: "red soup",
+    createdAt: "2026-11-01T10:00:00.000Z",
+    status: "pending",
+  },
+  {
+    id: "1",
+    original: "Pancake",
+    corrected: "Msemen",
+    context: "",
+    createdAt: "2026-10-01T09:00:00.000Z",
+  },
+  { original: "Broken" }, // no date or correction: left out
+];
+
+describe("importing corrections from the old JSON file", () => {
+  beforeEach(async () => {
+    await (await db()).delete(corrections);
+  });
+
+  it("moves each one as it was, approving those from before the review step", async () => {
+    expect(await importCorrections(await db(), fromFile)).toEqual({
+      added: 2,
+      skipped: 0,
+      invalid: 1,
+    });
+    const rows = await (await db()).select().from(corrections).orderBy(corrections.createdAt);
+    expect(rows.map((r) => [r.original, r.corrected, r.status, r.createdAt.toISOString()])).toEqual(
+      [
+        ["Pancake", "Msemen", "approved", "2026-10-01T09:00:00.000Z"],
+        ["Tomato soup", "Harira", "pending", "2026-11-01T10:00:00.000Z"],
+      ],
+    );
+    expect(rows[1].id).toBe(fromFile[0].id);
+  });
+
+  it("adds nothing twice, however often it runs", async () => {
+    await importCorrections(await db(), fromFile);
+    expect(await importCorrections(await db(), fromFile)).toEqual({
+      added: 0,
+      skipped: 2,
+      invalid: 1,
+    });
+    expect(await (await db()).select().from(corrections)).toHaveLength(2);
+  });
+});
