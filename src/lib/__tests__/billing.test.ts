@@ -62,6 +62,11 @@ describe("billing configuration", () => {
     for (const [name, n] of counts) {
       expect(Number.isInteger(n) && n > 0, `${name}: ${n}`).toBe(true);
     }
+    for (const { id, historyLimit: n } of plans) {
+      expect(n === null || (Number.isInteger(n) && n > 0), `${id} history: ${n}`).toBe(true);
+    }
+    const rollover = CREDIT_RULES.planCreditRolloverMonths;
+    expect(Number.isInteger(rollover) && rollover >= 0, `rollover: ${rollover}`).toBe(true);
   });
 
   it("can't be changed at run time", () => {
