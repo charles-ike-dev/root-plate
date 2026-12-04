@@ -14,7 +14,7 @@ const MAX_TEXT = 2000;
  * either a confirmed photo detection or one built from the questionnaire.
  */
 export async function POST(req: Request) {
-  const limited = rateLimit(req, "analyze");
+  const limited = await rateLimit(req, "analyze");
   if (limited) return limited;
   const noKey = missingKeyResponse();
   if (noKey) return noKey;

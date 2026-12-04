@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
-import { adminLockout, recordAdminFailure } from "./rate-limit";
+import { countWrongAdminKey } from "./rate-limit";
 import { isSendableKey, MIN_ADMIN_KEY_LENGTH } from "./admin-key";
 
 /**
@@ -62,7 +62,7 @@ let loggedKeyProblem = false;
  *   the key itself: 32+ random characters can't be guessed, whatever the rate.
  * - A missing key (the page asking for one) doesn't count as a wrong one.
  */
-export function adminOnly(req: Request): NextResponse | null {
+export async function adminOnly(req: Request): Promise<NextResponse | null> {
   // The server's own key is unusable (too short or too simple): not the visitor's mistake.
   const problem = configuredKey() ? adminKeyProblem() : null;
   if (problem) {
@@ -77,8 +77,8 @@ export function adminOnly(req: Request): NextResponse | null {
   if (!req.headers.get("x-admin-token")) {
     return NextResponse.json({ error: "Admin key required." }, { status: 401 });
   }
-  const locked = adminLockout(req);
+  // Counted and checked in one step: a 429 past the hour's allowance, else a plain 401.
+  const locked = await countWrongAdminKey(req);
   if (locked) return locked;
-  recordAdminFailure(req);
   return NextResponse.json({ error: "Admin key required." }, { status: 401 });
 }

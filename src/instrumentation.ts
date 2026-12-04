@@ -18,9 +18,15 @@ export async function register() {
   // hourly, pruned at most daily. One timer per process (register can run again in
   // development), and unref() never keeps the process alive for it.
   const { pruneSoon } = await import("@/lib/ai-usage");
+  // Old rate limit hits go the same way, so the table never grows on a quiet server.
+  const { pruneSoon: pruneRateLimits } = await import("@/lib/rate-limit");
   const timers = globalThis as { rootplateUsagePrune?: ReturnType<typeof setInterval> };
   clearInterval(timers.rootplateUsagePrune);
-  pruneSoon();
-  timers.rootplateUsagePrune = setInterval(pruneSoon, 60 * 60 * 1000);
+  const prune = () => {
+    pruneSoon();
+    pruneRateLimits();
+  };
+  prune();
+  timers.rootplateUsagePrune = setInterval(prune, 60 * 60 * 1000);
   timers.rootplateUsagePrune.unref();
 }

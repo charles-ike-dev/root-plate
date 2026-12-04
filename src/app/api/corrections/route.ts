@@ -3,12 +3,11 @@ import { z } from "zod";
 import {
   addCorrection,
   deleteCorrection,
-  isConnectionError,
-  isTimeoutError,
   listCorrections,
   sameFood,
   setCorrectionStatus,
 } from "@/lib/corrections";
+import { isConnectionError, isTimeoutError } from "@/db/limited";
 import { NameFixSchema, stripControl, stripControlButLines, type FixResult } from "@/lib/schema";
 import { adminOnly } from "@/lib/admin";
 import { rateLimit } from "@/lib/rate-limit";
@@ -16,7 +15,7 @@ import { errorResponse } from "@/lib/api-helpers";
 
 /** Admin: list every correction, newest first. */
 export async function GET(req: Request) {
-  const denied = adminOnly(req);
+  const denied = await adminOnly(req);
   if (denied) return denied;
   try {
     const all = await listCorrections();
@@ -33,7 +32,7 @@ const PostBody = z.object({
 
 /** Anyone: submit corrections. They wait for admin approval before Claude sees them. */
 export async function POST(req: Request) {
-  const limited = rateLimit(req, "corrections");
+  const limited = await rateLimit(req, "corrections");
   if (limited) return limited;
   const parsed = PostBody.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -92,7 +91,7 @@ const PatchBody = z.object({ status: z.enum(["pending", "approved"]) });
 
 /** Admin: approve a correction (or move it back to pending). */
 export async function PATCH(req: Request) {
-  const denied = adminOnly(req);
+  const denied = await adminOnly(req);
   if (denied) return denied;
   const id = new URL(req.url).searchParams.get("id");
   const parsed = PatchBody.safeParse(await req.json().catch(() => null));
@@ -109,7 +108,7 @@ export async function PATCH(req: Request) {
 
 /** Admin: delete a correction. */
 export async function DELETE(req: Request) {
-  const denied = adminOnly(req);
+  const denied = await adminOnly(req);
   if (denied) return denied;
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Missing id." }, { status: 400 });

@@ -7,7 +7,7 @@ export const maxDuration = 60;
 
 /** Quick look at a photo: what food is it? The user confirms before analysis. */
 export async function POST(req: Request) {
-  const limited = rateLimit(req, "describe");
+  const limited = await rateLimit(req, "describe");
   if (limited) return limited;
   const noKey = missingKeyResponse();
   if (noKey) return noKey;

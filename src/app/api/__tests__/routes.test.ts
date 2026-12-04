@@ -5,7 +5,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/db";
-import { corrections as correctionsTable } from "@/db/schema";
+import { corrections as correctionsTable, rateLimitHits } from "@/db/schema";
 import type { Analysis, Detection } from "@/lib/schema";
 
 /*
@@ -155,6 +155,7 @@ beforeEach(async () => {
   const d = await db();
   await d.execute(sql`drop trigger if exists refuse_name on corrections`);
   await d.delete(correctionsTable);
+  await d.delete(rateLimitHits);
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "rootplate-routes-"));
   vi.spyOn(process, "cwd").mockReturnValue(dir);
   vi.spyOn(console, "error").mockImplementation(() => {});
