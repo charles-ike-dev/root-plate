@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile } from "fs/promises";
+import { appendFile, mkdir, readdir, readFile, rm } from "fs/promises";
 import { createHash, randomBytes } from "crypto";
 import path from "path";
 import type { AiStep } from "./ai-models";
@@ -7,7 +7,8 @@ import type { AiStep } from "./ai-models";
  * Token usage and cost of every AI call (ROO-124 · 31), so the cost of one analysis
  * (a meal: its photo look and its analyses) can be looked up and averaged.
  *
- * Each call is one line in data/ai-usage.jsonl and one "[ai]" line in the server log.
+ * Each call is one line in data/ai-usage/<UTC date>.jsonl (kept USAGE_KEEP_DAYS) and one
+ * "[ai]" line in the server log.
  * Like the corrections file, this is local disk, which serverless hosts don't keep:
  * the log line is the copy that survives there (phase 2 moves this to the database).
  */
@@ -169,7 +170,9 @@ export const visitorKey = (address: string) =>
     .digest("hex")
     .slice(0, 16);
 
-const usageFile = () => path.join(process.cwd(), "data", "ai-usage.jsonl");
+/** One file per UTC day (data/ai-usage/2026-12-04.jsonl), so old days go whole. */
+const usageDir = () => path.join(process.cwd(), "data", "ai-usage");
+const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
@@ -180,6 +183,73 @@ function warnOnce(key: string, ...message: unknown[]) {
   if (warned.has(key)) return;
   warned.add(key);
   console.error(...message);
+}
+
+/** How long a call's record is kept (the privacy policy promises this: src/content/legal). */
+export const USAGE_KEEP_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
+let lastPruned = 0;
+
+const missing = (err: unknown) => (err as NodeJS.ErrnoException).code === "ENOENT";
+
+/** The day files in a folder, oldest first. */
+async function dayFiles(dir: string): Promise<{ day: string; file: string }[]> {
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch (err) {
+    if (missing(err)) return [];
+    throw err;
+  }
+  return names
+    .flatMap((name) => {
+      const day = name.match(DAY_FILE)?.[1];
+      return day ? [{ day, file: path.join(dir, name) }] : [];
+    })
+    .sort((a, b) => a.day.localeCompare(b.day));
+}
+
+/**
+ * The first day still kept: a day is deleted once all of it is USAGE_KEEP_DAYS old, so
+ * every record is kept at least that long (and gone within a day or two after).
+ */
+const firstKeptDay = () =>
+  new Date(Date.now() - USAGE_KEEP_DAYS * DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * Deletes the days before firstKeptDay, whole: a day is never rewritten, so no record
+ * another process is appending can be lost. Also deletes the single data/ai-usage.jsonl
+ * from before the day files, which only development machines ever had (no server was
+ * deployed with it), so nothing outlives the limit there either.
+ */
+export async function pruneUsage() {
+  const dir = usageDir();
+  const kept = firstKeptDay();
+  const old = (await dayFiles(dir)).filter((d) => d.day < kept);
+  await Promise.all([
+    deleteSingleLog(path.join(dir, "..", "ai-usage.jsonl")),
+    ...old.map((d) => rm(d.file, { force: true })),
+  ]);
+}
+
+async function deleteSingleLog(file: string) {
+  try {
+    await rm(file);
+    console.info(`[ai] Deleted ${file}, the usage log from before one file per day.`);
+  } catch (err) {
+    if (!missing(err)) throw err;
+  }
+}
+
+/**
+ * Prunes at most once a day: on a call, the report, and an hourly check from server
+ * start (src/instrumentation.ts), so a quiet server deletes on time too. Nobody waits for
+ * it. A failure is logged each time (at most daily) and tried again the next day.
+ */
+export function pruneSoon() {
+  if (Date.now() - lastPruned < DAY_MS) return;
+  lastPruned = Date.now();
+  pruneUsage().catch((err) => console.error("[ai] Could not delete old usage records:", err));
 }
 
 /** Records one call. Never throws: a full disk mustn't fail the person's analysis. */
@@ -223,8 +293,10 @@ export async function recordUsage(entry: {
       ` meal=${record.mealId ?? "-"} visitor=${record.visitor}`,
   );
   try {
-    await mkdir(path.dirname(usageFile()), { recursive: true });
-    await appendFile(usageFile(), JSON.stringify(record) + "\n");
+    const dir = usageDir();
+    await mkdir(dir, { recursive: true });
+    const day = record.at.slice(0, 10); // the UTC date
+    await appendFile(path.join(dir, `${day}.jsonl`), JSON.stringify(record) + "\n");
   } catch (err) {
     warnOnce(
       "save",
@@ -232,29 +304,34 @@ export async function recordUsage(entry: {
       err,
     );
   }
+  pruneSoon();
   return record;
 }
 
 /** Every recorded call, oldest first. Lines that can't be read are skipped. */
 export async function readUsage(): Promise<UsageRecord[]> {
-  let text: string;
-  try {
-    text = await readFile(usageFile(), "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw err;
-  }
-  return text.split("\n").flatMap((line) => {
-    if (!line.trim()) return [];
-    try {
-      const record: unknown = JSON.parse(line);
-      // Only records: a stray value (a hand edit, a damaged write) mustn't break the report.
-      const ok = typeof record === "object" && record !== null && "step" in record;
-      return ok ? [record as UsageRecord] : [];
-    } catch {
-      return [];
-    }
-  });
+  pruneSoon();
+  // Days past the limit are left out even before the prune gets to them.
+  const kept = firstKeptDay();
+  const days = (await dayFiles(usageDir())).filter((d) => d.day >= kept);
+  const texts = await Promise.all(
+    // A day deleted between the listing and the read has nothing left to report.
+    days.map((d) => readFile(d.file, "utf8").catch((e) => (missing(e) ? "" : Promise.reject(e)))),
+  );
+  return texts
+    .join("\n")
+    .split("\n")
+    .flatMap((line) => {
+      if (!line.trim()) return [];
+      try {
+        const record: unknown = JSON.parse(line);
+        // Only records: a stray value (a hand edit, a damaged write) mustn't break the report.
+        const ok = typeof record === "object" && record !== null && "step" in record;
+        return ok ? [record as UsageRecord] : [];
+      } catch {
+        return [];
+      }
+    });
 }
 
 // Loops, not Math.max(...list): spreading a long list as arguments overflows the stack.

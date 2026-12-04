@@ -633,11 +633,17 @@ describe("AI cost", () => {
     messages: { content: { type: string; text?: string }[] }[];
   };
   const lastCall = () => create.mock.calls.at(-1)![0] as Call;
-  const records = async () =>
-    (await fs.readFile(path.join(dir, "data", "ai-usage.jsonl"), "utf8"))
+  const usageDir = () => path.join(dir, "data", "ai-usage");
+  /** Every record, oldest day first (one file per UTC day). */
+  const records = async () => {
+    const days = (await fs.readdir(usageDir())).filter((f) => f.endsWith(".jsonl")).sort();
+    const texts = await Promise.all(days.map((d) => fs.readFile(path.join(usageDir(), d), "utf8")));
+    return texts
+      .join("")
       .trim()
       .split("\n")
       .map((l) => JSON.parse(l));
+  };
 
   it("records each call with its meal, its cost and a visitor key, never the address", async () => {
     aiReturns(detection);
@@ -663,6 +669,37 @@ describe("AI cost", () => {
     const { analyze } = await routes();
     await analyze(formRequest("/api/analyze", { text: "soup", mealId: "../../etc <x>" }));
     expect((await records())[0].mealId).toBeNull();
+  });
+
+  it("keeps records for 90 days, as the privacy policy says", async () => {
+    await fs.mkdir(usageDir(), { recursive: true });
+    for (const daysAgo of [92, 89]) {
+      const at = new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+      const record = JSON.stringify({ at, step: "detect", mealId: `m${daysAgo}` });
+      await fs.writeFile(path.join(usageDir(), `${at.slice(0, 10)}.jsonl`), record + "\n");
+    }
+    await fs.writeFile(path.join(usageDir(), "notes.txt"), "not a day");
+    aiReturns(analysis);
+    const { analyze } = await routes();
+    await analyze(formRequest("/api/analyze", { text: "soup", mealId: "meal-new" }));
+    // Old days are deleted whole, after the answer, without making the visitor wait.
+    await vi.waitFor(async () =>
+      expect((await records()).map((r) => r.mealId)).toEqual(["m89", "meal-new"]),
+    );
+    await expect(fs.readFile(path.join(usageDir(), "notes.txt"), "utf8")).resolves.toBe(
+      "not a day",
+    );
+  });
+
+  it("deletes the single log from before the day files (development machines only)", async () => {
+    const old = path.join(dir, "data", "ai-usage.jsonl");
+    await fs.mkdir(path.dirname(old), { recursive: true });
+    await fs.writeFile(old, JSON.stringify({ at: "2026-01-01T00:00:00.000Z" }) + "\n");
+    aiReturns(analysis);
+    const { analyze } = await routes();
+    await analyze(formRequest("/api/analyze", { text: "soup", mealId: "meal-new" }));
+    await vi.waitFor(() => expect(fs.access(old)).rejects.toThrow());
+    expect((await records()).map((r) => r.mealId)).toEqual(["meal-new"]);
   });
 
   it("records an answer cut off at the token limit, the costliest kind", async () => {
