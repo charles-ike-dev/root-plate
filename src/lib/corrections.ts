@@ -135,19 +135,27 @@ export function deleteCorrection(id: string): Promise<boolean> {
 }
 
 /**
- * US words as their UK ones, so a correction saved before the app spoke UK English
- * (ROO-10) still matches a meal described the UK way ("yogurt" and "yoghurt").
+ * US words as their UK ones (singular and plural), so a correction saved before the app
+ * spoke UK English (ROO-10) still matches a meal described the UK way ("yogurt" and
+ * "yoghurt"). Only words that mean one thing: not "soda" (soda bread) or "chips"/"fries"
+ * (US chips are UK crisps).
  */
-const UK_WORD: Record<string, string> = {
-  yogurt: "yoghurt",
-  fries: "chips",
-  soda: "fizzy",
-  zucchini: "courgette",
-  eggplant: "aubergine",
-  cilantro: "coriander",
-  fiber: "fibre",
-  flavor: "flavour",
-};
+const UK_WORD = new Map(
+  [
+    ["yogurt", "yoghurt"],
+    ["zucchini", "courgette"],
+    ["eggplant", "aubergine"],
+    ["cilantro", "coriander"],
+    ["fiber", "fibre"],
+    ["flavor", "flavour"],
+    ["flavored", "flavoured"],
+  ].flatMap(([us, uk]) => [
+    [us, uk],
+    [`${us}s`, `${uk}s`],
+  ]),
+);
+
+const ukWord = (w: string) => UK_WORD.get(w) ?? w;
 
 const words = (s: string) =>
   new Set(
@@ -155,8 +163,11 @@ const words = (s: string) =>
       .toLowerCase()
       .split(/[^\p{L}\p{N}]+/u)
       .filter((w) => w.length > 2)
-      .map((w) => (Object.hasOwn(UK_WORD, w) ? UK_WORD[w] : w)),
+      .map(ukWord),
   );
+
+/** A name in lower case with UK spellings, so "Yogurt bowl" and "Yoghurt bowl" are one. */
+const sameName = (s: string) => s.toLowerCase().replace(/\p{L}+/gu, ukWord);
 
 /**
  * Pick the approved corrections most likely to help with this request:
@@ -178,7 +189,7 @@ function rank(stored: Correction[], text: string, limit: number) {
   const all = stored.filter((c) => c.status === "approved");
   const seen = new Map<string, Correction & { count: number }>();
   for (const c of all) {
-    const key = `${c.original.toLowerCase()}=>${c.corrected.toLowerCase()}`;
+    const key = `${sameName(c.original)}=>${sameName(c.corrected)}`;
     const prev = seen.get(key);
     seen.set(key, { ...c, count: (prev?.count ?? 0) + 1 });
   }

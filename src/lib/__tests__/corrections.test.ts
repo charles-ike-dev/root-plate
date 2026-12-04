@@ -257,6 +257,14 @@ describe("relevantCorrections", () => {
     expect(ranked.map((c) => c.corrected)).toEqual(["Labneh", "Tagine"]);
   });
 
+  it("counts a correction spelt the US and the UK way as one", async () => {
+    await approved("Yogurt bowl", "Labneh");
+    await approved("Yoghurt bowl", "Labneh");
+    await approved("Stew", "Tagine");
+    const ranked = await relevantCorrections("");
+    expect(ranked.map((c) => c.corrected)).toEqual(["Labneh", "Tagine"]);
+  });
+
   it("returns nothing, without throwing, when the file is damaged", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await fs.mkdir(path.dirname(file()), { recursive: true });
