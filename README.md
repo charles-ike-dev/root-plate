@@ -109,9 +109,11 @@ src/
     photo-store.ts     Saves the flow's photo for a refresh (IndexedDB)
     api-client.ts      Typed browser client for the API routes
     portions.ts        Portion maths for the results
-  db/                  The database: schema.ts (tables), index.ts (the connection), seed.ts
+  db/                  The database: schema.ts (tables), index.ts (the connection), seed.ts,
+                       import-corrections.ts (moves an old corrections file in)
 drizzle/               Database migrations (written by npm run db:generate)
-scripts/               db-seed.mts (npm run db:seed)
+scripts/               db-seed.mts (npm run db:seed), import-corrections.mts
+                       (npm run db:import-corrections)
 public/                App icons
 data/                  ai-usage/ (a file per day) and pglite/ (the development database), created at runtime (gitignored)
 ```

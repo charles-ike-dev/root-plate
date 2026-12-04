@@ -497,10 +497,10 @@ describe("/api/corrections", () => {
     expect(await saved()).toEqual([]);
   });
 
-  it("refuses control characters with a 400, never a database error", async () => {
-    const res = await submit([{ original: "Soup", corrected: "Harira\u0000" }]);
-    expect(res.status).toBe(400);
-    expect(await saved()).toEqual([]);
+  it("saves a name without its control characters, never a database error", async () => {
+    const res = await submit([{ original: "Soup\t", corrected: "Harira\u0000" }]);
+    expect(await res.json()).toEqual({ saved: 1, results: ["saved"] });
+    expect((await saved()).map((c) => [c.original, c.corrected])).toEqual([["Soup", "Harira"]]);
   });
 
   it("does not save a change of spelling only (US to UK)", async () => {

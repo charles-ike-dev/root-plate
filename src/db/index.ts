@@ -32,10 +32,14 @@ export function databaseUrl(): string {
  *   only, and on a serverless host its files don't last.
  */
 export function db(): Promise<Db> {
-  cache.rootplateDb ??= connect().catch((err) => {
-    cache.rootplateDb = undefined; // try again on the next call
-    throw err;
-  });
+  if (!cache.rootplateDb) {
+    const pending: Promise<Db> = connect().catch((err) => {
+      // Try again on the next call, unless a newer connection has taken its place.
+      if (cache.rootplateDb === pending) cache.rootplateDb = undefined;
+      throw err;
+    });
+    cache.rootplateDb = pending;
+  }
   return cache.rootplateDb;
 }
 
@@ -76,8 +80,11 @@ async function connect(): Promise<Db> {
 
 /** Closes the connection (scripts, so the process can end). The next db() reconnects. */
 export async function closeDb() {
-  const close = cache.rootplateDbClose;
+  const pending = cache.rootplateDb;
   cache.rootplateDb = undefined;
+  // One still opening is waited for, so it's closed too rather than left open.
+  await pending?.catch(() => {});
+  const close = cache.rootplateDbClose;
   cache.rootplateDbClose = undefined;
   await close?.();
 }

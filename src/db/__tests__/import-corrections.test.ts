@@ -22,7 +22,7 @@ const fromFile = [
     createdAt: "2026-10-01T09:00:00.000Z",
   },
   { original: "Broken" }, // no date or correction: left out
-  // A damaged status is never approved unseen, and Postgres can't store a NUL: both out.
+  // A damaged status is never approved unseen (left out); a NUL goes, as when sent.
   {
     original: "Stew",
     corrected: "Tagine",
@@ -39,27 +39,28 @@ describe("importing corrections from the old JSON file", () => {
 
   it("moves each one as it was, approving those from before the review step", async () => {
     expect(await importCorrections(await db(), fromFile)).toEqual({
-      added: 2,
+      added: 3,
       skipped: 0,
-      invalid: 3,
+      invalid: 2,
     });
     const rows = await (await db()).select().from(corrections).orderBy(corrections.createdAt);
     expect(rows.map((r) => [r.original, r.corrected, r.status, r.createdAt.toISOString()])).toEqual(
       [
         ["Pancake", "Msemen", "approved", "2026-10-01T09:00:00.000Z"],
+        ["Rice", "Couscous", "approved", "2026-10-03T09:00:00.000Z"],
         ["Tomato soup", "Harira", "pending", "2026-11-01T10:00:00.000Z"],
       ],
     );
-    expect(rows[1].id).toBe(fromFile[0].id);
+    expect(rows[2].id).toBe(fromFile[0].id);
   });
 
   it("adds nothing twice, however often it runs", async () => {
     await importCorrections(await db(), fromFile);
     expect(await importCorrections(await db(), fromFile)).toEqual({
       added: 0,
-      skipped: 2,
-      invalid: 3,
+      skipped: 3,
+      invalid: 2,
     });
-    expect(await (await db()).select().from(corrections)).toHaveLength(2);
+    expect(await (await db()).select().from(corrections)).toHaveLength(3);
   });
 });

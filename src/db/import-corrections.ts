@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { corrections } from "@/db/schema";
 import type { CorrectionStatus } from "@/lib/corrections";
-import { NO_CONTROL_CHARS, NO_CONTROL_CHARS_BUT_LINES } from "@/lib/schema";
+import { CONTROL_CHARS, CONTROL_CHARS_BUT_LINES } from "@/lib/schema";
 
 type Entry = {
   id?: unknown;
@@ -37,24 +37,21 @@ export async function importCorrections(database: Db, entries: unknown[]) {
         : e.status === "pending" || e.status === "approved"
           ? e.status
           : null;
-    if (
-      typeof e.original !== "string" ||
-      typeof e.corrected !== "string" ||
-      !NO_CONTROL_CHARS.test(e.original) ||
-      !NO_CONTROL_CHARS.test(e.corrected) ||
-      (typeof e.context === "string" && !NO_CONTROL_CHARS_BUT_LINES.test(e.context)) ||
-      !status ||
-      !createdAt ||
-      Number.isNaN(createdAt.getTime())
-    ) {
+    // Control characters go, as when a correction is sent (Postgres refuses a NUL).
+    const original =
+      typeof e.original === "string" ? e.original.replace(CONTROL_CHARS, " ").trim() : "";
+    const corrected =
+      typeof e.corrected === "string" ? e.corrected.replace(CONTROL_CHARS, " ").trim() : "";
+    if (!original || !corrected || !status || !createdAt || Number.isNaN(createdAt.getTime())) {
       invalid++;
       continue;
     }
     const row = {
       ...(typeof e.id === "string" && UUID.test(e.id) ? { id: e.id } : {}),
-      original: e.original,
-      corrected: e.corrected,
-      context: typeof e.context === "string" ? e.context : "",
+      original,
+      corrected,
+      context:
+        typeof e.context === "string" ? e.context.replace(CONTROL_CHARS_BUT_LINES, " ").trim() : "",
       status,
       createdAt,
     };

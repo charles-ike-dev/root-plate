@@ -22,9 +22,12 @@ if (!url) {
   );
   process.exit(1);
 }
+// Only the host is ever printed or noted: everything up to the last "@" (as postgres.js
+// reads it) is the user and password, which may contain "@" too.
+const rest = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
 const target = url.startsWith("pglite:")
   ? `the embedded database (${url})`
-  : `the database at ${url.replace(/^[^@]*@/, "").replace(/[/?].*$/, "")}`;
+  : `the database at ${rest.slice(rest.lastIndexOf("@") + 1).split(/[/?]/)[0]}`;
 
 const file = process.argv.find((a, i) => i >= 2 && !a.startsWith("--")) ?? "data/corrections.json";
 const note = `${file}.imported`;

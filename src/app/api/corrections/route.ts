@@ -7,7 +7,12 @@ import {
   sameFood,
   setCorrectionStatus,
 } from "@/lib/corrections";
-import { NameFixSchema, NO_CONTROL_CHARS_BUT_LINES, type FixResult } from "@/lib/schema";
+import {
+  CONTROL_CHARS,
+  CONTROL_CHARS_BUT_LINES,
+  NameFixSchema,
+  type FixResult,
+} from "@/lib/schema";
 import { adminOnly } from "@/lib/admin";
 import { rateLimit } from "@/lib/rate-limit";
 import { errorResponse } from "@/lib/api-helpers";
@@ -26,7 +31,7 @@ export async function GET(req: Request) {
 
 const PostBody = z.object({
   fixes: z.array(NameFixSchema).min(1).max(20),
-  context: z.string().max(2000).regex(NO_CONTROL_CHARS_BUT_LINES).optional(),
+  context: z.string().max(2000).optional(),
 });
 
 /** Anyone: submit corrections. They wait for admin approval before Claude sees them. */
@@ -40,17 +45,19 @@ export async function POST(req: Request) {
   // One result per fix, in order, so the app knows exactly which were saved.
   const results: FixResult[] = [];
   let firstError: unknown = null;
+  // Control characters go before saving (a NUL would make Postgres refuse the row); a
+  // name Claude gave with a tab in it still saves.
+  const clean = (s: string) => s.replace(CONTROL_CHARS, " ").trim();
+  const context = parsed.data.context?.replace(CONTROL_CHARS_BUT_LINES, " ").trim() ?? "";
   for (const f of parsed.data.fixes) {
-    if (sameFood(f.original, f.corrected)) {
+    const original = clean(f.original);
+    const corrected = clean(f.corrected);
+    if (!original || !corrected || sameFood(original, corrected)) {
       results.push("same");
       continue;
     }
     try {
-      const entry = await addCorrection({
-        original: f.original.trim(),
-        corrected: f.corrected.trim(),
-        context: parsed.data.context?.trim() ?? "",
-      });
+      const entry = await addCorrection({ original, corrected, context });
       results.push(entry ? "saved" : "refused");
     } catch (err) {
       firstError ??= err;
