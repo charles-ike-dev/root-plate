@@ -71,8 +71,9 @@ export function CorrectionList({
                   <span className="font-semibold">{c.corrected}</span>
                 </p>
                 <p className="mt-1 truncate text-caption text-muted">
-                  {formatDate(c.createdAt)}
-                  {c.context && ` · “${c.context.slice(0, 80)}”`}
+                  {[formatDate(c.createdAt), c.context && `“${c.context.slice(0, 80)}”`]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </p>
               </div>
               {c.status === "pending" && (

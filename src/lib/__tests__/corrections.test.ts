@@ -257,12 +257,14 @@ describe("relevantCorrections", () => {
     expect(ranked.map((c) => c.corrected)).toEqual(["Labneh", "Tagine"]);
   });
 
-  it("counts a correction spelt the US and the UK way as one", async () => {
+  it("counts a correction spelt the US and the UK way as one, giving the UK name", async () => {
     await approved("Yogurt bowl", "Labneh");
     await approved("Yoghurt bowl", "Labneh");
-    await approved("Stew", "Tagine");
+    await approved("Fritters", "Courgette fritters");
+    await approved("Fritters", "Zucchini fritters");
+    await approved("Fritters", "Zucchini fritters");
     const ranked = await relevantCorrections("");
-    expect(ranked.map((c) => c.corrected)).toEqual(["Labneh", "Tagine"]);
+    expect(ranked.map((c) => c.corrected)).toEqual(["Courgette fritters", "Labneh"]);
   });
 
   it("returns nothing, without throwing, when the file is damaged", async () => {

@@ -191,7 +191,10 @@ function rank(stored: Correction[], text: string, limit: number) {
   for (const c of all) {
     const key = `${sameName(c.original)}=>${sameName(c.corrected)}`;
     const prev = seen.get(key);
-    seen.set(key, { ...c, count: (prev?.count ?? 0) + 1 });
+    // Merged with its other spelling: the AI gets the UK one ("Courgette", not "Zucchini").
+    const usName = sameName(c.corrected) !== c.corrected.toLowerCase();
+    const kept = prev && usName ? prev : c;
+    seen.set(key, { ...kept, count: (prev?.count ?? 0) + 1 });
   }
   const q = words(text);
   const score = (c: Correction) => {
