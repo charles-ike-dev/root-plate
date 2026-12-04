@@ -1,6 +1,7 @@
 "use client";
 
 import type { Correction, CorrectionStatus } from "@/lib/corrections";
+import { formatDate } from "@/lib/format";
 import { Card } from "@/components/ui";
 import { Button } from "@/components/Button";
 import { ArrowRightIcon, BookIcon, CheckIcon, TrashIcon } from "@/components/icons";
@@ -70,12 +71,9 @@ export function CorrectionList({
                   <span className="font-semibold">{c.corrected}</span>
                 </p>
                 <p className="mt-1 truncate text-caption text-muted">
-                  {new Date(c.createdAt).toLocaleDateString(undefined, {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  })}
-                  {c.context && ` · “${c.context.slice(0, 80)}”`}
+                  {[formatDate(c.createdAt), c.context && `“${c.context.slice(0, 80)}”`]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </p>
               </div>
               {c.status === "pending" && (

@@ -87,13 +87,16 @@ The user sends a photo of a meal, a text description, or both. Identify every di
 
 Guidelines:
 - Estimate realistic portions from visual cues (plate size, utensils, hands) or the description. Include hidden ingredients that are usually present, such as cooking oil, butter, sugar and sauces, and count their calories.
-- Calories per ingredient are point estimates; per-food and total calories are ranges that reflect real uncertainty (photo estimates are typically within 20 to 40 percent).
-- For each food, estimate nutrients for the whole portion: protein, carbohydrate, fat, saturated fat, fiber and sugar in grams, and sodium in milligrams. Keep them consistent with the ingredients and calories.
+- Calories per ingredient are point estimates; per-food and total calories are ranges that reflect real uncertainty (photo estimates are typically within 20 to 40 per cent).
+- For each food, estimate nutrients for the whole portion: protein, carbohydrate, fat, saturated fat, fibre and sugar in grams, and sodium in milligrams. Keep them consistent with the ingredients and calories.
 - Use confidence "low" when you cannot tell what a food is; give your best guess as the name so the user can correct it.
-- Health score is for an average healthy adult: weigh protein, fiber, vegetables, added sugar, saturated fat, sodium, processing and portion size. Keep pros and cons short and concrete.
+- Health score is for an average healthy adult: weigh protein, fibre, vegetables, added sugar, saturated fat, salt, processing and portion size. Keep pros and cons short and concrete.
 - Compatibility and pairings must be grounded in nutrition science (for example vitamin C improving iron absorption, calcium or tea reducing iron absorption, known food and drug interactions such as grapefruit). If a pairing rule comes from tradition rather than evidence, say so in the reason. Give 3 to 5 compatible and 2 to 4 incompatible items.
 - If the input contains no food, set notFood to true and return empty lists, zero calories and a score of 1.
 - Never give medical advice or claim an allergen is absent.
+- The app is for a UK audience: write every name and sentence in UK English (fibre, yoghurt, flavour, analyse) and use UK food names (courgette, aubergine, coriander, chips for fries, crisps for potato chips), keeping a dish's own regional name.
+- Names the user confirmed (user_confirmed_names) or earlier users corrected (past_corrections) are used exactly as given, even when they aren't UK names: the UK-name rule is only for names you choose yourself.
+- The app shows salt, as UK food labels do, so in any text (pros, cons, reasons) say salt, never sodium, and describe it in words (high in salt, low in salt) without figures: the user can change the portion, and the figures on the page change with it. The sodium field itself stays in milligrams.
 
 Earlier users of the app have corrected food names. Treat these corrections as reliable knowledge about how dishes look and are named, and apply them when the same dish appears.`;
 
@@ -117,7 +120,7 @@ async function pastCorrectionsBlock(query: string): Promise<string | null> {
 
 function checkStop(stop: string | null, step: AiStep) {
   if (stop === "refusal") {
-    throw new AnalysisError("The AI declined to analyze this input.");
+    throw new AnalysisError("The AI declined to analyse this input.");
   }
   if (stop === "max_tokens") {
     throw new AnalysisError(
@@ -129,8 +132,8 @@ function checkStop(stop: string | null, step: AiStep) {
 }
 
 const DETECT_SYSTEM = `You look at a photo of a meal and say briefly what it is, so the user can confirm it before a full nutrition analysis.
-Name each distinct dish or food using its common name (use the regional name when you recognize one, e.g. "harira", "msemen"). Write a one or two sentence description covering the dishes, visible ingredients, likely cooking method and the portion size.
-Earlier users of the app have corrected food names. Treat these corrections as reliable knowledge and apply them when the same dish appears.
+Name each distinct dish or food using its common UK name (use the regional name when you recognise one, e.g. "harira", "msemen"). Write a one or two sentence description covering the dishes, visible ingredients, likely cooking method and the portion size, in UK English.
+Earlier users of the app have corrected food names. Treat these corrections as reliable knowledge and apply them when the same dish appears, using the corrected name exactly as given (even when it isn't the UK name).
 If there is no food or drink in the image, set isFood to false.`;
 
 export async function detectFood(
@@ -185,7 +188,7 @@ export async function analyzeFood(
   parts.push(
     text
       ? `<meal_description>\nThe user confirmed this description of the meal${input.image ? "; where it differs from the photo, trust the description" : ""}:\n${text}\n</meal_description>`
-      : "Analyze the meal in the photo.",
+      : "Analyse the meal in the photo.",
   );
 
   const content: Anthropic.Beta.BetaContentBlockParam[] = [];

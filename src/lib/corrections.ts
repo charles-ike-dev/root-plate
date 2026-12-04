@@ -134,13 +134,49 @@ export function deleteCorrection(id: string): Promise<boolean> {
   });
 }
 
+/**
+ * US words as their UK ones (singular and plural), for matching only: a correction saved
+ * before the app spoke UK English (ROO-10) still matches a meal described the UK way
+ * ("yogurt" and "yoghurt"), and both spellings of one correction count together. Names
+ * still reach the AI as people wrote them ("Cilantro lime rice" is a dish's own name).
+ * Only words that mean the same thing in both: not "soda" (soda bread), "chips"/"fries"
+ * (US chips are UK crisps) or "cilantro" (in the US, the leaf; coriander is the seed).
+ */
+const UK_WORD = new Map(
+  [
+    ["yogurt", "yoghurt"],
+    ["zucchini", "courgette"],
+    ["eggplant", "aubergine"],
+    ["fiber", "fibre"],
+    ["flavor", "flavour"],
+    ["flavored", "flavoured"],
+    ["flavoring", "flavouring"],
+    ["flavorful", "flavourful"],
+  ].flatMap(([us, uk]) => [
+    [us, uk],
+    [`${us}s`, `${uk}s`],
+  ]),
+);
+
+const ukWord = (w: string) => UK_WORD.get(w) ?? w;
+
 const words = (s: string) =>
   new Set(
     s
       .toLowerCase()
       .split(/[^\p{L}\p{N}]+/u)
-      .filter((w) => w.length > 2),
+      .filter((w) => w.length > 2)
+      .map(ukWord),
   );
+
+/** A name in lower case with UK spellings, so "Yogurt bowl" and "Yoghurt bowl" are one. */
+const sameName = (s: string) => s.toLowerCase().replace(/\p{L}+/gu, ukWord);
+
+/**
+ * Whether two names are the same food, ignoring case and US/UK spelling: "Zucchini" →
+ * "Courgette" teaches the AI nothing, so it is neither saved nor sent.
+ */
+export const sameFood = (a: string, b: string) => sameName(a.trim()) === sameName(b.trim());
 
 /**
  * Pick the approved corrections most likely to help with this request:
@@ -159,11 +195,12 @@ export async function relevantCorrections(text: string, limit = 25) {
 }
 
 function rank(stored: Correction[], text: string, limit: number) {
-  const all = stored.filter((c) => c.status === "approved");
+  const all = stored.filter((c) => c.status === "approved" && !sameFood(c.original, c.corrected));
   const seen = new Map<string, Correction & { count: number }>();
   for (const c of all) {
-    const key = `${c.original.toLowerCase()}=>${c.corrected.toLowerCase()}`;
+    const key = `${sameName(c.original)}=>${sameName(c.corrected)}`;
     const prev = seen.get(key);
+    // The newest entry is kept, names as written (US and UK spellings counted together).
     seen.set(key, { ...c, count: (prev?.count ?? 0) + 1 });
   }
   const q = words(text);

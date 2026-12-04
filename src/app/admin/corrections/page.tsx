@@ -120,7 +120,7 @@ export default function CorrectionsPage() {
           <h1 className="text-h1">Corrections</h1>
           <p className="leading-relaxed text-muted">
             Food names people have corrected. Approved corrections are shown to the AI on every
-            analysis so it recognizes the dishes next time. New ones wait here until you approve
+            analysis so it recognises the dishes next time. New ones wait here until you approve
             them.
           </p>
         </div>

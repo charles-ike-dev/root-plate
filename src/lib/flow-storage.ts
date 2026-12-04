@@ -12,8 +12,10 @@ const FLOW_KEY = "rootplate.flow";
 /**
  * Bump when FlowState, Analysis or Detection change shape, so an old saved flow is
  * ignored instead of crashing the page. A test (flow-storage.test.ts) fails until it is.
+ * Bump too when a question's options are renamed: saved answers keep the old text, which
+ * no option would match (no test can see that one).
  */
-export const FLOW_VERSION = 3;
+export const FLOW_VERSION = 4;
 const VERSION = FLOW_VERSION;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>

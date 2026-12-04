@@ -39,7 +39,7 @@ export function ConfirmStep({
         <p className="font-semibold">Is this right?</p>
         <div className="flex flex-col gap-3 sm:flex-row">
           <Button onClick={onYes} icon={<CheckIcon />} className="flex-1">
-            Yes, analyze it
+            Yes, analyse it
           </Button>
           <Button variant="secondary" onClick={onNo} className="flex-1">
             No, it&apos;s something else

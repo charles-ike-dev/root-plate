@@ -68,7 +68,7 @@ test("results and desktop keep the standard header", async ({ page }) => {
   await fakeApi(page);
   await page.goto("/");
   await pickPhoto(page, MEAL_PHOTO);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
   await expect(page.getByRole("banner").getByRole("link", { name: "Rootplate" })).toBeVisible();
 

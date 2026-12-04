@@ -246,6 +246,48 @@ describe("relevantCorrections", () => {
     expect(ranked.map((c) => c.corrected)).toEqual(["Omelette", "Tagine"]);
   });
 
+  it("matches US and UK spellings of the same food", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    await approved("Dessert", "Labneh", "a bowl of yogurt with honey");
+    vi.setSystemTime(new Date("2026-01-02T00:00:00Z"));
+    await approved("Stew", "Tagine"); // newer, so it would come first without the match
+    vi.useRealTimers();
+    const ranked = await relevantCorrections("yoghurt with granola");
+    expect(ranked.map((c) => c.corrected)).toEqual(["Labneh", "Tagine"]);
+  });
+
+  it("counts a correction spelt the US and the UK way as one, the newest as written", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // A day apart, so ties in count are settled by date, never by timing.
+    let day = 1;
+    const on = (original: string, corrected: string) => {
+      vi.setSystemTime(new Date(`2026-01-0${day++}T00:00:00Z`));
+      return approved(original, corrected);
+    };
+    await on("Yogurt bowl", "Labneh");
+    await on("Yoghurt bowl", "Labneh");
+    await on("Fritters", "Courgette fritters");
+    await on("Fritters", "Zucchini fritters");
+    await on("Fritters", "Zucchini fritters");
+    await on("Stew", "Zucchini and yogurt dip"); // a US word in each spelling
+    await on("Stew", "Courgette and yogurt dip");
+    vi.useRealTimers();
+    const ranked = await relevantCorrections("");
+    expect(ranked.map((c) => `${c.original} → ${c.corrected} ×${c.count}`)).toEqual([
+      "Fritters → Zucchini fritters ×3",
+      "Stew → Courgette and yogurt dip ×2",
+      "Yoghurt bowl → Labneh ×2",
+    ]);
+  });
+
+  it("leaves out a correction that only changes the spelling", async () => {
+    await approved("Zucchini", "Courgette");
+    await approved("Coriander seeds", "Cilantro"); // not the same thing in the US
+    const ranked = await relevantCorrections("");
+    expect(ranked.map((c) => c.corrected)).toEqual(["Cilantro"]);
+  });
+
   it("returns nothing, without throwing, when the file is damaged", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await fs.mkdir(path.dirname(file()), { recursive: true });

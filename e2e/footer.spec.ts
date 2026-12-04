@@ -34,7 +34,7 @@ test("every result shows the disclaimer once, on desktop in the footer", async (
   await fakeApi(page);
   await page.goto("/");
   await pickPhoto(page, MEAL_PHOTO);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
   await expect(page.getByRole("contentinfo").getByText(TEXT)).toBeVisible();
   await expect(page.getByRole("main").getByText(TEXT)).toBeHidden();

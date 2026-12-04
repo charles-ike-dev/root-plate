@@ -64,7 +64,7 @@ export function ResultStep({
         icon={<CameraIcon />}
         className="w-full"
       >
-        Analyze another meal
+        Analyse another meal
       </Button>
     </>
   );

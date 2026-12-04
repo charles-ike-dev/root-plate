@@ -4,6 +4,7 @@ import {
   addCorrection,
   deleteCorrection,
   listCorrections,
+  sameFood,
   setCorrectionStatus,
 } from "@/lib/corrections";
 import { NameFixSchema, type FixResult } from "@/lib/schema";
@@ -40,7 +41,7 @@ export async function POST(req: Request) {
   const results: FixResult[] = [];
   let firstError: unknown = null;
   for (const f of parsed.data.fixes) {
-    if (f.original.trim().toLowerCase() === f.corrected.trim().toLowerCase()) {
+    if (sameFood(f.original, f.corrected)) {
       results.push("same");
       continue;
     }

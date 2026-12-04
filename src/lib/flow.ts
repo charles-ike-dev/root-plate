@@ -214,7 +214,11 @@ export function previousStep(s: FlowState): Step {
   }
 }
 
-/** The server trims and ignores case when comparing names, and so does this key. */
+/**
+ * Trimmed and ignoring case, as the server compares names. The server also takes US and
+ * UK spellings as the same food (`sameFood`) and answers "same" without saving; this key
+ * doesn't, as a rename to the UK spelling is still one the person wants to see.
+ */
 export const fixKey = (f: NameFix) => `${f.original.trim()}=>${f.corrected.trim()}`.toLowerCase();
 
 /** What to tell the person about all the real fixes for this meal, not only the last request. */

@@ -1,6 +1,6 @@
 # Rootplate
 
-**Good health starts on your plate.**
+**Good health starts from your plate.**
 
 Upload a photo of a meal or answer a few questions about it, and get back each food's name, its ingredients with grams and calories, the total calories, nutrients, a health score, whether the ingredients go well together, and foods that pair well or badly with it.
 
@@ -89,9 +89,9 @@ data/                  corrections.json and ai-usage/ (a file per day), created 
 
 ## The flow
 
-1. **With a photo:** the app takes a quick look and shows what it thinks the meal is. The user confirms ("Yes, analyze it") or rejects it ("No, it's something else").
+1. **With a photo:** the app takes a quick look and shows what it thinks the meal is. The user confirms ("Yes, analyse it") or rejects it ("No, it's something else").
 2. **Rejected, or no photo:** the user answers 10 short questions (meal type, dish name, proteins, starches, vegetables, cooking method, sauces, portion, drink, notes). There is no free-text description box.
-3. **Review:** the answers are shown back as a summary. The user analyzes or changes answers.
+3. **Review:** the answers are shown back as a summary. The user analyses or changes answers.
 4. **Result:** the full analysis card. Food names can still be corrected there.
 
 How it works:
@@ -100,7 +100,7 @@ How it works:
 - Photos are shrunk in the browser to at most 1568 px before upload, which keeps them under the 5 MB limit and lowers cost.
 - Claude returns JSON validated against a Zod schema (`src/lib/schema.ts`), so the page never parses free text.
 - Calories are shown as ranges, and every result carries a health disclaimer.
-- Each food also gets protein, carbs, fat, saturated fat, fiber, sugar and sodium. Users can make each portion smaller or larger on the result, and calories and nutrients rescale in the browser without a new AI call.
+- Each food also gets protein, carbs, fat, saturated fat, fibre, sugar and salt (shown in grams, from the sodium the AI estimates). Users can make each portion smaller or larger on the result, and calories and nutrients rescale in the browser without a new AI call.
 
 ## How user corrections "teach" the AI
 
