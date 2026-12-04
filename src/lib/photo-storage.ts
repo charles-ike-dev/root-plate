@@ -293,10 +293,14 @@ export async function saveMealPhoto(
   const s = store();
   const folder = `${mealFolder(userId, mealId)}${randomBytes(16).toString("hex")}/`;
   const photoAt = `${folder}photo.${TYPES[photo.type]}`;
+  // Location and camera data never reach storage (ROO-135): a file whose metadata can't
+  // be removed isn't stored at all.
+  const cleanPhoto = stripImageMetadata(photo.bytes, photo.type);
+  const cleanThumb = stripImageMetadata(thumb, "image/jpeg");
+  if (!cleanPhoto || !cleanThumb) throw new Error("Not a photo that can be stored.");
   try {
-    // Location and camera data never reach storage (ROO-135).
-    await s.put(photoAt, stripImageMetadata(photo.bytes, photo.type), photo.type);
-    await s.put(thumbPathOf(photoAt), stripImageMetadata(thumb, "image/jpeg"), "image/jpeg");
+    await s.put(photoAt, cleanPhoto, photo.type);
+    await s.put(thumbPathOf(photoAt), cleanThumb, "image/jpeg");
   } catch (err) {
     await s.removeFolders([folder]).catch((cleanup: unknown) => {
       console.error("[photos] Couldn't clean up after a failed upload:", cleanup);

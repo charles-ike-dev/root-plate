@@ -22,8 +22,11 @@ export function missingKeyResponse() {
 
 /** A form's largest size: one photo under the limit, plus its text fields. */
 export const MAX_FORM_BYTES = MAX_IMAGE_BYTES + 256 * 1024;
-/** A JSON body's largest size (corrections: 20 names and a 2000-character context). */
-export const MAX_JSON_BYTES = 64 * 1024;
+/**
+ * A JSON body's largest size: above what the corrections schema accepts (20 pairs of
+ * names up to 500 characters and a 2000-character context, at up to 4 bytes each).
+ */
+export const MAX_JSON_BYTES = 128 * 1024;
 
 type Refused = { ok: false; response: NextResponse };
 const tooLarge = (error: string): Refused => ({
@@ -68,7 +71,7 @@ async function readCapped(req: Request, max: number): Promise<Uint8Array<ArrayBu
 /** A form body, refused (413) past MAX_FORM_BYTES or (400) when it isn't a form. */
 export async function readForm(req: Request): Promise<{ ok: true; form: FormData } | Refused> {
   const body = await readCapped(req, MAX_FORM_BYTES);
-  if (!body) return tooLarge("That's too much to send. Use a photo under 5 MB, then try again.");
+  if (!body) return tooLarge("That request is too large. Photos must be under 5 MB.");
   try {
     const type = req.headers.get("content-type") ?? "";
     const form = await new Response(body, { headers: { "Content-Type": type } }).formData();
@@ -110,11 +113,13 @@ export async function readImage(
   if (problem) return refuse(problem);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = sniffImageType(bytes);
-  if (!type) return refuse(PHOTO_ERRORS.unreadable);
+  // A photo whose metadata can't be removed is refused, never sent with it.
+  const clean = type && stripImageMetadata(bytes, type);
+  if (!type || !clean) return refuse(PHOTO_ERRORS.unreadable);
   return {
     ok: true,
     image: {
-      data: Buffer.from(stripImageMetadata(bytes, type)).toString("base64"),
+      data: Buffer.from(clean).toString("base64"),
       mediaType: type,
     },
   };

@@ -36,12 +36,12 @@ describe("removing location and camera data", () => {
       segment(0xe1, "http://ns.adobe.com/xap/1.0/ xmp"),
       segment(0xed, "Photoshop IPTC by someone"),
       segment(0xfe, "a comment"),
-      segment(0xe2, "ICC_PROFILE"),
+      segment(0xe2, "ICC_PROFILE\0"),
       [0xff, 0xda, 0, 2],
       "image data",
       [0xff, 0xd9],
     );
-    const out = stripImageMetadata(jpeg, "image/jpeg");
+    const out = stripImageMetadata(jpeg, "image/jpeg")!;
     for (const gone of ["GPS", "Canon", "xmp", "IPTC", "comment"])
       expect(has(out, gone)).toBe(false);
     for (const kept of ["JFIF", "ICC_PROFILE", "image data"]) expect(has(out, kept)).toBe(true);
@@ -62,7 +62,7 @@ describe("removing location and camera data", () => {
         chunk("IEND", ""),
       ]),
     );
-    const out = stripImageMetadata(png, "image/png");
+    const out = stripImageMetadata(png, "image/png")!;
     for (const gone of ["GPS", "someone", "adobe"]) expect(has(out, gone)).toBe(false);
     for (const kept of ["IHDR", "pixels", "IEND"]) expect(has(out, kept)).toBe(true);
   });
@@ -84,7 +84,7 @@ describe("removing location and camera data", () => {
       ...chunk("XMP ", "<x:xmpmeta/>"),
     ];
     const webp = bytes("RIFF", le32(chunks.length + 4), "WEBP", chunks);
-    const out = stripImageMetadata(webp, "image/webp");
+    const out = stripImageMetadata(webp, "image/webp")!;
     expect(has(out, "GPS")).toBe(false);
     expect(has(out, "xmpmeta")).toBe(false);
     expect(has(out, "pixels")).toBe(true);
@@ -121,7 +121,7 @@ describe("removing location and camera data", () => {
       "image data",
       [0xff, 0xd9],
     );
-    const out = stripImageMetadata(jpeg, "image/jpeg");
+    const out = stripImageMetadata(jpeg, "image/jpeg")!;
     expect(has(out, "Canon")).toBe(false);
     // APP0 first, then the minimal EXIF holding orientation 6.
     expect([out[2], out[3]]).toEqual([0xff, 0xe0]);
@@ -146,7 +146,7 @@ describe("removing location and camera data", () => {
       [0xff, 0xd9],
       [...second],
     );
-    const out = stripImageMetadata(jpeg, "image/jpeg");
+    const out = stripImageMetadata(jpeg, "image/jpeg")!;
     for (const gone of ["GPS", "gain map", "MPF"]) expect(has(out, gone)).toBe(false);
     expect([out.at(-2), out.at(-1)]).toEqual([0xff, 0xd9]);
     expect(Buffer.from(out).includes(Buffer.from([0x12, 0xff, 0x00, 0x34, 0xff, 0xd0, 0x56]))).toBe(
@@ -154,8 +154,33 @@ describe("removing location and camera data", () => {
     );
   });
 
-  it("returns bytes it can't follow as they are", () => {
-    const odd = bytes([0xff, 0xd8, 0x12, 0x34]);
-    expect(stripImageMetadata(odd, "image/jpeg")).toEqual(odd);
+  it("gives nothing for bytes it can't follow, so the photo is refused", () => {
+    expect(stripImageMetadata(bytes([0xff, 0xd8, 0x12, 0x34]), "image/jpeg")).toBeNull();
+    // A JPEG cut short before its end, with GPS in it.
+    expect(
+      stripImageMetadata(bytes([0xff, 0xd8, 0xff, 0xe1, 0, 8], "GPS 51"), "image/jpeg"),
+    ).toBeNull();
+  });
+
+  it("drops every application segment but JFIF, the colour profile and Adobe's", () => {
+    const seg = (marker: number, text: string) => [
+      0xff,
+      marker,
+      ...be16(text.length + 2),
+      ...new TextEncoder().encode(text),
+    ];
+    const jpeg = bytes(
+      [0xff, 0xd8],
+      seg(0xe6, "GoPro GPMF GPS"),
+      seg(0xeb, "JUMBF c2pa author"),
+      seg(0xe2, "ICC_PROFILE\0colours"),
+      seg(0xee, "Adobe transform"),
+      [0xff, 0xff, 0xda, 0, 2], // a fill byte before the scan
+      "image data",
+      [0xff, 0xd9],
+    );
+    const out = stripImageMetadata(jpeg, "image/jpeg")!;
+    for (const gone of ["GPMF", "c2pa"]) expect(has(out, gone)).toBe(false);
+    for (const kept of ["ICC_PROFILE", "Adobe", "image data"]) expect(has(out, kept)).toBe(true);
   });
 });

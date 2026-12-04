@@ -15,6 +15,10 @@ export const maxDuration = 120;
 
 const MAX_TEXT = 2000;
 
+/** A well-formed fix (two strings), whatever its names clean to. */
+const isNameFixShape = (f: unknown) =>
+  z.object({ original: z.string().max(500), corrected: z.string().max(500) }).safeParse(f).success;
+
 /**
  * Full analysis. `text` is the meal description the user confirmed,
  * either a confirmed photo detection or one built from the questionnaire.
@@ -50,7 +54,11 @@ export async function POST(req: Request) {
     } catch {
       json = null;
     }
-    const parsed = z.array(NameFixSchema).max(20).safeParse(json);
+    // A name that cleans to nothing (only emoji or symbols) is left out, not refused.
+    const kept = Array.isArray(json)
+      ? json.filter((f) => NameFixSchema.safeParse(f).success || !isNameFixShape(f))
+      : json;
+    const parsed = z.array(NameFixSchema).max(20).safeParse(kept);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid corrections." }, { status: 400 });
     }

@@ -17,16 +17,16 @@ export function sniffImageType(bytes: Uint8Array): ImageType | null {
 /**
  * A copy of a photo without its location, camera and other metadata (EXIF, XMP, IPTC,
  * comments, text chunks), before it is stored or sent to the AI. The image itself, its
- * colour profile and a JPEG's orientation (which way is up) are kept. Bytes it can't follow are returned as they are, since the
- * browser has already re-encoded any photo it resized (which drops metadata too).
+ * colour profile and a JPEG's orientation (which way is up) are kept. Null when the
+ * bytes can't be followed: such a photo is refused, never passed on with its metadata.
  */
-export function stripImageMetadata(bytes: Uint8Array, type: ImageType): Uint8Array {
+export function stripImageMetadata(bytes: Uint8Array, type: ImageType): Uint8Array | null {
   try {
     if (type === "image/jpeg") return stripJpeg(bytes);
     if (type === "image/png") return stripPng(bytes);
     return stripWebp(bytes);
   } catch {
-    return bytes;
+    return null;
   }
 }
 
@@ -48,6 +48,14 @@ const startsWith = (b: Uint8Array, at: number, text: string) =>
  * as shot and record which way is up here, so it must survive the stripping.
  */
 function exifOrientation(body: Uint8Array): number | null {
+  try {
+    return readOrientation(body);
+  } catch {
+    return null; // an EXIF block that points outside itself: no orientation, nothing more
+  }
+}
+
+function readOrientation(body: Uint8Array): number | null {
   if (!startsWith(body, 0, "Exif\0\0")) return null;
   const tiff = body.subarray(6);
   const view = new DataView(tiff.buffer, tiff.byteOffset, tiff.byteLength);
@@ -78,9 +86,20 @@ function orientationSegment(o: number): Uint8Array {
 }
 
 /**
- * JPEG: drops APP1 (EXIF, XMP), APP13 (IPTC), comments and the APP2 multi-picture index,
- * keeping the orientation as a minimal EXIF, and ends the file at the first image's end:
- * images appended after it (gain or depth maps, previews) carry their own EXIF.
+ * The application segments a JPEG keeps; every other APPn (EXIF, XMP, IPTC, maker notes,
+ * GPS tracks, content credentials, the multi-picture index) and comments are dropped.
+ */
+function keepApp(marker: number, body: Uint8Array): boolean {
+  if (marker === 0xe0) return startsWith(body, 0, "JFIF\0") || startsWith(body, 0, "JFXX\0");
+  if (marker === 0xe2) return startsWith(body, 0, "ICC_PROFILE\0"); // the colour profile
+  if (marker === 0xee) return startsWith(body, 0, "Adobe"); // how colours are encoded
+  return false;
+}
+
+/**
+ * JPEG: keeps only the image and the segments it needs to show right (keepApp), with the
+ * orientation as a minimal EXIF, and ends the file at the first image's end: images
+ * appended after it (gain or depth maps, previews) carry their own EXIF.
  */
 function stripJpeg(b: Uint8Array): Uint8Array {
   const keep: Uint8Array[] = [b.subarray(0, 2)]; // SOI
@@ -88,6 +107,11 @@ function stripJpeg(b: Uint8Array): Uint8Array {
   let i = 2;
   while (i + 2 <= b.length) {
     if (b[i] !== 0xff) throw new Error("Not a JPEG marker");
+    // Fill bytes: any number of 0xFF may come before a marker.
+    if (b[i + 1] === 0xff) {
+      i++;
+      continue;
+    }
     const marker = b[i + 1];
     if (marker === 0xd9) {
       keep.push(b.subarray(i, i + 2)); // EOI: whatever follows is another image
@@ -102,11 +126,8 @@ function stripJpeg(b: Uint8Array): Uint8Array {
     if (length < 2 || end > b.length) throw new Error("Bad JPEG segment length");
     const body = b.subarray(i + 4, end);
     if (marker === 0xe1) orientation ??= exifOrientation(body);
-    const drop =
-      marker === 0xe1 ||
-      marker === 0xed ||
-      marker === 0xfe ||
-      (marker === 0xe2 && startsWith(body, 0, "MPF\0"));
+    const isApp = marker >= 0xe0 && marker <= 0xef;
+    const drop = marker === 0xfe || (isApp && !keepApp(marker, body));
     if (!drop) keep.push(b.subarray(i, end));
     i = end;
     if (marker === 0xda) {

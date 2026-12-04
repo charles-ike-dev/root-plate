@@ -89,7 +89,7 @@ export const FOOD_NAME_MAX = 80;
  * dish names use (' ’ & , . ( ) / + -). Anything else (angle brackets, quotes, braces)
  * is removed, so a name can't close a prompt block or a quotation around it.
  */
-const NOT_NAME = /[^\p{L}\p{M}\p{N}‌‍ '’&,.()/+-]+/gu;
+const NOT_NAME = /[^\p{L}\p{M}\p{N}\u200c\u200d '’&,.()/+-]+/gu;
 
 /**
  * A food name as stored and sent to the AI: any kind of space made a plain one (so
@@ -98,6 +98,7 @@ const NOT_NAME = /[^\p{L}\p{M}\p{N}‌‍ '’&,.()/+-]+/gu;
 export const cleanFoodName = (s: string, max = FOOD_NAME_MAX) =>
   stripControl(s.replace(/\s+/g, " "))
     .replace(NOT_NAME, "")
+    .replace(/(?<![\p{L}\p{M}])[\u200c\u200d]+|[\u200c\u200d]+(?![\p{L}\p{M}])/gu, "")
     .replace(/ +/g, " ")
     .trim()
     .slice(0, max)

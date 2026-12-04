@@ -100,7 +100,9 @@ const BLOCK_TAG = /<\s*\/?\s*(meal_description|user_confirmed_names|past_correct
  * tag), then block tags, again until none are left.
  */
 export function asData(s: string): string {
-  s = stripControlButLines(s);
+  // Every character that shows nothing (joiners, soft hyphens, variation selectors, tag
+  // characters...): any of them could split a tag name so the pattern below misses it.
+  s = stripControlButLines(s).replace(/\p{Default_Ignorable_Code_Point}+/gu, "");
   for (let prev = ""; prev !== s;) [prev, s] = [s, s.replace(BLOCK_TAG, "")];
   return s;
 }
@@ -137,7 +139,9 @@ async function pastCorrectionsBlock(query: string): Promise<string | null> {
         (c) =>
           // Names stored before ROO-135 (or imported) get the same cleaning as new ones.
           `- Shown as "${cleanFoodName(c.original, 120)}" but it was "${cleanFoodName(c.corrected)}"` +
-          (c.context ? ` (description: ${asData(c.context.slice(0, 200))})` : ""),
+          (c.context
+            ? ` (description: ${asData(c.context.slice(0, 200)).replace(/\s+/g, " ")})`
+            : ""),
       )
       .join("\n") +
     "\n</past_corrections>"
