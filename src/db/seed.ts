@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { AnalysisSchema } from "@/lib/schema";
-import * as schema from "./schema";
+import * as schema from "@/db/schema";
 
 /** The sample person the seed adds (a .test address, so it never reaches anyone). */
 export const SAMPLE_EMAIL = "sample@rootplate.test";

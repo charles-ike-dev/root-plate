@@ -27,17 +27,28 @@ function targets(url: string): string[] {
   let queryHost: string | null = null;
   try {
     const parsed = new URL(url);
-    hostname = parsed.hostname;
+    // postgres.js decodes the host: %2Fvar%2Frun%2Fpostgresql is a socket path.
+    hostname = decode(parsed.hostname);
     queryHost = parsed.searchParams.get("host");
   } catch {
     // Node can't parse a URL with no host (postgres://user@/db?host=/socket); any other
     // unreadable URL (a raw "#" in the password, several hosts) counts as elsewhere.
     if (!/^postgres(?:ql)?:\/\/(?:[^@/]*@)?\//.test(url)) return ["(unreadable)"];
     const match = url.match(/[?&]host=([^&#]*)/);
-    queryHost = match ? decodeURIComponent(match[1]) : null;
+    queryHost = match ? decode(match[1]) : null;
   }
-  const hosts = queryHost ?? (hostname || process.env.PGHOST || "");
+  // As postgres.js: an empty value means "not given", so the next one counts.
+  const hosts = queryHost || hostname || process.env.PGHOST || "";
   return hosts.split(",").filter((h) => h.trim());
+}
+
+/** Percent-decoding that never throws (postgres.js keeps a malformed value as it is). */
+function decode(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 /**

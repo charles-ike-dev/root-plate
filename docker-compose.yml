@@ -14,7 +14,8 @@ services:
       - rootplate-db:/var/lib/postgresql/data
     # --wait returns once this passes, so db:setup never meets a server still starting.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d rootplate"]
+      # Over TCP: the image's first-start init server listens on its socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d rootplate"]
       interval: 2s
       timeout: 3s
       retries: 30

@@ -133,7 +133,7 @@ describe("database migrations", () => {
 
     // A monthly grant (a renewal webhook delivered twice) and its expiry (a job retried).
     const monthly = {
-      key: `grant:${user.id}:2026-12`,
+      key: `grant:${user.id}:plus:2026-12`,
       userId: user.id,
       delta: 5,
       reason: "monthly_grant" as const,

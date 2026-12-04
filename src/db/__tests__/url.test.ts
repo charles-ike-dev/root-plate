@@ -11,6 +11,10 @@ describe("database URLs", () => {
     expect(isLocalDatabase("postgres://p@LOCALHOST:5432/db")).toBe(true);
     expect(isLocalDatabase("postgres://u@/rootplate?host=/var/run/postgresql")).toBe(true);
     expect(isLocalDatabase("postgres://u@/rootplate?host=::1")).toBe(true);
+    expect(isLocalDatabase("postgres://u@%2Fvar%2Frun%2Fpostgresql/rootplate")).toBe(true);
+    // An empty host= isn't one: the URL's own (remote) host counts, as in postgres.js.
+    expect(isLocalDatabase(`${supabase}?host=`)).toBe(false);
+    expect(() => withTls("postgres://u@/db?host=%2")).not.toThrow();
     expect(isLocalDatabase("postgres://u@/rootplate?host=[::1]:5432")).toBe(true);
     expect(isLocalDatabase(supabase)).toBe(false);
     expect(isLocalDatabase("not a url")).toBe(false);
