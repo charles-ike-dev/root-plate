@@ -6,16 +6,9 @@ import { answerQuestions, fakeApi, pickPhoto } from "./fake-api";
 const MEAL_PHOTO = path.join(__dirname, "fixtures", "meal.png");
 
 /**
- * Known and waiting for a design decision: in dark mode, white button text on the
- * brand green is 3.7:1 (AA needs 4.5:1 for 15px text). The colours are Figma's Dark
- * values; the design owner is to choose a darker green or dark text (ROO-11). Only
- * that pair is let through, and only in dark mode.
- */
-const KNOWN_DARK_BUTTON_CONTRAST = "#ffffff on #22976a";
-
-/**
  * The automated accessibility check (axe, WCAG 2.2 A and AA) on a screen. Serious and
- * critical issues fail the test.
+ * critical issues fail the test, with no exceptions: dark mode's brand green was made
+ * darker (ROO-11) so white button text on it passes.
  */
 async function check(page: Page, screen: string, scheme: "light" | "dark") {
   // Let entrance animations finish, so colours are measured as people see them.
@@ -42,37 +35,13 @@ async function check(page: Page, screen: string, scheme: "light" | "dark") {
       description: `${screen} (${scheme}): ${unsure.join(", ")}`,
     });
   }
-  const found = violations
+  const problems = violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")
-    // A plain selector in the page itself; a node in an iframe or shadow root has none
-    // (and is never treated as the known exception).
     .flatMap((v) =>
-      v.nodes.map((n) => {
-        const [only, ...more] = n.target;
-        return { v, n, selector: typeof only === "string" && !more.length ? only : null };
-      }),
+      v.nodes.map(
+        (n) => `${screen} (${scheme}): ${v.id} ${n.target.join(" ")}: ${n.failureSummary}`,
+      ),
     );
-  // Which of them are brand buttons (or links styled as them), asked of the page itself:
-  // axe shortens the html it reports, so its class list can't be trusted to be whole.
-  const brandButton = await page.evaluate(
-    (selectors) =>
-      selectors.map((s) => {
-        try {
-          const el = s ? document.querySelector(s)?.closest("button, a") : null;
-          return !!el?.classList.contains("bg-brand") && el.classList.contains("text-on-brand");
-        } catch {
-          return false;
-        }
-      }),
-    found.map((f) => f.selector),
-  );
-  const problems = found
-    .filter(({ v, n }, i) => {
-      if (scheme !== "dark" || v.id !== "color-contrast" || !brandButton[i]) return true;
-      const data = n.any[0]?.data as { fgColor?: string; bgColor?: string } | undefined;
-      return `${data?.fgColor} on ${data?.bgColor}` !== KNOWN_DARK_BUTTON_CONTRAST;
-    })
-    .map(({ v, n }) => `${screen}: ${v.id} ${n.target.join(" ")}: ${n.failureSummary}`);
   expect.soft(problems, problems.join("\n")).toEqual([]);
 }
 
