@@ -36,6 +36,8 @@ Set these in `.env.local`. `.env.example` lists every variable the code reads.
 | `DATABASE_URL`                                      | In production |                   | The Postgres connection the app uses (Supabase's Transaction pooler, port 6543; locally, the `docker compose` database). Required in production (the server won't start without it). In development it can be left out: an embedded database in `data/pglite` is used. See Database.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `DIRECT_URL`                                        | No            | `DATABASE_URL`    | The connection migrations run over (Supabase's Session pooler or direct connection, port 5432), as the Transaction pooler can't run them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `ALLOW_EMBEDDED_DATABASE`                           | No            |                   | `1` lets production run on an embedded database (`DATABASE_URL=pglite:...`). Only the browser tests' build sets it; a real deployment never should (its data would stay in one process, on local disk).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`         | In production |                   | Where saved meals' photos are stored: the Supabase project's URL and its service role key (secret, server only). Photos go to a private bucket and are shown through signed links that expire. In development they can be left out: photos go to `data/photos`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `SUPABASE_PHOTO_BUCKET`                             | No            | `meal-photos`     | The private Storage bucket for photos (create it in the Supabase dashboard with "Public" off).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 ## Database
 
@@ -93,6 +95,7 @@ src/
     api/describe/      Quick look at a photo (what is this meal?)
     api/analyze/       Full nutrition analysis
     api/corrections/   Submit corrections (public) and review them (admin)
+    api/photos/        Serves a stored photo through a signed link (development only)
   components/          UI: questionnaire, shared primitives in ui.tsx, icons, logo,
                        wordmark, health disclaimer
     flow/              One component per step (start, confirm, questions, review,
@@ -105,6 +108,8 @@ src/
     questions.ts       The 10 questions and the description built from the answers
     corrections.ts     Correction store and the ranking used in prompts
     rate-limit.ts      Per-visitor and daily limits
+    photo-storage.ts   Saved meals' photos (Supabase Storage, or data/photos locally)
+    server-key.ts      Secret keys derived from ADMIN_TOKEN (address hashes, photo links)
     admin.ts           Admin key check
     api-helpers.ts     Shared request validation and error responses
     resize-image.ts    Shrinks photos in the browser before upload
@@ -120,7 +125,7 @@ drizzle/               Database migrations (written by npm run db:generate)
 scripts/               db-seed.mts (npm run db:seed), import-corrections.mts
                        (npm run db:import-corrections)
 public/                App icons
-data/                  ai-usage/ (a file per day) and pglite/ (the development database), created at runtime (gitignored)
+data/                  ai-usage/ (a file per day), pglite/ (the development database) and photos/, created at runtime (gitignored)
 ```
 
 ## The flow

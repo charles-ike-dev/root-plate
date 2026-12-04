@@ -1,8 +1,9 @@
-import { createHash, createHmac, randomBytes } from "crypto";
+import { createHmac } from "crypto";
 import { and, asc, count, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { isConnectionError, isTimeoutError, limited, type Tx } from "@/db/limited";
 import { rateLimitHits } from "@/db/schema";
+import { serverKey } from "@/lib/server-key";
 
 /**
  * Rate limits, so a public URL can't run up the API bill (ROO-23 · 14.3). They are
@@ -64,26 +65,12 @@ export function clientId(req: Request): string {
 }
 
 /**
- * An address as a key: hashed, so a made-up header of any length is a short, fixed key
- * (a huge one would fail the index), and prefixed, so no header can pass for an account.
+ * An address as a key: an HMAC under the server's key (the same on every instance, and a
+ * copy of the database can't be turned back into addresses), so a made-up header of any
+ * length is a short, fixed key; prefixed, so no header can pass for an account.
  */
 const ipKey = (req: Request) =>
-  `ip:${createHmac("sha256", addressKey()).update(clientId(req)).digest("hex").slice(0, 32)}`;
-
-/**
- * The key addresses are hashed with: from the server's admin secret, the same on every
- * instance (counts must agree), so a copy of the database can't be turned back into
- * addresses by trying them all. Without one (development), a key for this process only.
- */
-let processKey: Buffer | undefined;
-function addressKey(): Buffer {
-  // Trimmed, as admin.ts reads it. Changing ADMIN_TOKEN starts every visitor's count
-  // again (their keys change), so rotate it knowing that.
-  const secret = process.env.ADMIN_TOKEN?.trim();
-  if (secret) return createHash("sha256").update(`rootplate.rate-limit:${secret}`).digest();
-  processKey ??= randomBytes(32);
-  return processKey;
-}
+  `ip:${createHmac("sha256", serverKey("rate-limit")).update(clientId(req)).digest("hex").slice(0, 32)}`;
 
 /** One limit to check: the key, how many hits in how long, its memory counts, and whether
  * it's a visitor's (locked) or the whole app's (not locked; a tenth in memory). */

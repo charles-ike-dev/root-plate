@@ -26,6 +26,13 @@ describe("the Content Security Policy", () => {
   it("lets the photo preview show (blob: images)", () => {
     expect(directive(contentSecurityPolicy(false), "img-src")).toContain("blob:");
   });
+
+  it("shows saved meals' photos from Supabase Storage, for images only", () => {
+    const csp = contentSecurityPolicy(false);
+    expect(directive(csp, "img-src")).toContain("https://*.supabase.co");
+    expect(directive(csp, "connect-src")).not.toContain("supabase");
+    expect(directive(csp, "script-src")).not.toContain("supabase");
+  });
 });
 
 describe("the security headers", () => {

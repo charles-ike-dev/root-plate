@@ -24,7 +24,10 @@ const THIRD_PARTY = {
   script: [] as string[],
   connect: [] as string[],
   frame: [] as string[],
-  img: [] as string[],
+  // Saved meals' photos: signed links to Supabase Storage (ROO-24, lib/photo-storage.ts).
+  // The policy is fixed at build time, before the project's URL is known, hence the
+  // wildcard; images only, and each link is signed and expires.
+  img: ["https://*.supabase.co"] as string[],
   formAction: [] as string[],
 };
 
