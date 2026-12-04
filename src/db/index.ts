@@ -52,6 +52,8 @@ async function connect(): Promise<Connection> {
   }
   if (url.startsWith("pglite:")) {
     const where = url.slice("pglite:".length);
+    // An empty path would put Postgres's files in the project folder itself.
+    if (!where) throw new Error("DATABASE_URL=pglite: needs `memory` or a folder after it.");
     const [{ PGlite }, { drizzle }, { migrate }] = await Promise.all([
       import("@electric-sql/pglite"),
       import("drizzle-orm/pglite"),
@@ -77,12 +79,21 @@ async function connect(): Promise<Connection> {
   ]);
   // A database that can't be reached fails in seconds, not postgres.js's default 30.
   const client = postgres(withTls(url), { prepare: false, max: 5, connect_timeout: 5 });
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    // postgres.js connects lazily: ask now, so a wrong or unreachable URL shows at once.
-    await client`select 1`;
+    // postgres.js connects lazily: ask now, so a wrong or unreachable URL shows at once,
+    // and give up after 5 s even when it connects but doesn't answer (a full pooler).
+    await Promise.race([
+      client`select 1`,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("The database didn't answer in 5 s.")), 5000);
+      }),
+    ]);
   } catch (err) {
     await client.end({ timeout: 0 }).catch(() => {});
     throw err;
+  } finally {
+    clearTimeout(timer);
   }
   return { db: drizzle(client, { schema }) as unknown as Db, close: () => client.end() };
 }

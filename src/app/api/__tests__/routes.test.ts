@@ -503,6 +503,12 @@ describe("/api/corrections", () => {
     expect((await saved()).map((c) => [c.original, c.corrected])).toEqual([["Soup", "Harira"]]);
   });
 
+  it("refuses a name that was only control characters", async () => {
+    const res = await submit([{ original: "Soup", corrected: "\u0000" }]);
+    expect(res.status).toBe(400);
+    expect(await saved()).toEqual([]);
+  });
+
   it("does not save a change of spelling only (US to UK)", async () => {
     const res = await submit([{ original: "Zucchini fritters", corrected: "Courgette fritters" }]);
     expect(await res.json()).toEqual({ saved: 0, results: ["same"] });

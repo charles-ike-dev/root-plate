@@ -49,10 +49,14 @@ export async function POST(req: Request) {
   // name Claude gave with a tab in it still saves.
   const clean = (s: string) => s.replace(CONTROL_CHARS, " ").trim();
   const context = parsed.data.context?.replace(CONTROL_CHARS_BUT_LINES, " ").trim() ?? "";
+  // A name that was only control characters is no name: a malformed request.
+  if (parsed.data.fixes.some((f) => !clean(f.original) || !clean(f.corrected))) {
+    return NextResponse.json({ error: "Invalid correction." }, { status: 400 });
+  }
   for (const f of parsed.data.fixes) {
     const original = clean(f.original);
     const corrected = clean(f.corrected);
-    if (!original || !corrected || sameFood(original, corrected)) {
+    if (sameFood(original, corrected)) {
       results.push("same");
       continue;
     }

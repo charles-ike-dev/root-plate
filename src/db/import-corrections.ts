@@ -32,7 +32,7 @@ export async function importCorrections(database: Db, entries: unknown[]) {
     // No status: from before the review step, the owner's own, so approved. Any other
     // value than the two is damage, never approved unseen.
     const status: CorrectionStatus | null =
-      e.status === undefined
+      e.status == null // missing or null, as the old store read both
         ? "approved"
         : e.status === "pending" || e.status === "approved"
           ? e.status

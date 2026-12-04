@@ -152,9 +152,9 @@ export const sameFood = (a: string, b: string) => sameName(a.trim()) === sameNam
  */
 export async function relevantCorrections(text: string, limit = 25) {
   try {
-    // Opening the connection isn't timed (it's opened when the server starts, and has its
-    // own 5 s limit); the query is: past CORRECTIONS_WAIT_MS it goes on without.
-    await db();
+    // Never holds up an analysis for long: past CORRECTIONS_WAIT_MS, connecting included,
+    // it goes on without (the server opens the connection at startup, so it's usually
+    // ready).
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_, reject) => {
       timer = setTimeout(
