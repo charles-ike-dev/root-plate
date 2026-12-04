@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { checkDatabase, checkPhotoStorage, warnOldUsageFiles } from "@/lib/startup-checks";
 
 describe("the database check at startup", () => {
@@ -111,6 +111,7 @@ describe("the old AI cost files at startup", () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "rootplate-usage-"));
     vi.spyOn(process, "cwd").mockReturnValue(dir);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => fs.rm(dir, { recursive: true, force: true }));
     warnOldUsageFiles();
     expect(warn).not.toHaveBeenCalled();
     await fs.mkdir(path.join(dir, "data", "ai-usage"), { recursive: true });
@@ -119,6 +120,5 @@ describe("the old AI cost files at startup", () => {
     await fs.writeFile(path.join(dir, "data", "ai-usage", "2026-11-01.jsonl"), "{}");
     warnOldUsageFiles();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("data/ai-usage isn't read"));
-    await fs.rm(dir, { recursive: true, force: true });
   });
 });

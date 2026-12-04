@@ -210,7 +210,7 @@ export async function pruneUsage() {
   ]);
   const errors = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
   if (errors.length === 1) throw errors[0];
-  if (errors.length) throw new AggregateError(errors, "Pruning failed twice");
+  if (errors.length) throw new AggregateError(errors, "Could not prune usage rows or old files");
 }
 
 async function pruneRows(since: Date) {
@@ -227,7 +227,9 @@ async function pruneRows(since: Date) {
               .select({ id: aiUsage.id })
               .from(aiUsage)
               .where(lt(aiUsage.at, since))
-              .limit(PRUNE_BATCH),
+              .limit(PRUNE_BATCH)
+              // Rows another instance is deleting are skipped, never waited for.
+              .for("update", { skipLocked: true }),
           ),
         )
         .returning({ id: aiUsage.id }),
@@ -242,7 +244,10 @@ export const OLD_DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
 async function pruneOldFiles(firstKeptDay: string) {
   const data = path.join(process.cwd(), "data");
   const days = path.join(data, "ai-usage");
-  const names = await fs.readdir(days).catch(() => [] as string[]);
+  const names = await fs.readdir(days).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "ENOENT") return [] as string[]; // no old files: nothing to do
+    throw err;
+  });
   const old = names.filter((n) => (n.match(OLD_DAY_FILE)?.[1] ?? firstKeptDay) < firstKeptDay);
   const files = [...old.map((n) => path.join(days, n)), path.join(data, "ai-usage.jsonl")];
   // Every file is tried (one held open by an editor mustn't keep the others).
@@ -258,12 +263,24 @@ async function pruneOldFiles(firstKeptDay: string) {
 /** How soon a failed prune is tried again. */
 const RETRY_MS = 60 * 60 * 1000;
 
-/** Hands background work to `after`, so a serverless function runs until it's done. */
-function inBackground(work: Promise<void>) {
+/**
+ * Hands background work to `after`, so a serverless function runs until it's done, or
+ * for `waitMs` at most: a database that answers nothing would otherwise keep (and bill)
+ * the function until the platform stops it. Only the waiting is cut short; the work
+ * itself is never raced, so nothing is reported failed that might still commit.
+ */
+function inBackground(work: Promise<void>, waitMs: number) {
   inFlight.add(work);
   void work.finally(() => inFlight.delete(work));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = Promise.race([
+    work,
+    new Promise<void>((done) => {
+      timer = setTimeout(done, waitMs);
+    }),
+  ]).finally(() => clearTimeout(timer));
   try {
-    after(work);
+    after(waited);
   } catch {
     // Outside a request (startup's hourly check, a script, a test): it runs all the same.
   }
@@ -282,16 +299,25 @@ export function pruneSoon() {
       lastPruned = Date.now() - DAY_MS + RETRY_MS;
       console.error("[ai] Could not delete old usage records:", err);
     }),
+    PRUNE_WAIT_MS,
   );
 }
 
-// After a connection error, records aren't saved for a while (only logged): an
-// unreachable database would otherwise hold a stuck insert per analysis.
+const SAVE_WAIT_MS = 5_000;
+const PRUNE_WAIT_MS = 30_000;
+
+// After a connection error or a timeout, records aren't saved for a while (each is still
+// in its [ai] log line): an unreachable or overloaded database would otherwise hold an
+// insert per analysis, and the connections every request's rate-limit check needs.
 const SAVE_PAUSE_MS = 30_000;
-const SLOW_SAVE_MS = 3_000;
 let savePausedUntil = 0;
 const pauseSaving = () => {
   savePausedUntil = Date.now() + SAVE_PAUSE_MS;
+  warnOnce(
+    "pause",
+    `[ai] Usage records aren't saved for ${SAVE_PAUSE_MS / 1000} s after a database error; ` +
+      "the [ai] log lines have them, and the cost report will be short by those calls.",
+  );
 };
 
 /** Records one call. Never throws: a database problem mustn't fail the person's analysis. */
@@ -359,8 +385,11 @@ export async function recordUsage(entry: {
       costUsd: record.costUsd,
     }),
   ).then(
-    // Saving works again: the next failure is logged again.
-    () => void warned.delete("save"),
+    // Saving works again: the next failure or pause is logged again.
+    () => {
+      warned.delete("save");
+      warned.delete("pause");
+    },
     (err: unknown) => {
       // Unreachable or overloaded: pause, so inserts don't take the connections every
       // request's rate-limit check needs.
@@ -372,12 +401,7 @@ export async function recordUsage(entry: {
       );
     },
   );
-  // A database that answers nothing raises no error: an insert still going after a few
-  // seconds pauses the next ones too. The insert itself is left alone (never raced).
-  const slow = setTimeout(pauseSaving, SLOW_SAVE_MS);
-  slow.unref?.();
-  void saving.finally(() => clearTimeout(slow));
-  inBackground(saving);
+  inBackground(saving, SAVE_WAIT_MS);
   pruneSoon();
   return record;
 }
