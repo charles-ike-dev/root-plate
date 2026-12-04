@@ -26,7 +26,9 @@ export async function sendFixes(allFixes: NameFix[], context: string) {
   const { id: sentFrom, savedFixes, sameFixes } = getFlow();
   // A name with no letter or digit left once cleaned (only emoji or symbols) can't be a
   // food's name: it isn't sent, and the note says so (the re-analysis leaves it out too).
-  const fixes = allFixes.filter((f) => cleanFoodName(f.corrected));
+  const fixes = allFixes.filter(
+    (f) => cleanFoodName(f.original, 120) && cleanFoodName(f.corrected),
+  );
   const unusable = allFixes.length - fixes.length;
   const todo = fixes.filter(
     (f) => !savedFixes.includes(fixKey(f)) && !sameFixes.includes(fixKey(f)),

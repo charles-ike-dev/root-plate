@@ -86,10 +86,10 @@ export const FOOD_NAME_MAX = 80;
 /**
  * Characters a food name may hold (ROO-135): letters and marks of any script, digits,
  * spaces, the zero-width joiner and non-joiner some scripts need, and the punctuation
- * dish names use (' ’ & , . ( ) / + -). Anything else (angle brackets, quotes, braces)
+ * dish names use (' ’ & , . ( ) / + - % °). Anything else (angle brackets, quotes, braces)
  * is removed, so a name can't close a prompt block or a quotation around it.
  */
-const NOT_NAME = /[^\p{L}\p{M}\p{N}\u200c\u200d '’&,.()/+-]+/gu;
+const NOT_NAME = /[^\p{L}\p{M}\p{N}\u200c\u200d '’&,.()/+%°-]+/gu;
 
 /**
  * A food name as stored and sent to the AI: any kind of space made a plain one and any

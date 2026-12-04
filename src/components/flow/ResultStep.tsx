@@ -4,13 +4,23 @@ import { Button } from "@/components/Button";
 import { ResultCard } from "@/components/results/ResultCard";
 import { CameraIcon } from "@/components/icons";
 
-const NOTES: Record<CorrectionNote, string> = {
+const UNUSABLE =
+  "A food's name needs letters or numbers, so we kept our name where yours had none.";
+
+const SAVE_NOTES = {
   saved: "Thanks. Your corrected names were sent for review, so the app can learn these foods.",
   "partly-saved":
     "We used your names for this meal. Some were sent for review, but the rest couldn't be sent right now.",
   "not-saved": "We used your names for this meal, but couldn't send them for review right now.",
-  unusable:
-    "A food's name needs letters or numbers, so we kept our name where yours had none. Your other names are used.",
+};
+
+/** The note's text: an unusable name first, then how saving the others went. */
+const noteText = (note: CorrectionNote) => {
+  if (note === "unusable") return UNUSABLE;
+  if (note.startsWith("unusable+")) {
+    return `${UNUSABLE} ${SAVE_NOTES[note.slice("unusable+".length) as keyof typeof SAVE_NOTES]}`;
+  }
+  return SAVE_NOTES[note as keyof typeof SAVE_NOTES];
 };
 
 // Each analysis object gets a number the first time it is shown (a re-analysis with
@@ -48,7 +58,7 @@ export function ResultStep({
             note === "saved" ? "bg-good-soft" : "bg-warn-soft"
           }`}
         >
-          {NOTES[note]}
+          {noteText(note)}
         </p>
       )}
       <ResultCard

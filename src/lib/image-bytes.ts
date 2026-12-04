@@ -139,6 +139,11 @@ function stripJpeg(b: Uint8Array): Uint8Array {
       }
       return concat(keep);
     }
+    // TEM, a restart marker or a repeated SOI between segments: no length to read.
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
+      i += 2;
+      continue;
+    }
     const length = (b[i + 2] << 8) | b[i + 3];
     const end = i + 2 + length;
     if (length < 2 || end > b.length) throw new Error("Bad JPEG segment length");

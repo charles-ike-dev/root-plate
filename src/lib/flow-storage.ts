@@ -1,4 +1,4 @@
-import { STEPS, initialFlow, type FlowState } from "./flow";
+import { CORRECTION_NOTES, STEPS, initialFlow, type FlowState } from "./flow";
 import { QUESTIONS } from "./questions";
 
 /**
@@ -35,7 +35,7 @@ function looksValid(f: FlowState) {
     typeof f.resultAnswers === "string" &&
     (f.photoId === null || typeof f.photoId === "string") &&
     (f.id === null || typeof f.id === "string") &&
-    [null, "saved", "partly-saved", "not-saved", "unusable"].includes(f.correctionNote) &&
+    (f.correctionNote === null || CORRECTION_NOTES.includes(f.correctionNote)) &&
     (f.detection === null || (isObject(f.detection) && Array.isArray(f.detection.foods))) &&
     (f.analysis === null || (isObject(f.analysis) && Array.isArray(f.analysis.foods)))
   );

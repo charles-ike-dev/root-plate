@@ -1157,14 +1157,15 @@ describe("stricter checks on uploads and text (ROO-135)", () => {
         fixes: [
           { original: "Chicken\u2013leek pie", corrected: "Chicken and leek pie: home\u00b7made" },
           { original: "Coffee", corrected: "\u2615\ufe0f" },
+          { original: "Yoghurt", corrected: "0% fat Greek yoghurt" },
         ],
       }),
     );
-    expect((await res.json()).results).toEqual(["saved", "refused"]);
-    const [row] = await (await db()).select().from(correctionsTable);
-    expect([row.original, row.corrected]).toEqual([
-      "Chicken-leek pie",
-      "Chicken and leek pie home made",
+    expect((await res.json()).results).toEqual(["saved", "refused", "saved"]);
+    const rows = await (await db()).select().from(correctionsTable);
+    expect(rows.map((r) => [r.original, r.corrected])).toEqual([
+      ["Chicken-leek pie", "Chicken and leek pie home made"],
+      ["Yoghurt", "0% fat Greek yoghurt"],
     ]);
   });
 

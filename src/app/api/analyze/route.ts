@@ -33,7 +33,8 @@ export async function POST(req: Request) {
   const { form } = body;
 
   // Cleaned as the prompt will have it, so text that is only block tags counts as empty.
-  const text = asData(String(form.get("text") ?? "").slice(0, MAX_TEXT));
+  // (and capped again, as words for < and > make it longer).
+  const text = asData(String(form.get("text") ?? "").slice(0, MAX_TEXT)).slice(0, MAX_TEXT);
   const img = await readImage(form);
   if (!img.ok) return img.response;
 
