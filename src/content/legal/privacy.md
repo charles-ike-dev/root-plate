@@ -22,7 +22,7 @@ Rootplate is run by {{COMPANY}} ({{COMPANY_DETAILS}}). We are the controller of 
 - **Food name corrections.** When you tell us a food was named wrongly, we keep the original and corrected names, with the meal's description from your answers, so the app gets it right for everyone. We check corrections before they are used. They don't include your photo or who sent them.
 - **Your account.** Your email address, name, and a securely stored password, or your Google sign-in details if you use Google. Also your plan, credits and saved meals.
 - **Payments.** What you bought and when. Your card, PayPal or crypto wallet details go straight to our payment providers. We never see or store them.
-- **Technical data.** Your IP address, used briefly to stop abuse (such as too many analyses an hour), and a scrambled visitor key that can't be turned back into your address, used to count AI costs. Basic server logs, kept for up to 30 days.
+- **Technical data.** Your IP address, used briefly to stop abuse (such as too many analyses an hour), and a scrambled visitor key, used to count AI costs, that we can't link back to your address once the server restarts. Basic server logs, kept for up to 30 days.
 - **On your device.** The app keeps your meal in progress, its photo and the cookie notice's "OK" in your browser's own storage, so a refresh doesn't lose them. They are not sent to us except when you ask for an analysis. Once you sign in, an essential cookie keeps you signed in. We use no advertising or analytics cookies.
 
 ## How we use your photos

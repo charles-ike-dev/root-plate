@@ -5,12 +5,12 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  const { checkAdminKey } = await import("./lib/startup-checks");
+  const { checkAdminKey } = await import("@/lib/startup-checks");
   checkAdminKey();
   // AI cost records are deleted after USAGE_KEEP_DAYS even on a quiet server: checked
   // hourly, pruned at most daily. One timer per process (register can run again in
   // development), and unref() never keeps the process alive for it.
-  const { pruneSoon } = await import("./lib/ai-usage");
+  const { pruneSoon } = await import("@/lib/ai-usage");
   const timers = globalThis as { rootplateUsagePrune?: ReturnType<typeof setInterval> };
   clearInterval(timers.rootplateUsagePrune);
   pruneSoon();
