@@ -61,7 +61,7 @@ export function StartStep({
 
       <div className="space-y-3 text-center">
         <Wordmark className="text-wordmark-hero text-brand" />
-        <h1 className="text-balance text-h2 sm:text-h1">Good health starts on your plate.</h1>
+        <h1 className="text-balance text-h2 sm:text-h1">Good health starts from your plate.</h1>
         <p className="text-balance text-body text-muted">
           Snap a photo and get ingredients, calories and a health score in seconds.
         </p>

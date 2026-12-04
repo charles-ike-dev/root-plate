@@ -1,6 +1,7 @@
+import { formatSalt } from "@/lib/nutrition";
 import type { Nutrients } from "@/lib/schema";
 
-/** Macros as a bar and three numbers, then fibre, sugar, saturated fat and sodium. */
+/** Macros as a bar and three numbers, then fibre, sugar, saturated fat and salt (UK labels). */
 export function NutrientSummary({ n }: { n: Nutrients }) {
   // Share of energy from each macro (4 kcal/g protein and carbs, 9 kcal/g fat).
   const macros = [
@@ -10,10 +11,10 @@ export function NutrientSummary({ n }: { n: Nutrients }) {
   ];
   const energy = macros.reduce((s, m) => s + m.kcal, 0) || 1;
   const minor = [
-    { label: "Fiber", value: `${Math.round(n.fiber)} g` },
+    { label: "Fibre", value: `${Math.round(n.fiber)} g` },
     { label: "Sugar", value: `${Math.round(n.sugar)} g` },
     { label: "Saturated fat", value: `${Math.round(n.saturatedFat)} g` },
-    { label: "Sodium", value: `${Math.round(n.sodium)} mg` },
+    { label: "Salt", value: formatSalt(n.sodium) },
   ];
   return (
     <div className="space-y-3">

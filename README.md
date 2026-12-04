@@ -1,6 +1,6 @@
 # Rootplate
 
-**Good health starts on your plate.**
+**Good health starts from your plate.**
 
 Upload a photo of a meal or answer a few questions about it, and get back each food's name, its ingredients with grams and calories, the total calories, nutrients, a health score, whether the ingredients go well together, and foods that pair well or badly with it.
 
@@ -89,7 +89,7 @@ data/                  corrections.json and ai-usage/ (a file per day), created 
 
 ## The flow
 
-1. **With a photo:** the app takes a quick look and shows what it thinks the meal is. The user confirms ("Yes, analyze it") or rejects it ("No, it's something else").
+1. **With a photo:** the app takes a quick look and shows what it thinks the meal is. The user confirms ("Yes, analyse it") or rejects it ("No, it's something else").
 2. **Rejected, or no photo:** the user answers 10 short questions (meal type, dish name, proteins, starches, vegetables, cooking method, sauces, portion, drink, notes). There is no free-text description box.
 3. **Review:** the answers are shown back as a summary. The user analyzes or changes answers.
 4. **Result:** the full analysis card. Food names can still be corrected there.

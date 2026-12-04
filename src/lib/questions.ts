@@ -47,7 +47,7 @@ export const QUESTIONS: Question[] = [
       "Eggs",
       "Beans or lentils",
       "Tofu",
-      "Cheese or yogurt",
+      "Cheese or yoghurt",
       NONE,
     ],
     allowOther: true,

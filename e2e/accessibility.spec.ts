@@ -86,9 +86,9 @@ for (const scheme of ["light", "dark"] as const) {
       await page.waitForSelector("main[data-ready]");
       await check(page, "start", scheme);
       await pickPhoto(page, MEAL_PHOTO);
-      await expect(page.getByRole("button", { name: "Yes, analyze it" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Yes, analyse it" })).toBeVisible();
       await check(page, "confirm", scheme);
-      await page.getByRole("button", { name: "Yes, analyze it" }).click();
+      await page.getByRole("button", { name: "Yes, analyse it" }).click();
       await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
       await check(page, "result", scheme);
     });
@@ -185,11 +185,11 @@ test("the questions journey works with the keyboard alone", async ({ page }) => 
   await next(page); // the last question is optional
 
   await expect(page.getByRole("heading", { name: "Here's what we understood" })).toBeVisible();
-  await tabTo(page, page.getByRole("button", { name: "Analyze my meal" }));
+  await tabTo(page, page.getByRole("button", { name: "Analyse my meal" }));
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
 
-  await tabTo(page, page.getByRole("button", { name: "Analyze another meal" }));
+  await tabTo(page, page.getByRole("button", { name: "Analyse another meal" }));
   await page.keyboard.press("Enter");
   await expect(
     page.getByRole("button", { name: /No photo\? Answer a few questions/ }),
@@ -208,7 +208,7 @@ test("the photo journey works with the keyboard alone", async ({ page }) => {
   await (await chooser).setFiles(MEAL_PHOTO);
   await expect(page).toHaveURL(/\/analyse\/confirm$/);
 
-  await tabTo(page, page.getByRole("button", { name: "Yes, analyze it" }));
+  await tabTo(page, page.getByRole("button", { name: "Yes, analyse it" }));
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
 });

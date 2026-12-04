@@ -37,7 +37,7 @@ test("header links show the start's sections, keeping the meal for Back", async 
   await fakeApi(page);
   await page.goto("/");
   await pickPhoto(page, MEAL_PHOTO);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
 
   await page
@@ -76,7 +76,7 @@ test("Analyse a meal shows the start and keeps the meal; only the wordmark start
   await fakeApi(page);
   await page.goto("/");
   await pickPhoto(page, MEAL_PHOTO);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
   await page
     .getByRole("navigation", { name: "Main" })
@@ -92,7 +92,7 @@ test("a section link from another page lands on that section", async ({ page }) 
   await fakeApi(page);
   await page.goto("/");
   await pickPhoto(page, MEAL_PHOTO);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
   await page.goto("/admin/corrections");
   await page
@@ -142,7 +142,7 @@ test("the info button on a result scrolls to its disclaimer and stays on the res
   await fakeApi(page);
   await page.goto("/");
   await pickPhoto(page, MEAL_PHOTO);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
   await page.getByRole("banner").getByRole("link", { name: "About the estimates" }).click();
   await expect(page.locator('[data-section="about-the-estimates"]:visible')).toBeInViewport();

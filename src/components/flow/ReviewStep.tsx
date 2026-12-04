@@ -41,7 +41,7 @@ export function ReviewStep({
         })}
       </ul>
       <Button onClick={onAnalyze} icon={<SparkleIcon />} className="w-full">
-        Analyze my meal
+        Analyse my meal
       </Button>
     </Card>
   );

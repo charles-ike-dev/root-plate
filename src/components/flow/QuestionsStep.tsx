@@ -33,7 +33,7 @@ export function QuestionsStep({
             )}
             <p className="leading-relaxed">
               Sorry we got that wrong. Answer a few questions so we can describe your meal
-              correctly. After review, your answers also help the app recognize this dish next time.
+              correctly. After review, your answers also help the app recognise this dish next time.
             </p>
           </div>
         ) : undefined

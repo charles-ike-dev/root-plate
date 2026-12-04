@@ -51,14 +51,14 @@ test("both journeys, the admin page and the components run with no policy errors
   await page.getByRole("button", { name: /No photo\? Answer a few questions/ }).click();
   await answerQuestions(page);
   await expect(page.getByRole("heading", { name: "Here's what we understood" })).toBeVisible();
-  await page.getByRole("button", { name: "Analyze my meal" }).click();
+  await page.getByRole("button", { name: "Analyse my meal" }).click();
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
 
   // The photo path, from a new start.
   await page.goto("/");
   await pickPhoto(page, MEAL_PHOTO);
   await expect(page).toHaveURL(/\/analyse\/confirm$/);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
 
   await page.goto("/admin/corrections");

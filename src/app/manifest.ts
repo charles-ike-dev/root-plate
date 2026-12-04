@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Rootplate",
     short_name: "Rootplate",
     description:
-      "Good health starts on your plate. Analyze meals from a photo or description: ingredients, calories, health score and pairings.",
+      "Good health starts from your plate. Analyse meals from a photo or description: ingredients, calories, health score and pairings.",
     start_url: "/",
     display: "standalone",
     background_color: "#f6f5ef",

@@ -83,7 +83,7 @@ export function Questionnaire({
     }
     if (last) {
       if (!hasFoodInfo(answers)) {
-        setWarn("Tell us at least the dish name or one ingredient so we can analyze it.");
+        setWarn("Tell us at least the dish name or one ingredient so we can analyse it.");
         return;
       }
       onDone(answers);

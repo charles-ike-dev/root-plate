@@ -9,7 +9,7 @@ async function toResult(page: Page) {
   await page.goto("/");
   await pickPhoto(page, MEAL_PHOTO);
   await expect(page).toHaveURL(/\/analyse\/confirm$/);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expect(page).toHaveURL(/\/analyse\/result$/);
   await expect(page.getByRole("heading", { name: "Harira" })).toBeVisible();
 }
@@ -79,7 +79,7 @@ test("each step has its own tab title", async ({ page }) => {
   await page.goBack();
   await expect(page).toHaveTitle("Confirm your meal · Rootplate");
   await page.goBack();
-  await expect(page).toHaveTitle("Rootplate · Good health starts on your plate");
+  await expect(page).toHaveTitle("Rootplate · Good health starts from your plate");
 });
 
 test("old and bare URLs redirect", async ({ page }) => {

@@ -132,7 +132,7 @@ export function useMealFlow() {
     text: string,
     { nameFixes, dishFix }: { nameFixes?: NameFix[]; dishFix?: NameFix } = {},
   ) {
-    return run(nameFixes ? "Re-analyzing…" : "Analyzing your meal…", async (signal) => {
+    return run(nameFixes ? "Re-analysing…" : "Analysing your meal…", async (signal) => {
       const note = nameFixes?.length ? await sendFixes(nameFixes, text) : null;
       // Recorded like the other fixes, so a retry or a second try doesn't send it again.
       if (dishFix) await sendFixes([dishFix], text);

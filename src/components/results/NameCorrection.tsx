@@ -62,7 +62,7 @@ export function WrongNameButton({ editing, onToggle }: { editing: boolean; onTog
   );
 }
 
-/** Shown once a name is changed: re-analyze with the new names and send them for review. */
+/** Shown once a name is changed: re-analyse with the new names and send them for review. */
 export function SaveNamesBar({ busy, onSave }: { busy: boolean; onSave: () => void }) {
   return (
     <div className="mt-4 flex animate-rise flex-col gap-3 rounded-2xl bg-info-soft p-4 text-small sm:flex-row sm:items-center">
@@ -73,11 +73,11 @@ export function SaveNamesBar({ busy, onSave }: { busy: boolean; onSave: () => vo
       <Button
         size="small"
         loading={busy}
-        loadingLabel="Re-analyzing…"
+        loadingLabel="Re-analysing…"
         onClick={onSave}
         icon={<RefreshIcon />}
       >
-        Save and re-analyze
+        Save and re-analyse
       </Button>
     </div>
   );

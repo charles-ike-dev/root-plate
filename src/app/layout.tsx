@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   },
   applicationName: "Rootplate",
   description:
-    "Good health starts on your plate. Snap a photo of a meal and get its ingredients, calories, nutrients, health score and pairings.",
+    "Good health starts from your plate. Snap a photo of a meal and get its ingredients, calories, nutrients, health score and pairings.",
 };
 
 export const viewport: Viewport = {
@@ -33,7 +33,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // suppressHydrationWarning: the cookie notice script marks <html> before React loads.
-    <html lang="en" className={`${jakarta.variable} h-full antialiased`} suppressHydrationWarning>
+    <html
+      lang="en-GB"
+      className={`${jakarta.variable} h-full antialiased`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: COOKIE_NOTICE_SCRIPT }} />
       </head>

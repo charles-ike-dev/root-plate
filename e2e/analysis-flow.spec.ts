@@ -29,7 +29,28 @@ const storedPhotos = (page: Page) =>
 async function expectResult(page: Page, foodName: string) {
   await expect(page.getByRole("heading", { name: foodName })).toBeVisible();
   await expect(page.getByLabel(/Health score 8 out of 10/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Analyze another meal" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Analyse another meal" })).toBeVisible();
+  // UK labels: fibre, and salt in grams to one decimal (sodium × 2.5), never sodium.
+  const main = page.getByRole("main");
+  await expect(
+    main
+      .getByRole("term")
+      .filter({ hasText: /^Fibre$/ })
+      .first(),
+  ).toBeVisible();
+  await expect(
+    main
+      .getByRole("term")
+      .filter({ hasText: /^Salt$/ })
+      .first(),
+  ).toBeVisible();
+  await expect(
+    main
+      .getByRole("definition")
+      .filter({ hasText: /^\d+\.\d g$/ })
+      .first(),
+  ).toBeVisible();
+  await expect(main.getByText(/sodium/i)).toHaveCount(0);
 }
 
 test("photo journey: upload, confirm, results", async ({ page }) => {
@@ -40,7 +61,7 @@ test("photo journey: upload, confirm, results", async ({ page }) => {
   await expect(page.getByText("We think this is")).toBeVisible();
   await expect(page.getByText("Harira", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expectResult(page, "Harira");
 
   expect(calls.describe).toHaveLength(1);
@@ -65,7 +86,7 @@ test("a refresh keeps the result and the photo, and the photo is sent again", as
   });
   await page.goto("/");
   await uploadPhoto(page);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expectResult(page, "Tomato soup");
 
   await page.reload();
@@ -75,7 +96,7 @@ test("a refresh keeps the result and the photo, and the photo is sent again", as
   // A re-analysis after the refresh still has the photo.
   await page.getByRole("button", { name: "Wrong name?" }).click();
   await page.getByRole("textbox", { name: "Correct name for Tomato soup" }).fill("Harira");
-  await page.getByRole("button", { name: "Save and re-analyze" }).click();
+  await page.getByRole("button", { name: "Save and re-analyse" }).click();
   await expectResult(page, "Harira");
   expect(calls.analyze[1].postData()).toContain('name="image"');
 });
@@ -110,7 +131,7 @@ test("Back and Forward move between steps, and a refresh keeps answers", async (
   await page.goForward();
   await expect(review).toBeVisible();
 
-  await page.getByRole("button", { name: "Analyze my meal" }).click();
+  await page.getByRole("button", { name: "Analyse my meal" }).click();
   await expectResult(page, "Harira");
   await page.goBack();
   await expect(review).toBeVisible();
@@ -121,7 +142,7 @@ test("coming back from another page shows the step of the entry landed on", asyn
   await page.goto("/");
   await page.getByRole("button", { name: /No photo\? Answer a few questions/ }).click();
   await answerQuestions(page);
-  await page.getByRole("button", { name: "Analyze my meal" }).click();
+  await page.getByRole("button", { name: "Analyse my meal" }).click();
   await expectResult(page, "Harira");
 
   await page.goto("/admin/corrections");
@@ -145,7 +166,7 @@ test("an answer changed and then reached with Back is the one analysed", async (
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Here's what we understood" })).toBeVisible();
   await expect(page.getByText("Lentil soup", { exact: false })).toBeVisible();
-  await page.getByRole("button", { name: "Analyze my meal" }).click();
+  await page.getByRole("button", { name: "Analyse my meal" }).click();
   await expectResult(page, "Harira");
   expect(calls.analyze[0].postData()).toContain("Dish name: lentil soup.");
 });
@@ -165,8 +186,8 @@ test("Back from the confirm screen cancels the analysis in progress", async ({ p
   });
   await page.goto("/");
   await uploadPhoto(page);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
-  await expect(page.getByText("Analyzing your meal…")).toBeVisible();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
+  await expect(page.getByText("Analysing your meal…")).toBeVisible();
 
   await page.goBack();
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
@@ -209,7 +230,7 @@ test("an error belongs to its step: Back clears it", async ({ page }) => {
   });
   await page.goto("/");
   await uploadPhoto(page);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   const banner = page.getByRole("alert").filter({ hasText: "Too many analyses" });
   await expect(banner).toBeVisible();
 
@@ -232,8 +253,8 @@ test("the logo starts again, even while an analysis is running", async ({ page }
   });
   await page.goto("/");
   await uploadPhoto(page);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
-  await expect(page.getByText("Analyzing your meal…")).toBeVisible();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
+  await expect(page.getByText("Analysing your meal…")).toBeVisible();
 
   await page.getByRole("banner").getByRole("link", { name: "Rootplate" }).click();
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
@@ -241,7 +262,7 @@ test("the logo starts again, even while an analysis is running", async ({ page }
   await answered;
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
   await expect(page.getByRole("heading", { name: "Harira" })).toHaveCount(0);
-  // Back from the fresh start leaves the app, as after "Analyze another meal".
+  // Back from the fresh start leaves the app, as after "Analyse another meal".
   await page.goBack();
   await expect(page).toHaveURL("about:blank");
 });
@@ -250,7 +271,7 @@ test("a double click on the logo starts again once, without leaving the app", as
   await fakeApi(page);
   await page.goto("/");
   await uploadPhoto(page);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expectResult(page, "Harira");
 
   await page.getByRole("banner").getByRole("link", { name: "Rootplate" }).dblclick();
@@ -263,27 +284,27 @@ test("after a refresh, starting again still deletes the meal's photo", async ({ 
   await fakeApi(page);
   await page.goto("/");
   await uploadPhoto(page);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expectResult(page, "Harira");
   await page.reload();
   await expectResult(page, "Harira");
 
   // Going back to the first entry now loads the earlier page, which can cut the
   // deletion off; the app finishes it when it starts again.
-  await page.getByRole("button", { name: "Analyze another meal" }).click();
+  await page.getByRole("button", { name: "Analyse another meal" }).click();
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
   await expect.poll(() => storedPhotos(page)).toBe(0);
 });
 
-test("Analyze another meal starts again, and then Back leaves the app", async ({ page }) => {
+test("Analyse another meal starts again, and then Back leaves the app", async ({ page }) => {
   await fakeApi(page);
   await page.goto("/");
   await uploadPhoto(page);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expectResult(page, "Harira");
   expect(await storedPhotos(page)).toBe(1);
 
-  await page.getByRole("button", { name: "Analyze another meal" }).click();
+  await page.getByRole("button", { name: "Analyse another meal" }).click();
   await expect(page.getByRole("button", { name: /No photo\? Answer/ })).toBeVisible();
   // The meal's photo is deleted from the browser once nothing uses it.
   await expect.poll(() => storedPhotos(page)).toBe(0);
@@ -309,7 +330,7 @@ test("questions journey: no photo, answer, review, results", async ({ page }) =>
 
   await expect(page.getByRole("heading", { name: "Here's what we understood" })).toBeVisible();
   await expect(page.getByText("harira", { exact: false }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Analyze my meal" }).click();
+  await page.getByRole("button", { name: "Analyse my meal" }).click();
 
   await expectResult(page, "Harira");
   expect(calls.describe).toHaveLength(0);
@@ -328,17 +349,17 @@ test("fix a food name on the results and see the new analysis", async ({ page })
   });
   await page.goto("/");
   await uploadPhoto(page);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expectResult(page, "Tomato soup");
 
   await page.getByRole("button", { name: "Wrong name?" }).click();
   await page.getByRole("textbox", { name: "Correct name for Tomato soup" }).fill("Harira");
-  await page.getByRole("button", { name: "Save and re-analyze" }).click();
+  await page.getByRole("button", { name: "Save and re-analyse" }).click();
 
   // Typing already changes the heading, so wait for the re-analysis itself: the second
   // analyze call, and the new result replacing the edit form.
   await expect.poll(() => calls.analyze.length).toBe(2);
-  await expect(page.getByRole("button", { name: "Save and re-analyze" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save and re-analyse" })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: /Correct name for/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Wrong name?" })).toBeVisible();
   await expectResult(page, "Harira");
@@ -367,10 +388,10 @@ test("error journey: the analysis fails, then trying again works", async ({ page
 
   // Next.js also renders an empty role="alert" route announcer, so match by text.
   const errorBanner = page.getByRole("alert").filter({ hasText: "The AI service had a problem" });
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expect(errorBanner).toBeVisible();
 
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expectResult(page, "Harira");
   await expect(errorBanner).toHaveCount(0);
   expect(calls.analyze).toHaveLength(2);
@@ -394,12 +415,12 @@ test("a correction the server can't take is never confirmed", async ({ page }) =
   });
   await page.goto("/");
   await uploadPhoto(page);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expectResult(page, "Tomato soup");
 
   await page.getByRole("button", { name: "Wrong name?" }).click();
   await page.getByRole("textbox", { name: "Correct name for Tomato soup" }).fill("Harira");
-  await page.getByRole("button", { name: "Save and re-analyze" }).click();
+  await page.getByRole("button", { name: "Save and re-analyse" }).click();
 
   await expect.poll(() => calls.analyze.length).toBe(2);
   await expect(page.getByRole("status").filter({ hasText: /review/ })).toContainText(
@@ -451,14 +472,14 @@ test("a partial save says only some names were sent", async ({ page }) => {
   });
   await page.goto("/");
   await uploadPhoto(page);
-  await page.getByRole("button", { name: "Yes, analyze it" }).click();
+  await page.getByRole("button", { name: "Yes, analyse it" }).click();
   await expectResult(page, "Tomato soup");
 
   await page.getByRole("button", { name: "Wrong name?" }).first().click();
   await page.getByRole("textbox", { name: "Correct name for Tomato soup" }).fill("Harira");
   await page.getByRole("button", { name: "Wrong name?" }).click();
   await page.getByRole("textbox", { name: "Correct name for Bread" }).fill("Msemen");
-  await page.getByRole("button", { name: "Save and re-analyze" }).click();
+  await page.getByRole("button", { name: "Save and re-analyse" }).click();
 
   await expect(page.getByRole("status").filter({ hasText: /review/ })).toContainText(
     "Some were sent for review",
