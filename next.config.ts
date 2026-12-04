@@ -11,6 +11,9 @@ export default function config(phase: string): NextConfig {
     partialPrefetching: true,
     // Don't advertise the framework.
     poweredByHeader: false,
+    // The embedded Postgres used without a database server (src/db/index.ts) loads its
+    // WebAssembly and data files from its own folder: never bundled.
+    serverExternalPackages: ["@electric-sql/pglite"],
     async headers() {
       return [
         { source: "/:path*", headers: securityHeaders(dev) },

@@ -1,34 +1,24 @@
-import { promises as fs } from "fs";
-import os from "os";
-import path from "path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sql } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { db } from "@/db";
+import { corrections } from "@/db/schema";
 import {
   addCorrection,
   deleteCorrection,
   listCorrections,
+  isConnectionError,
+  isTimeoutError,
+  MAX_PENDING,
   relevantCorrections,
   setCorrectionStatus,
-  type Correction,
 } from "@/lib/corrections";
 
-// Every test works in its own temporary folder, never in the real data/corrections.json.
-let dir: string;
-const file = () => path.join(dir, "data", "corrections.json");
-
+// Each test file has its own empty Postgres in memory (vitest.config.mts); every test
+// starts with no corrections.
 beforeEach(async () => {
-  dir = await fs.mkdtemp(path.join(os.tmpdir(), "rootplate-corrections-"));
-  vi.spyOn(process, "cwd").mockReturnValue(dir);
-});
-
-afterEach(async () => {
   vi.useRealTimers();
-  await fs.rm(dir, { recursive: true, force: true });
+  await (await db()).delete(corrections);
 });
-
-async function writeAll(all: Partial<Correction>[]) {
-  await fs.mkdir(path.dirname(file()), { recursive: true });
-  await fs.writeFile(file(), JSON.stringify(all));
-}
 
 async function approved(original: string, corrected: string, context = "") {
   const c = (await addCorrection({ original, corrected, context }))!;
@@ -36,13 +26,18 @@ async function approved(original: string, corrected: string, context = "") {
   return c;
 }
 
-describe("corrections store", () => {
-  it("uses the temporary folder", async () => {
-    await addCorrection({ original: "a", corrected: "b", context: "" });
-    await expect(fs.access(file())).resolves.toBeUndefined();
-  });
+/** Many pending corrections at once, straight into the table. */
+async function pending(n: number, approvedToo = 0) {
+  const rows = Array.from({ length: n }, (_, i) => ({
+    original: `o${i}`,
+    corrected: `c${i}`,
+    status: i < approvedToo ? ("approved" as const) : ("pending" as const),
+  }));
+  await (await db()).insert(corrections).values(rows);
+}
 
-  it("returns an empty list when there is no file yet", async () => {
+describe("corrections store", () => {
+  it("returns an empty list when there are none yet", async () => {
     expect(await listCorrections()).toEqual([]);
   });
 
@@ -51,47 +46,6 @@ describe("corrections store", () => {
     expect(c).toMatchObject({ original: "Soup", corrected: "Harira", status: "pending" });
     expect(c!.id).toBeTruthy();
     expect(await listCorrections()).toEqual([c]);
-  });
-
-  it("refuses to read a damaged file, and never overwrites it", async () => {
-    await fs.mkdir(path.dirname(file()), { recursive: true });
-    await fs.writeFile(file(), '[{"id":"1","original":"a","corr');
-    await expect(listCorrections()).rejects.toThrow();
-    await expect(addCorrection({ original: "x", corrected: "y", context: "" })).rejects.toThrow();
-    expect(await fs.readFile(file(), "utf8")).toBe('[{"id":"1","original":"a","corr');
-  });
-
-  it("treats an empty file as no corrections, and saves over it", async () => {
-    await fs.mkdir(path.dirname(file()), { recursive: true });
-    await fs.writeFile(file(), "  \n");
-    expect(await listCorrections()).toEqual([]);
-    expect(await addCorrection({ original: "a", corrected: "b", context: "" })).not.toBeNull();
-    expect(await listCorrections()).toHaveLength(1);
-  });
-
-  it("reads a file saved with a byte-order mark", async () => {
-    await fs.mkdir(path.dirname(file()), { recursive: true });
-    await fs.writeFile(
-      file(),
-      '\uFEFF[{"id":"1","original":"a","corrected":"b","context":"","createdAt":"2026-01-01T00:00:00Z"}]',
-    );
-    expect(await listCorrections()).toHaveLength(1);
-  });
-
-  it("removes the temporary file when the write itself fails", async () => {
-    vi.spyOn(fs, "writeFile").mockRejectedValue(
-      Object.assign(new Error("no space"), { code: "ENOSPC" }),
-    );
-    await expect(addCorrection({ original: "a", corrected: "b", context: "" })).rejects.toThrow(
-      "no space",
-    );
-    expect(await fs.readdir(path.dirname(file()))).toEqual([]);
-  });
-
-  it("leaves no temporary files behind after saving", async () => {
-    await addCorrection({ original: "a", corrected: "b", context: "" });
-    await addCorrection({ original: "c", corrected: "d", context: "" });
-    expect(await fs.readdir(path.dirname(file()))).toEqual(["corrections.json"]);
   });
 
   it("keeps every change when several arrive at once", async () => {
@@ -107,92 +61,72 @@ describe("corrections store", () => {
     expect(all.find((c) => c.id === first.id)!.status).toBe("approved");
   });
 
-  it("retries the rename when Windows briefly locks the file", async () => {
-    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
-    Object.defineProperty(process, "platform", { value: "win32" });
-    try {
-      const real = fs.rename.bind(fs);
-      const busy = Object.assign(new Error("busy"), { code: "EPERM" });
-      const rename = vi
-        .spyOn(fs, "rename")
-        .mockRejectedValueOnce(busy)
-        .mockImplementation((a, b) => real(a, b));
-      expect(await addCorrection({ original: "a", corrected: "b", context: "" })).not.toBeNull();
-      expect(rename).toHaveBeenCalledTimes(2);
-      expect(await listCorrections()).toHaveLength(1);
-    } finally {
-      Object.defineProperty(process, "platform", platform);
-    }
-  });
-
-  it("does not retry a permission error outside Windows", async () => {
-    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
-    Object.defineProperty(process, "platform", { value: "linux" });
-    try {
-      const rename = vi
-        .spyOn(fs, "rename")
-        .mockRejectedValue(Object.assign(new Error("read-only"), { code: "EACCES" }));
-      await expect(addCorrection({ original: "a", corrected: "b", context: "" })).rejects.toThrow(
-        "read-only",
-      );
-      expect(rename).toHaveBeenCalledTimes(1);
-    } finally {
-      Object.defineProperty(process, "platform", platform);
-    }
-  });
-
-  it("removes the temporary file when the save fails for good", async () => {
-    vi.spyOn(fs, "rename").mockRejectedValue(Object.assign(new Error("disk"), { code: "EIO" }));
-    await expect(addCorrection({ original: "a", corrected: "b", context: "" })).rejects.toThrow(
-      "disk",
-    );
-    expect(await fs.readdir(path.dirname(file()))).toEqual([]);
-  });
-
-  it("treats corrections saved before the review step as approved", async () => {
-    await writeAll([
-      { id: "1", original: "a", corrected: "b", context: "", createdAt: "2026-01-01T00:00:00Z" },
-    ]);
-    expect((await listCorrections())[0].status).toBe("approved");
-  });
-
-  it("approves, and deletes, by id", async () => {
+  it("approves, and deletes, by id; an unknown or malformed id changes nothing", async () => {
     const c = (await addCorrection({ original: "a", corrected: "b", context: "" }))!;
     expect(await setCorrectionStatus(c.id, "approved")).toBe(true);
     expect((await listCorrections())[0].status).toBe("approved");
     expect(await setCorrectionStatus("missing", "approved")).toBe(false);
+    expect(await setCorrectionStatus(crypto.randomUUID(), "approved")).toBe(false);
 
+    expect(await deleteCorrection("../x")).toBe(false);
     expect(await deleteCorrection(c.id)).toBe(true);
     expect(await deleteCorrection(c.id)).toBe(false);
     expect(await listCorrections()).toEqual([]);
   });
 
-  it("refuses new corrections once 500 are waiting for review", async () => {
-    await writeAll(
-      Array.from({ length: 500 }, (_, i) => ({
-        id: String(i),
-        original: `o${i}`,
-        corrected: `c${i}`,
-        context: "",
-        createdAt: "2026-01-01T00:00:00Z",
-        status: "pending" as const,
-      })),
-    );
+  it(`refuses new corrections once ${MAX_PENDING} are waiting for review`, async () => {
+    await pending(MAX_PENDING);
     expect(await addCorrection({ original: "x", corrected: "y", context: "" })).toBeNull();
   });
 
-  it("still accepts corrections when 500 exist but some are approved", async () => {
-    await writeAll(
-      Array.from({ length: 500 }, (_, i) => ({
-        id: String(i),
-        original: `o${i}`,
-        corrected: `c${i}`,
-        context: "",
-        createdAt: "2026-01-01T00:00:00Z",
-        status: i === 0 ? ("approved" as const) : ("pending" as const),
-      })),
+  // PGlite runs one transaction at a time, so this checks the count, not the lock that
+  // keeps two connections from both taking the last place on real Postgres.
+  it(`never lets more than ${MAX_PENDING} wait, even when they arrive at once`, async () => {
+    await pending(MAX_PENDING - 1);
+    const results = await Promise.all(
+      Array.from({ length: 5 }, (_, i) =>
+        addCorrection({ original: `x${i}`, corrected: `y${i}`, context: "" }),
+      ),
     );
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await listCorrections()).toHaveLength(MAX_PENDING);
+  });
+
+  it(`still accepts corrections when ${MAX_PENDING} exist but some are approved`, async () => {
+    await pending(MAX_PENDING, 1);
     expect(await addCorrection({ original: "x", corrected: "y", context: "" })).not.toBeNull();
+  });
+});
+
+describe("isConnectionError", () => {
+  it("tells a database that can't be reached from one statement failing", () => {
+    const wrapped = (code: string) => Object.assign(new Error("query failed"), { cause: { code } });
+    const down = [
+      "08006",
+      "57P03",
+      "53300",
+      "CONNECT_TIMEOUT",
+      "CONNECTION_DESTROYED",
+      "ECONNREFUSED",
+    ];
+    for (const code of [...down, "DB_CONNECT", "DB_NO_ANSWER"]) {
+      expect(isConnectionError(wrapped(code)), code).toBe(true);
+    }
+    // A constraint, a raised exception, a missing table: that statement only.
+    for (const code of ["55P03", "57014", "23505", "P0001", "42P01"]) {
+      expect(isConnectionError(wrapped(code)), code).toBe(false);
+    }
+    // Codes only: a message, which can hold the user's own text, never decides.
+    expect(isConnectionError(new Error("didn't answer"))).toBe(false);
+  });
+
+  it("knows a statement or lock timeout", () => {
+    const wrapped = (code: string) => Object.assign(new Error("query failed"), { cause: { code } });
+    expect([wrapped("57014"), wrapped("55P03"), wrapped("23505")].map(isTimeoutError)).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 });
 
@@ -288,18 +222,16 @@ describe("relevantCorrections", () => {
     expect(ranked.map((c) => c.corrected)).toEqual(["Cilantro"]);
   });
 
-  it("returns nothing, without throwing, when the file is damaged", async () => {
+  it("returns nothing, without throwing, when the corrections can't be read", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    await fs.mkdir(path.dirname(file()), { recursive: true });
-    await fs.writeFile(file(), "not json");
-    expect(await relevantCorrections("soup")).toEqual([]);
-    expect(log).toHaveBeenCalled();
-  });
-
-  it("returns nothing, without throwing, when an entry is malformed", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    await writeAll([{ id: "1" }]);
-    expect(await relevantCorrections("soup")).toEqual([]);
+    const d = await db();
+    await d.execute(sql`alter table corrections rename to corrections_away`);
+    try {
+      expect(await relevantCorrections("soup")).toEqual([]);
+      expect(log).toHaveBeenCalled();
+    } finally {
+      await d.execute(sql`alter table corrections_away rename to corrections`);
+    }
   });
 
   it("returns at most the limit", async () => {

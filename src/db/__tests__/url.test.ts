@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isLocalDatabase, withTls } from "@/db/url";
+import { describeDatabase, isLocalDatabase, withTls } from "@/db/url";
 
 describe("database URLs", () => {
   const supabase = "postgres://user:pw@aws-0-eu-west-2.pooler.supabase.com:6543/postgres";
@@ -65,6 +65,29 @@ describe("database URLs", () => {
     expect(withTls(rawHash)).toBe(`${rawHash}?sslmode=require`);
     expect(withTls("postgres://u:p@h1:5432,h2:5432/db?x=1")).toBe(
       "postgres://u:p@h1:5432,h2:5432/db?x=1&sslmode=require",
+    );
+  });
+
+  it("names a database by user, host and name, never the password", () => {
+    const a = "postgres://postgres.projA:se@cret@aws-0-eu-west-2.pooler.supabase.com:6543/postgres";
+    const b = "postgres://postgres.projB:other@aws-0-eu-west-2.pooler.supabase.com:6543/postgres";
+    expect(describeDatabase(a)).toBe(
+      "the database postgres.projA@aws-0-eu-west-2.pooler.supabase.com:6543/postgres",
+    );
+    expect(describeDatabase(a)).not.toContain("cret");
+    expect(describeDatabase(a)).not.toBe(describeDatabase(b)); // two projects, one pooler
+    // Supabase's older form, the project in the query.
+    const older = "postgres://postgres:pw@pooler.supabase.com:6543/postgres?options=project%3DA";
+    expect(describeDatabase(older)).not.toBe(describeDatabase(older.replace("%3DA", "%3DB")));
+    // One folder, however it's written.
+    expect(describeDatabase("pglite:data/pglite")).toBe(describeDatabase("pglite:./data/pglite/"));
+    // An "@" in the query isn't the user's.
+    expect(describeDatabase("postgres://u:pw@db1.example:5432/app?application_name=ops@team")).toBe(
+      "the database u@db1.example:5432/app",
+    );
+    // One server, however its host and port are written.
+    expect(describeDatabase("postgres://u@LocalHost/db")).toBe(
+      describeDatabase("postgres://u@localhost:5432/db"),
     );
   });
 

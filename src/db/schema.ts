@@ -101,7 +101,7 @@ export const meals = pgTable(
   (t) => [index("meals_user_created").on(t.userId, t.createdAt)],
 ).enableRLS();
 
-/** A corrected food name, waiting for an admin or approved (today in data/, ROO-22). */
+/** A corrected food name, waiting for an admin or approved (the live store since ROO-22). */
 export const corrections = pgTable(
   "corrections",
   {

@@ -1,10 +1,9 @@
-import { promises as fs } from "fs";
-import path from "path";
+import { asc, count, eq, sql } from "drizzle-orm";
+import { db, type Db } from "@/db";
+import { corrections } from "@/db/schema";
 
 /**
- * MVP correction store: a JSON file on local disk.
- * Phase 2 replaces this with a Postgres `corrections` table.
- * Note: serverless hosts (e.g. Vercel) do not keep files between requests.
+ * Corrected food names, in the database's `corrections` table (ROO-22 · 14.2).
  *
  * New corrections start as "pending" and are only shown to Claude once an admin
  * approves them, so one bad or malicious correction cannot mislead everyone.
@@ -20,117 +19,157 @@ export type Correction = {
   status: CorrectionStatus;
 };
 
-/** Resolved on every call, not at import, so tests can point it at a temporary folder. */
-const correctionsFile = () => path.join(process.cwd(), "data", "corrections.json");
-
 /** Stop accepting new corrections when this many are waiting for review. */
-const MAX_PENDING = 500;
+export const MAX_PENDING = 500;
+
+/** How long a photo check or analysis waits for corrections before going on without. */
+export const CORRECTIONS_WAIT_MS = 3000;
+
+const toCorrection = (row: typeof corrections.$inferSelect): Correction => ({
+  ...row,
+  createdAt: row.createdAt.toISOString(),
+});
+
+// Ids come from the address bar or a request body: anything that isn't a UUID matches
+// nothing, rather than making Postgres refuse the query.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Every correction, oldest first (a read: given up after LIST_WAIT_MS, not left hanging). */
+export function listCorrections(): Promise<Correction[]> {
+  return within(LIST_WAIT_MS, () =>
+    limited(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(corrections)
+        .orderBy(asc(corrections.createdAt), asc(corrections.id));
+      return rows.map(toCorrection);
+    }),
+  );
+}
+
+/** How long the admin list waits for the database. */
+const LIST_WAIT_MS = 8000;
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
- * Reads every correction. A missing or empty file means there are none yet. A file
- * with content that isn't a JSON list is an error and is thrown: returning [] would
- * let the next save overwrite every saved correction.
+ * Runs database work in a short transaction where no statement or lock wait takes over
+ * 5 s. A stuck query then gives its connection back within seconds, so a stalled
+ * database can't hold the pool's connections and leave every later request waiting.
  */
-export async function listCorrections(): Promise<Correction[]> {
-  let text: string;
+async function limited<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+  return (await db()).transaction(async (tx) => {
+    // Both limits in one round trip (true: for this transaction only).
+    await tx.execute(
+      sql`select set_config('statement_timeout', '5s', true), set_config('lock_timeout', '5s', true)`,
+    );
+    return work(tx);
+  });
+}
+
+/** The code on our own "the database didn't answer" errors. */
+const NO_ANSWER = "DB_NO_ANSWER";
+
+/**
+ * A read that gives up after `ms`: the caller moves on (the query is still bounded by
+ * `limited`). Never used for a write, which could still commit after being given up on.
+ */
+async function within<T>(ms: number, work: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          Object.assign(new Error(`The database didn't answer in ${ms} ms.`), { code: NO_ANSWER }),
+        ),
+      ms,
+    );
+  });
   try {
-    text = await fs.readFile(correctionsFile(), "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw err;
+    return await Promise.race([work(), late]);
+  } finally {
+    clearTimeout(timer);
   }
-  // Some Windows tools save files with a byte-order mark, which JSON.parse rejects.
-  text = text.replace(/^\uFEFF/, "");
-  if (!text.trim()) return [];
-  const raw: unknown = JSON.parse(text);
-  if (!Array.isArray(raw)) throw new Error("corrections.json does not hold a list.");
-  // Corrections saved before the review step existed were the owner's own: keep them live.
-  return (raw as Correction[]).map((c) => ({ ...c, status: c.status ?? "approved" }));
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const codesOf = (err: unknown) =>
+  [err, (err as { cause?: unknown } | null)?.cause]
+    .map((e) => (e as { code?: unknown } | null)?.code)
+    .filter((c): c is string => typeof c === "string");
 
 /**
- * Writes a temporary file, then renames it, so a crash mid-write can't leave a cut-off
- * file. On Windows the rename can fail for a moment while antivirus or the indexer
- * holds a file, so it is retried, and the temporary file is removed if it still fails.
- * If the process is killed between the write and the rename, a *.tmp file is left in
- * data/; it is harmless and can be deleted. (The database move in ROO-22 ends this.)
+ * Whether an error means the database can't be reached at all, so the next statement
+ * would fail too: a connection error (SQLSTATE class 08, a server shutting down or
+ * starting, too many connections, postgres.js's connection codes, a network error), the
+ * database failing to open (DB_CONNECT), or our own no-answer limit. Codes only: an
+ * error's message can hold the user's text.
  */
-async function save(all: Correction[]) {
-  const file = correctionsFile();
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
-  try {
-    await fs.writeFile(tmp, JSON.stringify(all, null, 2));
-  } catch (err) {
-    await fs.rm(tmp, { force: true }).catch(() => {});
-    throw err;
-  }
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await fs.rename(tmp, file);
-      return;
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      const windowsLock =
-        process.platform === "win32" && (code === "EPERM" || code === "EACCES" || code === "EBUSY");
-      if (attempt < 5 && windowsLock) {
-        await sleep(20 * 2 ** attempt);
-        continue;
-      }
-      await fs.rm(tmp, { force: true }).catch(() => {});
-      throw err;
-    }
-  }
+export function isConnectionError(err: unknown): boolean {
+  return codesOf(err).some((c) =>
+    /^(08|57P0[123]|53300|CONNECT|CONNECTION_|ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|EPIPE|DB_CONNECT$|DB_NO_ANSWER$)/.test(
+      c,
+    ),
+  );
 }
+
+/** A statement or lock timeout: the database is up, but too slow or busy right now. */
+export const isTimeoutError = (err: unknown) =>
+  codesOf(err).some((c) => c === "57014" || c === "55P03");
 
 /**
- * Every change reads the whole file and writes it back, so changes run one at a time.
- * Otherwise two requests at once could each save their own copy and lose the other's.
- * (One server process only; the database move in ROO-22 replaces this.)
+ * Saves a correction for review. Returns null when the review queue is full. Bounded in
+ * the database (5 s to connect, 5 s per statement or lock), never by racing a timer: a
+ * raced save could still commit after being reported as failed.
  */
-let queue: Promise<unknown> = Promise.resolve();
-function update<T>(change: (all: Correction[]) => Promise<T>): Promise<T> {
-  const run = queue.then(async () => change(await listCorrections()));
-  queue = run.catch(() => {});
-  return run;
-}
-
-/** Saves a correction for review. Returns null when the review queue is full. */
 export function addCorrection(
   c: Pick<Correction, "original" | "corrected" | "context">,
 ): Promise<Correction | null> {
-  return update(async (all) => {
-    if (all.filter((x) => x.status === "pending").length >= MAX_PENDING) return null;
-    const entry: Correction = {
-      ...c,
-      id: crypto.randomUUID(),
-      createdAt: new Date().toISOString(),
-      status: "pending",
-    };
-    all.push(entry);
-    await save(all);
-    return entry;
+  return limited(async (tx) => {
+    // One addition at a time, so two at once can't both take the last free place.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('rootplate.corrections.add'))`);
+    const [{ pending }] = await tx
+      .select({ pending: count() })
+      .from(corrections)
+      .where(eq(corrections.status, "pending"));
+    if (pending >= MAX_PENDING) return null;
+    // The app's clock, not the database's: the same one every other date here uses.
+    const [row] = await tx
+      .insert(corrections)
+      .values({ ...c, createdAt: new Date() })
+      .returning();
+    return toCorrection(row);
   });
 }
 
-export function setCorrectionStatus(id: string, status: CorrectionStatus): Promise<boolean> {
-  return update(async (all) => {
-    const c = all.find((x) => x.id === id);
-    if (!c) return false;
-    c.status = status;
-    await save(all);
-    return true;
-  });
+export async function setCorrectionStatus(id: string, status: CorrectionStatus): Promise<boolean> {
+  if (!UUID.test(id)) return false;
+  const rows = await limited((tx) =>
+    tx
+      .update(corrections)
+      .set({ status })
+      .where(eq(corrections.id, id))
+      .returning({ id: corrections.id }),
+  );
+  return rows.length > 0;
 }
 
-export function deleteCorrection(id: string): Promise<boolean> {
-  return update(async (all) => {
-    const next = all.filter((c) => c.id !== id);
-    if (next.length === all.length) return false;
-    await save(next);
-    return true;
+export async function deleteCorrection(id: string): Promise<boolean> {
+  if (!UUID.test(id)) return false;
+  const rows = await limited((tx) =>
+    tx.delete(corrections).where(eq(corrections.id, id)).returning({ id: corrections.id }),
+  );
+  return rows.length > 0;
+}
+
+/** The approved corrections, oldest first (the only ones that ever reach the AI). */
+function approvedCorrections(): Promise<Correction[]> {
+  return limited(async (tx) => {
+    const rows = await tx
+      .select()
+      .from(corrections)
+      .where(eq(corrections.status, "approved"))
+      .orderBy(asc(corrections.createdAt), asc(corrections.id));
+    return rows.map(toCorrection);
   });
 }
 
@@ -185,9 +224,12 @@ export const sameFood = (a: string, b: string) => sameName(a.trim()) === sameNam
  */
 export async function relevantCorrections(text: string, limit = 25) {
   try {
-    return rank(await listCorrections(), text, limit);
+    // Never holds up an analysis for long: past CORRECTIONS_WAIT_MS, connecting included,
+    // it goes on without (the server opens the connection at startup, so it's usually
+    // ready).
+    return rank(await within(CORRECTIONS_WAIT_MS, approvedCorrections), text, limit);
   } catch (err) {
-    // Read-only use: a damaged file or entry must not break every analysis.
+    // Read-only use: an unreachable database must not break every analysis.
     // Log it and go on without corrections.
     console.error("Could not read corrections; analysing without them.", err);
     return [];

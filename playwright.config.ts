@@ -55,6 +55,10 @@ export default defineConfig({
       NEXT_TELEMETRY_DISABLED: "1",
       E2E_DEV_PAGES: "1",
       ADMIN_TOKEN: E2E_ADMIN_KEY,
+      // An empty Postgres in the server's memory for each run (src/db/index.ts).
+      DATABASE_URL: "pglite:memory",
+      // Production refuses an embedded database (src/lib/startup-checks.ts) unless told.
+      ALLOW_EMBEDDED_DATABASE: "1",
     },
   },
 });

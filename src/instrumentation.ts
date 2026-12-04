@@ -5,8 +5,15 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  const { checkAdminKey } = await import("@/lib/startup-checks");
+  const { checkAdminKey, checkDatabase, warnUnimportedCorrections } =
+    await import("@/lib/startup-checks");
   checkAdminKey();
+  checkDatabase();
+  warnUnimportedCorrections();
+  // Opens the database now (in development, the embedded one and its migrations), so the
+  // first analysis doesn't wait for it. A failure here is tried again on first use.
+  const { db } = await import("@/db");
+  db().catch((err) => console.error("[db] Could not open the database yet:", err));
   // AI cost records are deleted after USAGE_KEEP_DAYS even on a quiet server: checked
   // hourly, pruned at most daily. One timer per process (register can run again in
   // development), and unref() never keeps the process alive for it.

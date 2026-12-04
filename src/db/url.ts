@@ -1,3 +1,5 @@
+import path from "path";
+
 /**
  * Database URL rules shared by the app (index.ts), migrations (drizzle.config.ts) and the
  * seed.
@@ -81,6 +83,39 @@ export function withTls(url: string): string {
     process.env.PGSSL;
   if (!url || chosen || isLocalDatabase(url)) return url;
   return `${url}${url.includes("?") ? "&" : "?"}sslmode=require`;
+}
+
+/**
+ * Which database a URL names, safe to print or keep (never the password): user, host and
+ * database name (Supabase's pooler host is shared by every project in a region, and the
+ * user names the project), or an embedded one by its full folder.
+ */
+export function describeDatabase(url: string): string {
+  if (url.startsWith("pglite:")) {
+    const where = url.slice("pglite:".length);
+    if (where === "memory") return "the embedded database in memory";
+    // Windows paths ignore case, and shells disagree on the drive letter's ("e:" or "E:").
+    const folder = path.resolve(where);
+    return `the embedded database at ${process.platform === "win32" ? folder.toLowerCase() : folder}`;
+  }
+  const rest = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
+  // User and host come from the part before the path or query, as postgres.js reads it,
+  // so an "@" in a query parameter can't be taken for the user's.
+  const end = rest.search(/[/?]/);
+  const authorityPart = end === -1 ? rest : rest.slice(0, end);
+  const at = authorityPart.lastIndexOf("@");
+  const user = at === -1 ? "" : authorityPart.slice(0, at).split(":")[0];
+  const afterAt = rest.slice(at + 1);
+  // Host names ignore case, and no port means Postgres's 5432: one name for one database.
+  const authority = authorityPart.slice(at + 1).toLowerCase();
+  const host = /:\d+$/.test(authority) ? authority : `${authority}:5432`;
+  const name = afterAt.includes("/") ? afterAt.slice(afterAt.indexOf("/") + 1).split("?")[0] : "";
+  // Supabase's older form names the project in the query instead: options=project=<ref>.
+  const options = afterAt.match(/[?&]options=([^&#]*)/)?.[1];
+  return (
+    `the database ${user ? `${decode(user)}@` : ""}${host}/${decode(name)}` +
+    (options ? ` (${decode(options)})` : "")
+  );
 }
 
 /** The URL migrations and the seed use: DIRECT_URL (not the pooler) when set. */

@@ -3,11 +3,13 @@ import { z } from "zod";
 import {
   addCorrection,
   deleteCorrection,
+  isConnectionError,
+  isTimeoutError,
   listCorrections,
   sameFood,
   setCorrectionStatus,
 } from "@/lib/corrections";
-import { NameFixSchema, type FixResult } from "@/lib/schema";
+import { NameFixSchema, stripControl, stripControlButLines, type FixResult } from "@/lib/schema";
 import { adminOnly } from "@/lib/admin";
 import { rateLimit } from "@/lib/rate-limit";
 import { errorResponse } from "@/lib/api-helpers";
@@ -40,20 +42,35 @@ export async function POST(req: Request) {
   // One result per fix, in order, so the app knows exactly which were saved.
   const results: FixResult[] = [];
   let firstError: unknown = null;
+  // Control characters go before saving (a NUL would make Postgres refuse the row); a
+  // name Claude gave with a tab in it still saves.
+  const clean = stripControl;
+  let databaseDown = false;
+  const context = stripControlButLines(parsed.data.context ?? "");
+  // A name that was only control characters is no name: a malformed request.
+  if (parsed.data.fixes.some((f) => !clean(f.original) || !clean(f.corrected))) {
+    return NextResponse.json({ error: "Invalid correction." }, { status: 400 });
+  }
   for (const f of parsed.data.fixes) {
-    if (sameFood(f.original, f.corrected)) {
+    const original = clean(f.original);
+    const corrected = clean(f.corrected);
+    if (sameFood(original, corrected)) {
       results.push("same");
       continue;
     }
+    // Once the database can't be reached (not one statement failing) the rest fail at once: an
+    // unreachable database would otherwise cost every remaining fix its own timeout.
+    if (databaseDown) {
+      results.push("failed");
+      continue;
+    }
     try {
-      const entry = await addCorrection({
-        original: f.original.trim(),
-        corrected: f.corrected.trim(),
-        context: parsed.data.context?.trim() ?? "",
-      });
+      const entry = await addCorrection({ original, corrected, context });
       results.push(entry ? "saved" : "refused");
     } catch (err) {
       firstError ??= err;
+      // A timeout means the shared lock or the database is stuck: the rest would wait too.
+      databaseDown = isConnectionError(err) || isTimeoutError(err);
       results.push("failed");
     }
   }
