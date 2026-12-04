@@ -59,10 +59,13 @@ export type Nutrients = z.infer<typeof NutrientsSchema>;
 
 /**
  * Control characters in text that is stored (Postgres refuses NUL, and none belong in a
- * food name). Names lose all of them; longer text keeps tabs and line breaks.
+ * food name): C0 and C1 controls, DEL, and the Unicode line and paragraph separators.
+ * Each becomes a space. Names lose them all; longer text keeps tabs and line breaks.
  */
-export const CONTROL_CHARS = /[\u0000-\u001f\u007f]+/g;
-export const CONTROL_CHARS_BUT_LINES = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+/g;
+export const stripControl = (s: string) =>
+  s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim();
+export const stripControlButLines = (s: string) =>
+  s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim();
 
 /** Names are trimmed first, so a name made only of spaces is refused. */
 export const NameFixSchema = z.object({

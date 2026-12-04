@@ -5,9 +5,11 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  const { checkAdminKey, checkDatabase } = await import("@/lib/startup-checks");
+  const { checkAdminKey, checkDatabase, warnUnimportedCorrections } =
+    await import("@/lib/startup-checks");
   checkAdminKey();
   checkDatabase();
+  warnUnimportedCorrections();
   // Opens the database now (in development, the embedded one and its migrations), so the
   // first analysis doesn't wait for it. A failure here is tried again on first use.
   const { db } = await import("@/db");

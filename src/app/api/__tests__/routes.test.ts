@@ -545,14 +545,27 @@ describe("/api/corrections", () => {
     expect(await res.json()).toEqual({ saved: 1, refused: 1, results: ["saved", "failed"] });
   });
 
-  it("stops at the first database error, so an unreachable one can't stall the request", async () => {
-    await refuseCorrectionsTo("Harira");
-    const res = await submit([
+  it("goes on after an error about one row, and stops when the database itself fails", async () => {
+    await refuseCorrectionsTo("Harira"); // an exception a rule raised: that row only
+    const one = await submit([
       { original: "Soup", corrected: "Harira" },
-      { original: "Bread", corrected: "Msemen" }, // would save, but isn't tried
+      { original: "Bread", corrected: "Msemen" },
     ]);
-    expect(res.status).toBe(500);
-    expect(await saved()).toEqual([]);
+    expect(await one.json()).toEqual({ saved: 1, refused: 1, results: ["failed", "saved"] });
+
+    // The table gone (as an unreachable database): the second isn't even tried.
+    const d = await db();
+    await d.execute(sql`alter table corrections rename to corrections_away`);
+    try {
+      const down = await submit([
+        { original: "Rice", corrected: "Couscous" },
+        { original: "Stew", corrected: "Tagine" },
+      ]);
+      expect(down.status).toBe(500);
+    } finally {
+      await d.execute(sql`alter table corrections_away rename to corrections`);
+    }
+    expect((await saved()).map((c) => c.corrected)).toEqual(["Msemen"]);
   });
 
   it("answers 500 when every fix fails with an error", async () => {

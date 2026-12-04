@@ -50,6 +50,9 @@ export async function addCorrection(
   c: Pick<Correction, "original" | "corrected" | "context">,
 ): Promise<Correction | null> {
   return (await db()).transaction(async (tx) => {
+    // A stalled database or a held lock fails in seconds, not whenever the host gives up.
+    await tx.execute(sql`set local statement_timeout = '5s'`);
+    await tx.execute(sql`set local lock_timeout = '5s'`);
     // One addition at a time, so two at once can't both take the last free place.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('rootplate.corrections.add'))`);
     const [{ pending }] = await tx

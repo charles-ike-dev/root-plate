@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { corrections } from "@/db/schema";
 import type { CorrectionStatus } from "@/lib/corrections";
-import { CONTROL_CHARS, CONTROL_CHARS_BUT_LINES } from "@/lib/schema";
+import { stripControl, stripControlButLines } from "@/lib/schema";
 
 type Entry = {
   id?: unknown;
@@ -38,10 +38,8 @@ export async function importCorrections(database: Db, entries: unknown[]) {
           ? e.status
           : null;
     // Control characters go, as when a correction is sent (Postgres refuses a NUL).
-    const original =
-      typeof e.original === "string" ? e.original.replace(CONTROL_CHARS, " ").trim() : "";
-    const corrected =
-      typeof e.corrected === "string" ? e.corrected.replace(CONTROL_CHARS, " ").trim() : "";
+    const original = typeof e.original === "string" ? stripControl(e.original) : "";
+    const corrected = typeof e.corrected === "string" ? stripControl(e.corrected) : "";
     if (!original || !corrected || !status || !createdAt || Number.isNaN(createdAt.getTime())) {
       invalid++;
       continue;
@@ -50,8 +48,7 @@ export async function importCorrections(database: Db, entries: unknown[]) {
       ...(typeof e.id === "string" && UUID.test(e.id) ? { id: e.id } : {}),
       original,
       corrected,
-      context:
-        typeof e.context === "string" ? e.context.replace(CONTROL_CHARS_BUT_LINES, " ").trim() : "",
+      context: typeof e.context === "string" ? stripControlButLines(e.context) : "",
       status,
       createdAt,
     };

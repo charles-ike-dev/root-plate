@@ -1,4 +1,19 @@
+import { existsSync } from "fs";
+import path from "path";
 import { databaseUrl } from "@/db";
+
+/**
+ * Corrections used to live in data/corrections.json (before ROO-22). One that was never
+ * moved into the database is no longer read, so say so rather than lose them quietly.
+ */
+export function warnUnimportedCorrections() {
+  const file = path.join(process.cwd(), "data", "corrections.json");
+  if (!existsSync(file) || existsSync(`${file}.imported`)) return;
+  console.warn(
+    "[db] data/corrections.json isn't read any more: move its corrections into the " +
+      "database with npm run db:import-corrections (README: Database).",
+  );
+}
 import { adminKeyProblem } from "./admin";
 
 /**

@@ -7,12 +7,7 @@ import {
   sameFood,
   setCorrectionStatus,
 } from "@/lib/corrections";
-import {
-  CONTROL_CHARS,
-  CONTROL_CHARS_BUT_LINES,
-  NameFixSchema,
-  type FixResult,
-} from "@/lib/schema";
+import { NameFixSchema, stripControl, stripControlButLines, type FixResult } from "@/lib/schema";
 import { adminOnly } from "@/lib/admin";
 import { rateLimit } from "@/lib/rate-limit";
 import { errorResponse } from "@/lib/api-helpers";
@@ -27,6 +22,17 @@ export async function GET(req: Request) {
   } catch (err) {
     return errorResponse(err);
   }
+}
+
+/**
+ * Whether a database error is about the row being saved (bad data, a constraint, an
+ * exception a rule raised: SQLSTATE classes 22, 23 and P0) rather than the database
+ * itself (unreachable, timed out, missing table), after which nothing else would save.
+ */
+function aboutOneRow(err: unknown) {
+  const e = err as { code?: unknown; cause?: { code?: unknown } };
+  const code = typeof e.cause?.code === "string" ? e.cause.code : e.code;
+  return typeof code === "string" && /^(22|23|P0)[0-9A-Z]{3}$/.test(code);
 }
 
 const PostBody = z.object({
@@ -47,8 +53,9 @@ export async function POST(req: Request) {
   let firstError: unknown = null;
   // Control characters go before saving (a NUL would make Postgres refuse the row); a
   // name Claude gave with a tab in it still saves.
-  const clean = (s: string) => s.replace(CONTROL_CHARS, " ").trim();
-  const context = parsed.data.context?.replace(CONTROL_CHARS_BUT_LINES, " ").trim() ?? "";
+  const clean = stripControl;
+  let databaseDown = false;
+  const context = stripControlButLines(parsed.data.context ?? "");
   // A name that was only control characters is no name: a malformed request.
   if (parsed.data.fixes.some((f) => !clean(f.original) || !clean(f.corrected))) {
     return NextResponse.json({ error: "Invalid correction." }, { status: 400 });
@@ -60,9 +67,9 @@ export async function POST(req: Request) {
       results.push("same");
       continue;
     }
-    // After a database error the rest fail too, at once: an unreachable database would
-    // otherwise cost every remaining fix its own connection timeout.
-    if (firstError) {
+    // After the database itself failed (not one row) the rest fail at once: an unreachable
+    // database would otherwise cost every remaining fix its own timeout.
+    if (databaseDown) {
       results.push("failed");
       continue;
     }
@@ -71,6 +78,7 @@ export async function POST(req: Request) {
       results.push(entry ? "saved" : "refused");
     } catch (err) {
       firstError ??= err;
+      databaseDown = !aboutOneRow(err);
       results.push("failed");
     }
   }
