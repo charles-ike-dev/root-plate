@@ -1,4 +1,4 @@
-import { PHOTO_ERRORS, isAllowedType, photoProblem } from "./photo-rules";
+import { PHOTO_ERRORS, photoProblem } from "./photo-rules";
 
 /**
  * The photo to upload, or the reason it can't be used. Resized first: that also
@@ -17,14 +17,16 @@ export async function photoForUpload(file: File): Promise<File | string> {
 
 /**
  * Prepares a photo in the browser before upload: phone photos are often larger
- * than 5 MB, and Claude does not need more than ~1568 px per side. Any image the
- * browser can open but the server doesn't accept (HEIC on Safari, AVIF, BMP, the
- * first frame of a GIF) is converted to JPEG. Throws if the browser can't open it.
+ * than 5 MB, and Claude does not need more than ~1568 px per side. Every photo is
+ * drawn afresh as a JPEG (ROO-135), small ones too: the browser applies its orientation
+ * (so it arrives upright, whatever its format), its metadata (location, camera) is left
+ * behind, and a file the browser can open but the server can't follow (a truncated
+ * JPEG, HEIC on Safari, AVIF, BMP, a GIF's first frame) still uploads. Throws if the
+ * browser can't open it.
  */
 export async function resizeImage(file: File, maxSide = 1568): Promise<File> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-  if (scale === 1 && file.size < 4 * 1024 * 1024 && isAllowedType(file.type)) return file;
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);

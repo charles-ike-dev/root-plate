@@ -15,7 +15,7 @@ const FLOW_KEY = "rootplate.flow";
  * Bump too when a question's options are renamed: saved answers keep the old text, which
  * no option would match (no test can see that one).
  */
-export const FLOW_VERSION = 4;
+export const FLOW_VERSION = 5;
 const VERSION = FLOW_VERSION;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>

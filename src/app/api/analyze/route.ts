@@ -14,6 +14,8 @@ import { rateLimit } from "@/lib/rate-limit";
 export const maxDuration = 120;
 
 const MAX_TEXT = 2000;
+/** The first MAX_TEXT characters, by code point (never half an emoji). */
+const cutText = (s: string) => Array.from(s).slice(0, MAX_TEXT).join("");
 
 /** A well-formed fix (two strings), whatever its names clean to. */
 const RawFix = z.object({ original: z.string().max(500), corrected: z.string().max(500) });
@@ -34,7 +36,7 @@ export async function POST(req: Request) {
 
   // Cleaned as the prompt will have it, so text that is only block tags counts as empty.
   // (and capped again, as words for < and > make it longer).
-  const text = asData(String(form.get("text") ?? "").slice(0, MAX_TEXT)).slice(0, MAX_TEXT);
+  const text = cutText(asData(cutText(String(form.get("text") ?? ""))));
   const img = await readImage(form);
   if (!img.ok) return img.response;
 

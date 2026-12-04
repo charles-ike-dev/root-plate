@@ -4,7 +4,13 @@ import { z } from "zod";
 import { FLOW_VERSION, loadFlow, saveFlow } from "@/lib/flow-storage";
 import { AnalysisSchema, DetectionSchema } from "@/lib/schema";
 import { QUESTIONS } from "@/lib/questions";
-import { STEPS, initialFlow, type FlowState } from "@/lib/flow";
+import {
+  CORRECTION_NOTES,
+  STEPS,
+  initialFlow,
+  type CorrectionNote,
+  type FlowState,
+} from "@/lib/flow";
 
 /**
  * FlowState as a schema, for the version fingerprint. `satisfies` makes the type check
@@ -20,7 +26,7 @@ const FlowStateShape = z.object({
   description: z.string(),
   analysis: AnalysisSchema.nullable(),
   resultAnswers: z.string(),
-  correctionNote: z.enum(["saved", "partly-saved", "not-saved"]).nullable(),
+  correctionNote: z.enum(CORRECTION_NOTES as [CorrectionNote, ...CorrectionNote[]]).nullable(),
   savedFixes: z.array(z.string()),
   sameFixes: z.array(z.string()),
 }) satisfies z.ZodType<FlowState>;
@@ -128,10 +134,10 @@ describe("flow storage", () => {
       key === "description" && typeof value === "string" ? undefined : value,
     );
     const fingerprint = createHash("sha256").update(shape).digest("hex").slice(0, 16);
-    // Version 4: the same shape, but question options were renamed to UK English (ROO-10).
+    // Version 5: the result's note can say a rename was unusable (ROO-135).
     expect({ version: FLOW_VERSION, fingerprint }).toEqual({
-      version: 4,
-      fingerprint: "b89c68a462193f06",
+      version: 5,
+      fingerprint: "0eed88b5259b0930",
     });
   });
 

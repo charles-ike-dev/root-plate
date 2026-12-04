@@ -1,4 +1,4 @@
-import { FOOD_NAME_MAX, type Food } from "@/lib/schema";
+import type { Food } from "@/lib/schema";
 import { Button } from "@/components/Button";
 import { CheckIcon, PencilIcon, RefreshIcon } from "@/components/icons";
 
@@ -28,8 +28,8 @@ export function FoodName({
       <input
         autoFocus
         className="w-full rounded-lg border border-brand bg-surface px-3 py-1.5 font-semibold focus:outline-none focus:ring-4 focus:ring-brand/15"
-        value={edit ?? Array.from(food.name).slice(0, FOOD_NAME_MAX).join("")}
-        maxLength={FOOD_NAME_MAX}
+        // No maxLength: it counts UTF-16 units, the server cuts to FOOD_NAME_MAX letters.
+        value={edit ?? food.name}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && onDone()}
         aria-label={`Correct name for ${food.name}`}
