@@ -691,6 +691,25 @@ describe("AI cost", () => {
     );
   });
 
+  it("moves records from the old single file into their days, then deletes it", async () => {
+    const old = path.join(dir, "data", "ai-usage.jsonl");
+    await fs.mkdir(path.dirname(old), { recursive: true });
+    const line = (daysAgo: number) =>
+      JSON.stringify({
+        at: new Date(Date.now() - daysAgo * 86_400_000).toISOString(),
+        step: "detect",
+        mealId: `m${daysAgo}`,
+      });
+    await fs.writeFile(old, [line(200), line(3), "not json"].join("\n") + "\n");
+    aiReturns(analysis);
+    const { analyze } = await routes();
+    await analyze(formRequest("/api/analyze", { text: "soup", mealId: "meal-new" }));
+    await vi.waitFor(async () =>
+      expect((await records()).map((r) => r.mealId)).toEqual(["m3", "meal-new"]),
+    );
+    await expect(fs.access(old)).rejects.toThrow();
+  });
+
   it("records an answer cut off at the token limit, the costliest kind", async () => {
     create.mockResolvedValue({
       content: [{ type: "text", text: '{"notFood": false, "foods": [{"na' }],

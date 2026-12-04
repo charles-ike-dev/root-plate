@@ -30,14 +30,17 @@ describe("legal texts", () => {
     const legal = await import("@/lib/legal");
     for (const { href } of LEGAL_LINKS) {
       const draft = isDraft(source(page(href)));
-      if (draft) expect(() => legal.legalText(page(href))).toThrow(/values to fill in/);
+      if (draft) expect(() => legal.legalText(page(href))).toThrow(/isn't ready/);
       else expect(legal.legalText(page(href)).body).not.toBe("");
     }
     // A mistyped address says so, rather than blaming the text.
     vi.stubEnv("NEXT_PUBLIC_SUPPORT_EMAIL", "support@rootplate");
     vi.resetModules();
     const mistyped = await import("@/lib/legal");
-    expect(() => mistyped.legalText("privacy")).toThrow(/isn't an email address/);
+    // …and lists everything else left, so one rebuild fixes it all.
+    expect(() => mistyped.legalText("privacy")).toThrow(
+      /isn't an email address; lastUpdated "DRAFT" isn't a date.*\{\{COMPANY\}\}/,
+    );
   });
 
   it("drops editor's notes, a byte-order mark and CRLF line ends", () => {
@@ -97,7 +100,12 @@ describe("legal texts", () => {
     ]) {
       expect(at("1 May 2027", done), done).toBe(false);
     }
-    expect(at("TBC", "Done.")).toBe(true);
+    for (const notYet of ["TBC", "TBC 2027", "Draft 1", "31 February 2027", "2027-13-01"]) {
+      expect(at(notYet, "Done."), notYet).toBe(true);
+    }
+    expect(at("2027-05-01", "Done.")).toBe(false);
+    expect(at("1 May 2027", "The `analysis[0]` field, and an escaped \\[1\\].")).toBe(false);
+    expect(at("1 May 2027", "```\nlist[0]\n```")).toBe(false);
     for (const left of [
       "Refunds within [X] days.",
       "[Company name]: registered in England",

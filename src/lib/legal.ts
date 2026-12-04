@@ -26,13 +26,13 @@ const FILLED = new Map([
 export function legalText(page: LegalPage): LegalText {
   const file = path.join(process.cwd(), "src", "content", "legal", `${page}.md`);
   const text = parseLegal(readFileSync(file, "utf8"));
-  if (LEGAL_PAGES_READY && isDraft(text)) {
-    const rejected = process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() && !SUPPORT_EMAIL;
-    throw new Error(
-      rejected
-        ? "NEXT_PUBLIC_SUPPORT_EMAIL is set but isn't an email address"
-        : `src/content/legal/${page}.md still has values to fill in`,
-    );
+  const reasons = LEGAL_PAGES_READY ? draftReasons(text) : [];
+  if (reasons.length) {
+    // Every reason at once, so one rebuild fixes them all.
+    if (process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() && !SUPPORT_EMAIL) {
+      reasons.unshift("NEXT_PUBLIC_SUPPORT_EMAIL is set but isn't an email address");
+    }
+    throw new Error(`src/content/legal/${page}.md isn't ready: ${reasons.join("; ")}`);
   }
   return text;
 }
@@ -62,21 +62,59 @@ export function parseLegal(raw: string): LegalText {
 }
 
 /**
- * Whether a text still has something to fill in: a date that isn't one, a {{value}} (an
- * app value that isn't set), [bracketed text] (not a link, footnote or checkbox), or an
- * editor's note left unclosed.
+ * What a text still needs before it can go live: a real date, its {{values}} (including
+ * an app value that isn't set), its [bracketed text] (not a link, footnote, checkbox or
+ * code), or the end of an editor's note. None means it's ready.
  */
-export function isDraft({ lastUpdated, body }: LegalText): boolean {
-  return (
-    Number.isNaN(Date.parse(lastUpdated)) || // DRAFT, TBC…: not a date yet
-    body.includes("{{") ||
-    body.includes("<!--") ||
-    /\[[^\]]*\]/.test(withoutMarkdownBrackets(body))
-  );
+export function draftReasons({ lastUpdated, body }: LegalText): string[] {
+  const reasons: string[] = [];
+  if (!isDate(lastUpdated)) {
+    reasons.push(`lastUpdated "${lastUpdated}" isn't a date like "1 May 2027" or "2027-05-01"`);
+  }
+  const values = new Set(body.match(/\{\{[^}\n]*\}?\}?/g));
+  if (values.size) reasons.push(`values to fill in: ${[...values].join(", ")}`);
+  if (body.includes("<!--")) reasons.push("an editor's note has no closing -->");
+  const brackets = new Set(withoutMarkdownBrackets(body).match(/\[[^\]]*\]/g));
+  if (brackets.size) reasons.push(`placeholder text: ${[...brackets].join(", ")}`);
+  return reasons;
+}
+
+export const isDraft = (text: LegalText) => draftReasons(text).length > 0;
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** "1 May 2027" or "2027-05-01", and a day that exists (not 31 February). */
+function isDate(value: string) {
+  const iso = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const uk = value.match(/^(\d{1,2}) ([A-Z][a-z]+) (\d{4})$/);
+  const [year, month, day] = iso
+    ? [+iso[1], +iso[2], +iso[3]]
+    : uk
+      ? [+uk[3], MONTHS.indexOf(uk[2]) + 1, +uk[1]]
+      : [0, 0, 0];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return month > 0 && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
 /** The text with Markdown's own uses of brackets taken out, leaving only placeholders. */
-function withoutMarkdownBrackets(body: string) {
+function withoutMarkdownBrackets(markdown: string) {
+  const body = markdown
+    .replace(/^ {0,3}(```|~~~)[\s\S]*?^ {0,3}\1/gm, "") // a fenced code block
+    .replace(/`[^`\n]*`/g, "") // `inline code`
+    .replace(/\\[[\]]/g, ""); // an escaped \[ or \]
   const label = (s: string) => s.trim().toLowerCase();
   // [ref]: https://… "optional title" (a destination has no spaces, unlike "[X]: some text")
   const definition =
