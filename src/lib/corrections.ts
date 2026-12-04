@@ -22,6 +22,9 @@ export type Correction = {
 /** Stop accepting new corrections when this many are waiting for review. */
 export const MAX_PENDING = 500;
 
+/** How long a photo check or analysis waits for corrections before going on without. */
+export const CORRECTIONS_WAIT_MS = 3000;
+
 const toCorrection = (row: typeof corrections.$inferSelect): Correction => ({
   ...row,
   createdAt: row.createdAt.toISOString(),
@@ -149,7 +152,19 @@ export const sameFood = (a: string, b: string) => sameName(a.trim()) === sameNam
  */
 export async function relevantCorrections(text: string, limit = 25) {
   try {
-    return rank(await approvedCorrections(), text, limit);
+    // Never holds up an analysis for long: past CORRECTIONS_WAIT_MS it goes on without.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`no answer in ${CORRECTIONS_WAIT_MS} ms`)),
+        CORRECTIONS_WAIT_MS,
+      );
+    });
+    try {
+      return rank(await Promise.race([approvedCorrections(), late]), text, limit);
+    } finally {
+      clearTimeout(timer);
+    }
   } catch (err) {
     // Read-only use: an unreachable database must not break every analysis.
     // Log it and go on without corrections.

@@ -22,6 +22,14 @@ const fromFile = [
     createdAt: "2026-10-01T09:00:00.000Z",
   },
   { original: "Broken" }, // no date or correction: left out
+  // A damaged status is never approved unseen, and Postgres can't store a NUL: both out.
+  {
+    original: "Stew",
+    corrected: "Tagine",
+    createdAt: "2026-10-02T09:00:00.000Z",
+    status: "Pending",
+  },
+  { original: "Rice", corrected: "Couscous\u0000", createdAt: "2026-10-03T09:00:00.000Z" },
 ];
 
 describe("importing corrections from the old JSON file", () => {
@@ -33,7 +41,7 @@ describe("importing corrections from the old JSON file", () => {
     expect(await importCorrections(await db(), fromFile)).toEqual({
       added: 2,
       skipped: 0,
-      invalid: 1,
+      invalid: 3,
     });
     const rows = await (await db()).select().from(corrections).orderBy(corrections.createdAt);
     expect(rows.map((r) => [r.original, r.corrected, r.status, r.createdAt.toISOString()])).toEqual(
@@ -50,7 +58,7 @@ describe("importing corrections from the old JSON file", () => {
     expect(await importCorrections(await db(), fromFile)).toEqual({
       added: 0,
       skipped: 2,
-      invalid: 1,
+      invalid: 3,
     });
     expect(await (await db()).select().from(corrections)).toHaveLength(2);
   });

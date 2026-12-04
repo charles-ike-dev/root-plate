@@ -77,6 +77,8 @@ describe("corrections store", () => {
     expect(await addCorrection({ original: "x", corrected: "y", context: "" })).toBeNull();
   });
 
+  // PGlite runs one transaction at a time, so this checks the count, not the lock that
+  // keeps two connections from both taking the last place on real Postgres.
   it(`never lets more than ${MAX_PENDING} wait, even when they arrive at once`, async () => {
     await pending(MAX_PENDING - 1);
     const results = await Promise.all(

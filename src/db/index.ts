@@ -7,7 +7,10 @@ export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 // One connection per server process. `next dev` reloads modules on every edit, so it
 // lives on globalThis there, or each reload would open another.
-const cache = globalThis as { rootplateDb?: Promise<Db> };
+const cache = globalThis as {
+  rootplateDb?: Promise<Db>;
+  rootplateDbClose?: () => Promise<void>;
+};
 
 /** Where the database is: DATABASE_URL, or in development an embedded one in data/. */
 export function databaseUrl(): string {
@@ -51,14 +54,30 @@ async function connect(): Promise<Db> {
     ]);
     const client = new PGlite(where === "memory" ? undefined : path.resolve(where));
     const embedded = drizzle(client, { schema });
-    await migrate(embedded, { migrationsFolder: path.join(process.cwd(), "drizzle") });
+    try {
+      await migrate(embedded, { migrationsFolder: path.join(process.cwd(), "drizzle") });
+    } catch (err) {
+      // Closed before the next call tries again: never two open on one folder.
+      await client.close().catch(() => {});
+      throw err;
+    }
+    cache.rootplateDbClose = () => client.close();
     return embedded as unknown as Db;
   }
   const [{ default: postgres }, { drizzle }] = await Promise.all([
     import("postgres"),
     import("drizzle-orm/postgres-js"),
   ]);
-  return drizzle(postgres(withTls(url), { prepare: false, max: 5 }), {
-    schema,
-  }) as unknown as Db;
+  // A database that can't be reached fails in seconds, not postgres.js's default 30.
+  const client = postgres(withTls(url), { prepare: false, max: 5, connect_timeout: 5 });
+  cache.rootplateDbClose = () => client.end();
+  return drizzle(client, { schema }) as unknown as Db;
+}
+
+/** Closes the connection (scripts, so the process can end). The next db() reconnects. */
+export async function closeDb() {
+  const close = cache.rootplateDbClose;
+  cache.rootplateDb = undefined;
+  cache.rootplateDbClose = undefined;
+  await close?.();
 }

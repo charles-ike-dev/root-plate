@@ -7,7 +7,7 @@ import {
   sameFood,
   setCorrectionStatus,
 } from "@/lib/corrections";
-import { NameFixSchema, type FixResult } from "@/lib/schema";
+import { NameFixSchema, NO_CONTROL_CHARS_BUT_LINES, type FixResult } from "@/lib/schema";
 import { adminOnly } from "@/lib/admin";
 import { rateLimit } from "@/lib/rate-limit";
 import { errorResponse } from "@/lib/api-helpers";
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
 
 const PostBody = z.object({
   fixes: z.array(NameFixSchema).min(1).max(20),
-  context: z.string().max(2000).optional(),
+  context: z.string().max(2000).regex(NO_CONTROL_CHARS_BUT_LINES).optional(),
 });
 
 /** Anyone: submit corrections. They wait for admin approval before Claude sees them. */

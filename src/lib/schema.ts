@@ -58,9 +58,17 @@ export type Food = z.infer<typeof FoodSchema>;
 export type Nutrients = z.infer<typeof NutrientsSchema>;
 
 /** Names are trimmed first, so a name made only of spaces is refused. */
+/**
+ * Text people send that is stored: no control characters (Postgres refuses NUL, and none
+ * belong in a food name or a meal's description).
+ */
+export const NO_CONTROL_CHARS = /^[^\u0000-\u001f\u007f]*$/;
+/** The same for longer text, where tabs and line breaks are fine. */
+export const NO_CONTROL_CHARS_BUT_LINES = /^[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]*$/;
+
 export const NameFixSchema = z.object({
-  original: z.string().trim().min(1).max(120),
-  corrected: z.string().trim().min(1).max(120),
+  original: z.string().trim().min(1).max(120).regex(NO_CONTROL_CHARS),
+  corrected: z.string().trim().min(1).max(120).regex(NO_CONTROL_CHARS),
 });
 export type NameFix = z.infer<typeof NameFixSchema>;
 

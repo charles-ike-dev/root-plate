@@ -1,6 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { corrections } from "@/db/schema";
+import type { CorrectionStatus } from "@/lib/corrections";
+import { NO_CONTROL_CHARS, NO_CONTROL_CHARS_BUT_LINES } from "@/lib/schema";
 
 type Entry = {
   id?: unknown;
@@ -16,8 +18,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * Moves the corrections from the old data/corrections.json into the database (ROO-22),
  * as they were: same id, date and status. Entries saved before the review step existed
- * have no status and were the owner's own, so they come in approved. Safe to run again:
- * an entry already there (same id, or the same names and date) is skipped, never doubled.
+ * have no status and were the owner's own, so they come in approved. An entry already
+ * there (same id, or the same names and date) is skipped, never doubled; one deleted
+ * since would come back, so the script runs once per file.
  */
 export async function importCorrections(database: Db, entries: unknown[]) {
   let added = 0;
@@ -26,9 +29,21 @@ export async function importCorrections(database: Db, entries: unknown[]) {
   for (const raw of entries) {
     const e = (raw ?? {}) as Entry;
     const createdAt = typeof e.createdAt === "string" ? new Date(e.createdAt) : null;
+    // No status: from before the review step, the owner's own, so approved. Any other
+    // value than the two is damage, never approved unseen.
+    const status: CorrectionStatus | null =
+      e.status === undefined
+        ? "approved"
+        : e.status === "pending" || e.status === "approved"
+          ? e.status
+          : null;
     if (
       typeof e.original !== "string" ||
       typeof e.corrected !== "string" ||
+      !NO_CONTROL_CHARS.test(e.original) ||
+      !NO_CONTROL_CHARS.test(e.corrected) ||
+      (typeof e.context === "string" && !NO_CONTROL_CHARS_BUT_LINES.test(e.context)) ||
+      !status ||
       !createdAt ||
       Number.isNaN(createdAt.getTime())
     ) {
@@ -40,7 +55,7 @@ export async function importCorrections(database: Db, entries: unknown[]) {
       original: e.original,
       corrected: e.corrected,
       context: typeof e.context === "string" ? e.context : "",
-      status: e.status === "pending" ? ("pending" as const) : ("approved" as const),
+      status,
       createdAt,
     };
     // An entry without a usable id is the same one when its names and date match.
