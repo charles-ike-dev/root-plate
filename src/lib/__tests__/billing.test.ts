@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CREDIT_PACKS, CREDIT_RULES, PLANS, formatPrice } from "@/lib/billing";
+import { CREDIT_PACKS, CREDIT_RULES, PLANS, formatPrice, type CreditPack } from "@/lib/billing";
 
 // Rules the numbers must keep, whatever they are: a price change touches billing.ts only.
 describe("billing configuration", () => {
@@ -14,20 +14,41 @@ describe("billing configuration", () => {
     expect(plans.some((p) => p.monthlyPrice === null)).toBe(true); // a free plan exists
   });
 
-  it("never charges more per credit for a bigger pack", () => {
-    const bySize = [...CREDIT_PACKS].sort((a, b) => a.credits - b.credits);
-    const perCredit = bySize.map((p) => p.price / p.credits);
+  it("keys each plan by its own id", () => {
+    for (const [key, plan] of Object.entries(PLANS)) expect(plan.id).toBe(key);
+  });
+
+  it("lists packs smallest first, never charging more per credit for a bigger one", () => {
+    const sizes = CREDIT_PACKS.map((p) => p.credits);
+    expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
+    const perCredit = CREDIT_PACKS.map((p) => p.price / p.credits);
     perCredit.slice(1).forEach((v, i) => expect(v).toBeLessThanOrEqual(perCredit[i]));
     expect(new Set(CREDIT_PACKS.map((p) => p.id)).size).toBe(CREDIT_PACKS.length);
   });
 
   it("keeps every amount a whole, positive number of cents", () => {
-    const amounts = [
-      ...plans.flatMap((p) => (p.monthlyPrice === null ? [] : [p.monthlyPrice, p.yearlyPrice])),
-      ...CREDIT_PACKS.map((p) => p.price),
+    const amounts: [string, number][] = [
+      ...plans.flatMap((p): [string, number][] =>
+        p.monthlyPrice === null
+          ? []
+          : [
+              [`${p.id} monthly`, p.monthlyPrice],
+              [`${p.id} yearly`, p.yearlyPrice],
+            ],
+      ),
+      ...CREDIT_PACKS.map((p): [string, number] => [p.id, p.price]),
     ];
-    for (const n of amounts) expect(Number.isInteger(n) && n > 0).toBe(true);
+    for (const [name, cents] of amounts) {
+      expect(Number.isInteger(cents), `${name}: ${cents} is not whole cents`).toBe(true);
+      expect(cents, name).toBeGreaterThan(0);
+    }
     expect(CREDIT_RULES.perAnalysis).toBeGreaterThan(0);
+  });
+
+  it("can't be changed at run time", () => {
+    expect(Object.isFrozen(PLANS.plus)).toBe(true);
+    expect(Object.isFrozen(CREDIT_PACKS[0])).toBe(true);
+    expect(() => (CREDIT_PACKS as CreditPack[]).sort()).toThrow();
   });
 
   it("formats prices in US dollars", () => {

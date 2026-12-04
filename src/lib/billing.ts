@@ -5,7 +5,8 @@
  *
  * Today's values are the design's placeholders, used in test mode until the owner
  * confirms them (see the comment on ROO-86). Prices are in US dollars, in cents.
- * Everything here is read-only: copy a list before sorting it.
+ * Everything here is frozen (read-only in the types and at run time): copy a list
+ * before sorting it.
  */
 
 export const CURRENCY = "usd";
@@ -44,7 +45,16 @@ export type Plan = {
   | { readonly monthlyPrice: number; readonly yearlyPrice: number }
 );
 
-export const PLANS: Readonly<Record<PlanId, Plan>> = {
+/** Freezes a value and everything in it, so no request can change prices for the next. */
+function frozen<T>(value: T): T {
+  if (value && typeof value === "object") {
+    for (const v of Object.values(value)) frozen(v);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+export const PLANS: Readonly<Record<PlanId, Plan>> = frozen({
   free: {
     id: "free",
     name: "Free",
@@ -61,18 +71,18 @@ export const PLANS: Readonly<Record<PlanId, Plan>> = {
     yearlyPrice: 4990,
     historyLimit: null,
   },
-};
+});
 
 export type CreditPack = { readonly id: string; readonly credits: number; readonly price: number };
 
 /** One-off credit packs, in cents, smallest first. */
-export const CREDIT_PACKS: readonly CreditPack[] = [
+export const CREDIT_PACKS: readonly CreditPack[] = frozen([
   { id: "pack-20", credits: 20, price: 299 },
   { id: "pack-50", credits: 50, price: 599 },
   { id: "pack-120", credits: 120, price: 1199 },
-];
+]);
 
-export const CREDIT_RULES = {
+export const CREDIT_RULES = frozen({
   /** Credits one analysis costs. */
   perAnalysis: 1,
   /** Sending a corrected food name costs nothing. */
@@ -89,7 +99,7 @@ export const CREDIT_RULES = {
   packCreditsExpire: false,
   /** A guest (no account) gets one free analysis per device (ticket 38). */
   guestFreeAnalyses: 1,
-} as const;
+} as const);
 
 /** A price in cents as people read it: 499 → "$4.99". */
 export function formatPrice(cents: number): string {
