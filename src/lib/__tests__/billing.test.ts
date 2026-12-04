@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { CREDIT_PACKS, CREDIT_RULES, PLANS, formatPrice, type CreditPack } from "@/lib/billing";
+import {
+  CREDIT_PACKS,
+  CREDIT_RULES,
+  CRYPTO_CURRENCIES,
+  PLANS,
+  PROVIDERS,
+  formatPrice,
+  type CreditPack,
+} from "@/lib/billing";
 
 // Rules the numbers must keep, whatever they are: a price change touches billing.ts only.
 describe("billing configuration", () => {
@@ -57,7 +65,8 @@ describe("billing configuration", () => {
   });
 
   it("can't be changed at run time", () => {
-    for (const value of [PLANS, ...plans, CREDIT_PACKS, ...CREDIT_PACKS, CREDIT_RULES]) {
+    const config = [PLANS, ...plans, CREDIT_PACKS, ...CREDIT_PACKS, CREDIT_RULES, PROVIDERS];
+    for (const value of [...config, CRYPTO_CURRENCIES]) {
       expect(Object.isFrozen(value)).toBe(true);
     }
     expect(() => (CREDIT_PACKS as CreditPack[]).sort()).toThrow();
@@ -68,5 +77,7 @@ describe("billing configuration", () => {
     expect(formatPrice(4990)).toBe("$49.90");
     expect(() => formatPrice(499 * 0.85)).toThrow(RangeError);
     expect(() => formatPrice(-499)).toThrow(RangeError);
+    expect(() => formatPrice(2 ** 53)).toThrow(RangeError);
+    expect(formatPrice(-0)).toBe("$0.00");
   });
 });

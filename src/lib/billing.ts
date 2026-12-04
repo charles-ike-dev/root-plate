@@ -22,14 +22,17 @@ export const CURRENCY = "usd";
  * enabling it (recurring PayPal payments especially): confirm it on the account before
  * the checkout tickets (48, 49) offer it.
  */
-export const PROVIDERS = {
+export const PROVIDERS = frozen({
   card: "stripe",
   paypal: "stripe",
   crypto: "coingate",
-} as const;
+} as const);
+
+/** False until PayPal is confirmed on the Stripe account: checkout hides it till then. */
+export const PAYPAL_READY = false;
 
 /** The cryptocurrencies a crypto payment can use. */
-export const CRYPTO_CURRENCIES = ["BTC", "ETH", "USDC"] as const;
+export const CRYPTO_CURRENCIES = frozen(["BTC", "ETH", "USDC"] as const);
 
 export type PlanId = "free" | "plus";
 
@@ -115,6 +118,6 @@ const priceFormat = new Intl.NumberFormat("en-US", { style: "currency", currency
  * negative amount throws rather than showing a price no one will be charged.
  */
 export function formatPrice(cents: number): string {
-  if (!Number.isInteger(cents) || cents < 0) throw new RangeError(`Not a price: ${cents}`);
-  return priceFormat.format(cents / 100);
+  if (!Number.isSafeInteger(cents) || cents < 0) throw new RangeError(`Not a price: ${cents}`);
+  return priceFormat.format((cents + 0) / 100); // + 0 turns -0 into 0, never "-$0.00"
 }
