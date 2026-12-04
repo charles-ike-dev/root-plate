@@ -33,6 +33,11 @@ describe("legal texts", () => {
       if (draft) expect(() => legal.legalText(page(href))).toThrow(/values to fill in/);
       else expect(legal.legalText(page(href)).body).not.toBe("");
     }
+    // A mistyped address says so, rather than blaming the text.
+    vi.stubEnv("NEXT_PUBLIC_SUPPORT_EMAIL", "support@rootplate");
+    vi.resetModules();
+    const mistyped = await import("@/lib/legal");
+    expect(() => mistyped.legalText("privacy")).toThrow(/isn't an email address/);
   });
 
   it("drops editor's notes, a byte-order mark and CRLF line ends", () => {
@@ -92,7 +97,12 @@ describe("legal texts", () => {
     ]) {
       expect(at("1 May 2027", done), done).toBe(false);
     }
-    for (const left of ["Refunds within [X] days.", "[Company name]: registered in England"]) {
+    expect(at("TBC", "Done.")).toBe(true);
+    for (const left of [
+      "Refunds within [X] days.",
+      "[Company name]: registered in England",
+      "Registered as [Company name][Company number].",
+    ]) {
       expect(at("1 May 2027", left), left).toBe(true);
     }
   });

@@ -84,7 +84,7 @@ src/
     api-client.ts      Typed browser client for the API routes
     portions.ts        Portion maths for the results
 public/                App icons
-data/                  corrections.json and ai-usage.jsonl, created at runtime (gitignored)
+data/                  corrections.json and ai-usage/ (a file per day), created at runtime (gitignored)
 ```
 
 ## The flow
@@ -114,7 +114,7 @@ New corrections are saved as **pending** and are not shown to Claude until an ad
 
 ## AI cost
 
-Every AI call is recorded with its tokens and cost: one line in `data/ai-usage.jsonl` and one `[ai]` line in the server log (on hosts that don't keep local files, the log is the copy that lasts). Each call carries the meal it belongs to (the flow's id) and a visitor key that is hashed, never the address. Prices are in `src/lib/ai-usage.ts`; check them against Anthropic's price list when adding a model.
+Every AI call is recorded with its tokens and cost: one line in `data/ai-usage/<UTC date>.jsonl` (kept 90 days) and one `[ai]` line in the server log (on hosts that don't keep local files, the log is the copy that lasts). Each call carries the meal it belongs to (the flow's id) and a visitor key that is hashed, never the address. Prices are in `src/lib/ai-usage.ts`; check them against Anthropic's price list when adding a model.
 
 - **The report:** `curl -H "x-admin-token: $ADMIN_TOKEN" http://localhost:3000/api/usage` gives the average and worst-case cost of one meal, and per step the average, the largest cost, the largest output (to set `max_tokens` against) and the tokens read from the prompt cache.
 - **One meal:** add `?meal=<id>` for that meal's calls and total. Meal ids come from the browser, so treat the meal figures as a guide: a visitor could reuse an id, and a duplicated browser tab keeps its meal's id. When a model declines and the fallback answers, both attempts are counted, each at its own model's price.

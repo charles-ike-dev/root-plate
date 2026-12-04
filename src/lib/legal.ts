@@ -27,7 +27,12 @@ export function legalText(page: LegalPage): LegalText {
   const file = path.join(process.cwd(), "src", "content", "legal", `${page}.md`);
   const text = parseLegal(readFileSync(file, "utf8"));
   if (LEGAL_PAGES_READY && isDraft(text)) {
-    throw new Error(`src/content/legal/${page}.md still has values to fill in`);
+    const rejected = process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() && !SUPPORT_EMAIL;
+    throw new Error(
+      rejected
+        ? "NEXT_PUBLIC_SUPPORT_EMAIL is set but isn't an email address"
+        : `src/content/legal/${page}.md still has values to fill in`,
+    );
   }
   return text;
 }
@@ -57,13 +62,13 @@ export function parseLegal(raw: string): LegalText {
 }
 
 /**
- * Whether a text still has something to fill in: a DRAFT date, a {{value}} (including an
+ * Whether a text still has something to fill in: a date that isn't one, a {{value}} (an
  * app value that isn't set), [bracketed text] (not a link, footnote or checkbox), or an
  * editor's note left unclosed.
  */
 export function isDraft({ lastUpdated, body }: LegalText): boolean {
   return (
-    /^draft$/i.test(lastUpdated) ||
+    Number.isNaN(Date.parse(lastUpdated)) || // DRAFT, TBC…: not a date yet
     body.includes("{{") ||
     body.includes("<!--") ||
     /\[[^\]]*\]/.test(withoutMarkdownBrackets(body))
@@ -77,10 +82,16 @@ function withoutMarkdownBrackets(body: string) {
   const definition =
     /^ {0,3}\[([^\]^][^\]]*)\]:[ \t]*(?:<[^>]*>|\S+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/gm;
   const defined = new Set([...body.matchAll(definition)].map((m) => label(m[1])));
-  return body
-    .replace(definition, "")
-    .replace(/^(\s*(?:[-*+]|\d+\.)\s+)\[[ xX]\]/gm, "$1") // - [ ] a task list item
-    .replace(/\[\^[^\]]*\]/g, "") // a footnote[^1], and its [^1]: text
-    .replace(/\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])/g, "") // [a link](…), [a link][ref]
-    .replace(/\[([^\]]*)\]/g, (m, text: string) => (defined.has(label(text)) ? "" : m)); // [ref]
+  return (
+    body
+      .replace(definition, "")
+      .replace(/^(\s*(?:[-*+]|\d+\.)\s+)\[[ xX]\]/gm, "$1") // - [ ] a task list item
+      .replace(/\[\^[^\]]*\]/g, "") // a footnote[^1], and its [^1]: text
+      .replace(/\[[^\]]*\]\([^)]*\)/g, "") // [a link](…)
+      // [a link][ref], [ref][] and [ref], when ref is defined (else Markdown shows the brackets)
+      .replace(/\[([^\]]*)\]\[([^\]]*)\]/g, (m, text: string, ref: string) =>
+        defined.has(label(ref || text)) ? "" : m,
+      )
+      .replace(/\[([^\]]*)\]/g, (m, text: string) => (defined.has(label(text)) ? "" : m))
+  );
 }

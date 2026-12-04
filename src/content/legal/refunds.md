@@ -6,7 +6,8 @@ lastUpdated: DRAFT
 <!--
 DRAFT for the owner to complete and have checked by a legal professional (ROO-113 · 06).
 Not shown anywhere until the legal pages ship (ROO-112 · 57) and LEGAL_PAGES_READY is on.
-Fill in every {{…}} value before launch (see privacy.md).
+Set the date before launch; leave {{SUPPORT_EMAIL}} as it is:
+the app fills it in (see privacy.md).
 -->
 
 We want you to be happy with Rootplate. This policy explains when you can get your money back. It doesn't affect your legal rights as a consumer. Payments made in crypto follow the crypto section below instead.
