@@ -54,6 +54,8 @@ describe("legal texts", () => {
     const text = parseLegal("---\nlastUpdated:1 May 2027 \n  title :  Terms\n---\nHi");
     expect(text).toEqual({ title: "Terms", lastUpdated: "1 May 2027", body: "Hi" });
     expect(() => parseLegal("---\ntitle: Terms\n---\nHi")).toThrow(/front matter/);
+    const quoted = parseLegal("---\ntitle: \"Terms\"\nlastUpdated: '1 May 2027'\n---\nHi");
+    expect(quoted).toEqual({ title: "Terms", lastUpdated: "1 May 2027", body: "Hi" });
   });
 
   it("fills in the app's own values, and leaves the owner's for them", () => {

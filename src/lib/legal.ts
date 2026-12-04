@@ -45,7 +45,8 @@ export function parseLegal(raw: string): LegalText {
   const fields = new Map(
     (head?.[1] ?? "").split("\n").flatMap((line) => {
       const m = line.match(/^\s*(\w+)\s*:\s*(.*?)\s*$/);
-      return m ? [[m[1], m[2]] as const] : [];
+      // A YAML value may be quoted: title: "Terms"
+      return m ? [[m[1], m[2].replace(/^(["'])(.*)\1$/, "$2")] as const] : [];
     }),
   );
   const title = fields.get("title");
