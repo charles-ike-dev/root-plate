@@ -1,0 +1,15 @@
+# A local Postgres for development: `docker compose up -d db`, then `npm run db:setup`.
+# It matches .env.example's local DATABASE_URL. Production uses Supabase (README: Database).
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: rootplate
+    ports:
+      - "5432:5432"
+    volumes:
+      - rootplate-db:/var/lib/postgresql/data
+volumes:
+  rootplate-db:

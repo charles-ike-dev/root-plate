@@ -1,0 +1,111 @@
+import { PGlite } from "@electric-sql/pglite";
+import { eq, is } from "drizzle-orm";
+import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
+import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PLANS, PROVIDERS } from "@/lib/billing";
+import * as schema from "@/db/schema";
+import { SAMPLE_EMAIL, seed } from "@/db/seed";
+
+// The real migrations in drizzle/, applied to an empty Postgres running in this process
+// (PGlite), so `npm run db:migrate` is checked without a database server or a URL.
+describe("database migrations", () => {
+  let client: PGlite;
+  let db: PgliteDatabase<typeof schema>;
+
+  beforeAll(async () => {
+    client = new PGlite();
+    db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: "drizzle" });
+  }, 60_000);
+
+  afterAll(() => client.close());
+
+  const names = async (query: string) =>
+    (await client.query<{ name: string }>(query)).rows.map((r) => r.name);
+
+  it("build every table from an empty database, all with Row Level Security on", async () => {
+    const expected = [
+      "corrections",
+      "credit_ledger",
+      "meals",
+      "payments",
+      "share_links",
+      "subscriptions",
+      "users",
+    ];
+    expect(
+      await names(
+        "select table_name as name from information_schema.tables where table_schema = 'public' order by 1",
+      ),
+    ).toEqual(expected);
+    expect(
+      await names(
+        "select relname as name from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and relrowsecurity order by 1",
+      ),
+    ).toEqual(expected);
+  });
+
+  it("matches the schema in code: no change is left without its migration", async () => {
+    const tables = Object.values(schema).filter((v) => is(v, PgTable));
+    expect(tables).toHaveLength(7);
+    for (const table of tables) {
+      const { name, columns } = getTableConfig(table);
+      const inDb = await names(
+        `select column_name as name from information_schema.columns where table_schema = 'public' and table_name = '${name}' order by 1`,
+      );
+      expect(inDb, `${name}: run npm run db:generate`).toEqual(columns.map((c) => c.name).sort());
+    }
+  });
+
+  it("keeps a saved meal with its person, and payments after the account goes", async () => {
+    const [user] = await db
+      .insert(schema.users)
+      .values({ email: "Sample@Example.com" })
+      .returning();
+    // One account per address, whatever its case.
+    await expect(db.insert(schema.users).values({ email: "sample@example.com" })).rejects.toThrow();
+    const analysis = { notFood: false } as schema.Meal["analysis"];
+    await db.insert(schema.meals).values({
+      userId: user.id,
+      analysis,
+      name: "Harira",
+      caloriesLow: 280,
+      caloriesHigh: 360,
+      healthScore: 8,
+    });
+    const [payment] = await db
+      .insert(schema.payments)
+      .values({
+        userId: user.id,
+        provider: "stripe",
+        providerPaymentId: "pi_1",
+        kind: "pack",
+        amount: 299,
+      })
+      .returning();
+
+    await db.delete(schema.users).where(eq(schema.users.id, user.id));
+    expect(await db.select().from(schema.meals)).toEqual([]);
+    const [kept] = await db.select().from(schema.payments);
+    expect(kept).toMatchObject({ id: payment.id, userId: null, amount: 299 });
+  });
+
+  it("seeds sample data once, however often the seed runs", async () => {
+    await seed(db);
+    await seed(db);
+    const [user] = await db.select().from(schema.users).where(eq(schema.users.email, SAMPLE_EMAIL));
+    const meals = await db.select().from(schema.meals).where(eq(schema.meals.userId, user.id));
+    expect(meals).toHaveLength(1);
+    expect(meals[0].analysis.foods[0].name).toBe("Harira"); // the JSON comes back whole
+    expect(await db.select().from(schema.corrections)).toHaveLength(2);
+  });
+
+  it("uses billing.ts's plans and providers", () => {
+    expect([...schema.planId.enumValues].sort()).toEqual(Object.keys(PLANS).sort());
+    expect([...schema.paymentProvider.enumValues].sort()).toEqual(
+      [...new Set(Object.values(PROVIDERS))].sort(),
+    );
+  });
+});

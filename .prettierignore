@@ -2,3 +2,5 @@ package-lock.json
 .next
 next-env.d.ts
 public
+# Written by drizzle-kit (npm run db:generate); reformatting them would only churn
+drizzle/
