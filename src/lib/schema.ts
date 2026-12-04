@@ -92,18 +92,24 @@ export const FOOD_NAME_MAX = 80;
 const NOT_NAME = /[^\p{L}\p{M}\p{N}\u200c\u200d '’&,.()/+-]+/gu;
 
 /**
- * A food name as stored and sent to the AI: any kind of space made a plain one (so
- * words never join), hidden and other characters removed, and kept to `max` characters.
+ * A food name as stored and sent to the AI: any kind of space made a plain one and any
+ * dash a plain one, other punctuation and symbols turned into spaces (so words never
+ * join), characters that show nothing removed (but the joiners some scripts need between
+ * letters), and kept to `max` characters. A name with no letter or digit left is "".
  */
-export const cleanFoodName = (s: string, max = FOOD_NAME_MAX) =>
-  cutTo(
+export const cleanFoodName = (s: string, max = FOOD_NAME_MAX) => {
+  const name = cutTo(
     max,
     stripControl(s.replace(/\s+/g, " "))
-      .replace(NOT_NAME, "")
+      .replace(/(?![\u200c\u200d])\p{Default_Ignorable_Code_Point}/gu, "")
+      .replace(/\p{Pd}/gu, "-")
+      .replace(NOT_NAME, " ")
       .replace(/(?<![\p{L}\p{M}])[\u200c\u200d]+|[\u200c\u200d]+(?![\p{L}\p{M}])/gu, "")
       .replace(/ +/g, " ")
       .trim(),
   ).trim();
+  return /[\p{L}\p{N}]/u.test(name) ? name : "";
+};
 
 /** The first `max` characters, counted by code point (never half a surrogate pair). */
 const cutTo = (max: number, s: string) => Array.from(s).slice(0, max).join("");

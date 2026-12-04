@@ -5,9 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The smallest JPEG the metadata stripper follows: SOI, a scan holding n, EOI. */
 const tinyJpeg = (n: number) => [0xff, 0xd8, 0xff, 0xda, 0, 2, n, 0xff, 0xd9];
-/** The smallest PNG it follows: the signature and an IEND chunk. */
+/** The smallest PNG it follows: the signature, an IDAT and an IEND chunk. */
 const tinyPng = [
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0, 0, 0, 0,
+  ...[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+  ...[0, 0, 0, 0, 0x49, 0x44, 0x41, 0x54, 0, 0, 0, 0], // an empty IDAT
+  ...[0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0, 0, 0, 0], // IEND
 ];
 
 const USER = "11111111-1111-4111-8111-111111111111";

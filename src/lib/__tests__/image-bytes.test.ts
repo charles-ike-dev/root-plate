@@ -157,6 +157,13 @@ describe("removing location and camera data", () => {
     );
   });
 
+  it("gives nothing for an image with no picture left", () => {
+    const riff = bytes("RIFF", le32(4), "WEBP"); // only a header
+    expect(stripImageMetadata(riff, "image/webp")).toBeNull();
+    const png = bytes([0x89], "PNG", [0x0d, 0x0a, 0x1a, 0x0a], be32(0), "IEND", [0, 0, 0, 0]);
+    expect(stripImageMetadata(png, "image/png")).toBeNull();
+  });
+
   it("gives nothing for bytes it can't follow, so the photo is refused", () => {
     expect(stripImageMetadata(bytes([0xff, 0xd8, 0x12, 0x34]), "image/jpeg")).toBeNull();
     // A JPEG cut short before its end, with GPS in it.

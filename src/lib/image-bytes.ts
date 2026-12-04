@@ -191,7 +191,13 @@ function stripPng(b: Uint8Array): Uint8Array {
     if (end > b.length) throw new Error("Bad PNG chunk length");
     if (PNG_CHUNKS.has(type)) keep.push(b.subarray(i, end));
     i = end;
-    if (type === "IEND") return concat(keep);
+    if (type === "IEND") {
+      // No picture left (no IDAT): not an image to pass on.
+      if (!keep.some((k) => String.fromCharCode(...k.subarray(4, 8)) === "IDAT")) {
+        throw new Error("PNG without image data");
+      }
+      return concat(keep);
+    }
   }
   throw new Error("PNG without its end");
 }
@@ -219,6 +225,10 @@ function stripWebp(b: Uint8Array): Uint8Array {
     if (type === "VP8X") chunk[8] &= ~(0x08 | 0x04); // the EXIF and XMP flags
     if (WEBP_CHUNKS.has(type)) keep.push(chunk);
     i = end;
+  }
+  const picture = ["VP8 ", "VP8L", "ANMF"];
+  if (!keep.some((k) => picture.includes(String.fromCharCode(...k.subarray(0, 4))))) {
+    throw new Error("WebP without image data"); // no picture left: not an image to pass on
   }
   const body = concat(keep);
   const header = b.slice(0, 12);
