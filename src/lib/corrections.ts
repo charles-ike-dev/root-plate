@@ -59,8 +59,10 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
  */
 async function limited<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
   return (await db()).transaction(async (tx) => {
-    await tx.execute(sql`set local statement_timeout = '5s'`);
-    await tx.execute(sql`set local lock_timeout = '5s'`);
+    // Both limits in one round trip (true: for this transaction only).
+    await tx.execute(
+      sql`select set_config('statement_timeout', '5s', true), set_config('lock_timeout', '5s', true)`,
+    );
     return work(tx);
   });
 }

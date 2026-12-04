@@ -503,6 +503,16 @@ describe("/api/corrections", () => {
     expect((await saved()).map((c) => [c.original, c.corrected])).toEqual([["Soup", "Harira"]]);
   });
 
+  it("strips hidden direction characters, but keeps the joiners some scripts need", async () => {
+    // U+202E would show "ariraH" reversed on the admin page; U+200C is part of Persian words.
+    const res = await submit([
+      { original: "Soup", corrected: "\u202EHarira" },
+      { original: "Bread", corrected: "nan\u200Cbarbari" },
+    ]);
+    expect(await res.json()).toEqual({ saved: 2, results: ["saved", "saved"] });
+    expect((await saved()).map((c) => c.corrected).sort()).toEqual(["Harira", "nan\u200Cbarbari"]);
+  });
+
   it("refuses a name that was only control characters", async () => {
     const res = await submit([{ original: "Soup", corrected: "\u0000" }]);
     expect(res.status).toBe(400);

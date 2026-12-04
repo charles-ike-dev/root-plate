@@ -81,6 +81,10 @@ describe("database URLs", () => {
     expect(describeDatabase(older)).not.toBe(describeDatabase(older.replace("%3DA", "%3DB")));
     // One folder, however it's written.
     expect(describeDatabase("pglite:data/pglite")).toBe(describeDatabase("pglite:./data/pglite/"));
+    // One server, however its host and port are written.
+    expect(describeDatabase("postgres://u@LocalHost/db")).toBe(
+      describeDatabase("postgres://u@localhost:5432/db"),
+    );
   });
 
   it("requires TLS for any database elsewhere, unless the URL says otherwise", () => {

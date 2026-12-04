@@ -93,15 +93,18 @@ export function withTls(url: string): string {
 export function describeDatabase(url: string): string {
   if (url.startsWith("pglite:")) {
     const where = url.slice("pglite:".length);
-    return where === "memory"
-      ? "the embedded database in memory"
-      : `the embedded database at ${path.resolve(where)}`;
+    if (where === "memory") return "the embedded database in memory";
+    // Windows paths ignore case, and shells disagree on the drive letter's ("e:" or "E:").
+    const folder = path.resolve(where);
+    return `the embedded database at ${process.platform === "win32" ? folder.toLowerCase() : folder}`;
   }
   const rest = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
   const at = rest.lastIndexOf("@");
   const user = at === -1 ? "" : rest.slice(0, at).split(":")[0];
   const afterAt = rest.slice(at + 1);
-  const host = afterAt.split(/[/?]/)[0];
+  // Host names ignore case, and no port means Postgres's 5432: one name for one database.
+  const authority = afterAt.split(/[/?]/)[0].toLowerCase();
+  const host = /:\d+$/.test(authority) ? authority : `${authority}:5432`;
   const name = afterAt.includes("/") ? afterAt.slice(afterAt.indexOf("/") + 1).split("?")[0] : "";
   // Supabase's older form names the project in the query instead: options=project=<ref>.
   const options = afterAt.match(/[?&]options=([^&#]*)/)?.[1];

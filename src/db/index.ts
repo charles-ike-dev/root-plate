@@ -81,7 +81,15 @@ async function connect(): Promise<Connection> {
     import("drizzle-orm/postgres-js"),
   ]);
   // A database that can't be reached fails in seconds, not postgres.js's default 30.
-  const client = postgres(withTls(url), { prepare: false, max: 5, connect_timeout: 5 });
+  // Idle connections close after 20 s and every one is renewed after 30 min, so a
+  // serverless instance waking up never queries a socket the pooler has dropped.
+  const client = postgres(withTls(url), {
+    prepare: false,
+    max: 5,
+    connect_timeout: 5,
+    idle_timeout: 20,
+    max_lifetime: 30 * 60,
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     // postgres.js connects lazily: ask now, so a wrong or unreachable URL shows at once,
