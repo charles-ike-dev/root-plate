@@ -9,6 +9,8 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/London",
 });
 
-export function formatDate(date: Date | string): string {
-  return dateFormat.format(typeof date === "string" ? new Date(date) : date);
+/** A date, or "" for a missing or unreadable one (a hand-edited file mustn't crash a page). */
+export function formatDate(date: Date | string | null | undefined): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  return d && !Number.isNaN(d.getTime()) ? dateFormat.format(d) : "";
 }

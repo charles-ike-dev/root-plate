@@ -61,7 +61,7 @@ export const QUESTIONS: Question[] = [
       "Rice",
       "Bread",
       "Pasta or noodles",
-      "Potatoes or fries",
+      "Potatoes or chips",
       "Couscous",
       "Oats or cereal",
       NONE,
@@ -131,7 +131,7 @@ export const QUESTIONS: Question[] = [
     prompt: "Did you have a drink with it?",
     label: "Drink",
     kind: "multi",
-    options: ["Water", "Tea", "Coffee", "Juice", "Soda", "Milk", NONE],
+    options: ["Water", "Tea", "Coffee", "Juice", "Fizzy drink", "Milk", NONE],
     allowOther: true,
   },
   {

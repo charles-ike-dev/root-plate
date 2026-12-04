@@ -7,4 +7,8 @@ describe("dates, the UK way", () => {
     // 23:30 UTC on 30 June is already 1 July in London (summer time).
     expect(formatDate(new Date("2026-06-30T23:30:00Z"))).toBe("1 July 2026");
   });
+
+  it("is empty for a missing or unreadable date, never today's or a crash", () => {
+    for (const bad of ["", "not a date", undefined, null]) expect(formatDate(bad)).toBe("");
+  });
 });

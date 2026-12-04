@@ -128,8 +128,9 @@ describe("flow storage", () => {
       key === "description" && typeof value === "string" ? undefined : value,
     );
     const fingerprint = createHash("sha256").update(shape).digest("hex").slice(0, 16);
+    // Version 4: the same shape, but question options were renamed to UK English (ROO-10).
     expect({ version: FLOW_VERSION, fingerprint }).toEqual({
-      version: 3,
+      version: 4,
       fingerprint: "b89c68a462193f06",
     });
   });
