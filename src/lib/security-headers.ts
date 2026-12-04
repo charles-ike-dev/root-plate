@@ -24,9 +24,23 @@ const THIRD_PARTY = {
   script: [] as string[],
   connect: [] as string[],
   frame: [] as string[],
-  img: [] as string[],
+  // Saved meals' photos: signed links to Supabase Storage (ROO-24, lib/photo-storage.ts).
+  img: [photoOrigin()],
   formAction: [] as string[],
 };
+
+/**
+ * Where saved meals' photos load from: SUPABASE_URL's origin when the app is built with
+ * it (the policy is fixed at build time), else any Supabase project. Images only, and
+ * each link is signed and expires.
+ */
+function photoOrigin(): string {
+  try {
+    const u = new URL(process.env.SUPABASE_URL?.trim() ?? "");
+    if (u.protocol === "https:" || u.protocol === "http:") return u.origin;
+  } catch {}
+  return "https://*.supabase.co";
+}
 
 const list = (...sources: string[]) => sources.filter(Boolean).join(" ");
 

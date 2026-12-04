@@ -3,6 +3,7 @@ import path from "path";
 import { databaseUrl } from "@/db";
 import { describeDatabase } from "@/db/url";
 import { adminKeyProblem } from "./admin";
+import { photoLinkProblem, photoStorageProblem } from "./photo-storage";
 
 /**
  * Corrections used to live in data/corrections.json (before ROO-22). One that was never
@@ -46,6 +47,24 @@ export function checkDatabase() {
     );
     process.exit(1);
   }
+}
+
+/**
+ * In production the server refuses to start without photo storage (ROO-24), as it does
+ * without a database, rather than fail on the first saved meal. A SUPABASE_URL the
+ * Content Security Policy won't show photos from is only warned about.
+ */
+export function checkPhotoStorage() {
+  const problem = photoStorageProblem();
+  if (problem && process.env.NODE_ENV !== "production") {
+    // Development: say so and keep going (saving a photo fails with the same reason).
+    console.warn(`[photos] ${problem} (see .env.example).`);
+  } else if (problem) {
+    console.error(`[photos] Not starting: ${problem} (see .env.example).`);
+    process.exit(1);
+  }
+  const links = photoLinkProblem();
+  if (links) console.warn(`[photos] ${links}`);
 }
 
 /**
