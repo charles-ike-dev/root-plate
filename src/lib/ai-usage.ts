@@ -203,14 +203,15 @@ const PRUNE_BATCH = 5000;
  */
 export async function pruneUsage() {
   const since = keptSince();
-  // Side by side: the old files never depend on the database, and each failure is kept.
-  const results = await Promise.allSettled([
+  // Side by side: the old files never depend on the database. A file problem is logged
+  // on its own (once) and doesn't count as a failed prune, which retries the rows.
+  const [rows] = await Promise.allSettled([
     pruneRows(since),
-    pruneOldFiles(since.toISOString().slice(0, 10)),
+    pruneOldFiles(since.toISOString().slice(0, 10)).catch((err: unknown) =>
+      warnOnce("old files", "[ai] Could not delete old usage files in data/ai-usage:", err),
+    ),
   ]);
-  const errors = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
-  if (errors.length === 1) throw errors[0];
-  if (errors.length) throw new AggregateError(errors, "Could not prune usage rows or old files");
+  if (rows.status === "rejected") throw rows.reason;
 }
 
 async function pruneRows(since: Date) {
@@ -251,7 +252,12 @@ async function pruneOldFiles(firstKeptDay: string) {
   const old = names.filter((n) => (n.match(OLD_DAY_FILE)?.[1] ?? firstKeptDay) < firstKeptDay);
   const files = [...old.map((n) => path.join(days, n)), path.join(data, "ai-usage.jsonl")];
   // Every file is tried (one held open by an editor mustn't keep the others).
-  const results = await Promise.allSettled(files.map((f) => fs.unlink(f)));
+  const results = await Promise.allSettled(
+    files.map(async (f) => {
+      await fs.unlink(f);
+      console.info(`[ai] Deleted ${f}: older than ${USAGE_KEEP_DAYS} days.`);
+    }),
+  );
   const errors = results.flatMap((r) =>
     r.status === "rejected" && (r.reason as NodeJS.ErrnoException).code !== "ENOENT"
       ? [r.reason]
@@ -303,8 +309,39 @@ export function pruneSoon() {
   );
 }
 
-const SAVE_WAIT_MS = 5_000;
+// Longer than a statement may take (5 s, db/limited.ts) plus getting a connection and
+// committing, so a save that's still working is waited for.
+const SAVE_WAIT_MS = 15_000;
 const PRUNE_WAIT_MS = 30_000;
+
+/**
+ * Saves run at most MAX_SAVES_AT_ONCE at a time; the rest wait their turn. A database
+ * that stops answering (no error, so no pause) can then hold only that many connections,
+ * never the whole pool the rate-limit checks share. Past MAX_WAITING_SAVES waiting, a
+ * record is skipped (its [ai] log line is its copy), logged.
+ */
+const MAX_SAVES_AT_ONCE = 2;
+const MAX_WAITING_SAVES = 100;
+let savesUnderWay = 0;
+const waitingSaves: (() => void)[] = [];
+
+/** Runs `save` when a place is free; false if too many are already waiting. */
+function queueSave(save: () => Promise<void>): Promise<void> | false {
+  if (savesUnderWay >= MAX_SAVES_AT_ONCE && waitingSaves.length >= MAX_WAITING_SAVES) {
+    return false;
+  }
+  const turn =
+    savesUnderWay < MAX_SAVES_AT_ONCE
+      ? Promise.resolve()
+      : new Promise<void>((go) => waitingSaves.push(go));
+  if (savesUnderWay < MAX_SAVES_AT_ONCE) savesUnderWay++;
+  return turn.then(save).finally(() => {
+    const next = waitingSaves.shift();
+    if (next)
+      next(); // the place passes straight to the next save
+    else savesUnderWay--;
+  });
+}
 
 // After a connection error or a timeout, records aren't saved for a while (each is still
 // in its [ai] log line): an unreachable or overloaded database would otherwise hold an
@@ -367,28 +404,41 @@ export async function recordUsage(entry: {
     pruneSoon();
     return record; // the [ai] log line above is this record's copy
   }
-  const saving = limited((tx) =>
-    tx.insert(aiUsage).values({
-      at: new Date(record.at),
-      step: record.step,
-      model: record.model,
-      attempts: record.attempts,
-      billedAttempts: billed.length,
-      stopReason: record.stopReason ?? null,
-      mealId: record.mealId,
-      visitor: record.visitor,
-      inputTokens: record.inputTokens,
-      outputTokens: record.outputTokens,
-      maxAttemptOutputTokens: record.maxAttemptOutputTokens ?? 0,
-      cacheWriteTokens: record.cacheWriteTokens,
-      cacheReadTokens: record.cacheReadTokens,
-      costUsd: record.costUsd,
-    }),
-  ).then(
+  const insert = () =>
+    limited((tx) =>
+      tx.insert(aiUsage).values({
+        at: new Date(record.at),
+        step: record.step,
+        model: record.model,
+        attempts: record.attempts,
+        billedAttempts: billed.length,
+        stopReason: record.stopReason ?? null,
+        mealId: record.mealId,
+        visitor: record.visitor,
+        inputTokens: record.inputTokens,
+        outputTokens: record.outputTokens,
+        maxAttemptOutputTokens: record.maxAttemptOutputTokens ?? 0,
+        cacheWriteTokens: record.cacheWriteTokens,
+        cacheReadTokens: record.cacheReadTokens,
+        costUsd: record.costUsd,
+      }),
+    ).then(() => undefined);
+  const queued = queueSave(insert);
+  if (!queued) {
+    warnOnce(
+      "queue",
+      `[ai] Over ${MAX_WAITING_SAVES} usage records waiting for the database: skipping ` +
+        "some (the [ai] log lines have them; the cost report will be short by those calls).",
+    );
+    pruneSoon();
+    return record;
+  }
+  const saving = queued.then(
     // Saving works again: the next failure or pause is logged again.
     () => {
       warned.delete("save");
       warned.delete("pause");
+      warned.delete("queue");
     },
     (err: unknown) => {
       // Unreachable or overloaded: pause, so inserts don't take the connections every

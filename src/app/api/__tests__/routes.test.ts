@@ -793,6 +793,17 @@ describe("AI cost", () => {
     expect(await readUsage()).toEqual([]);
   });
 
+  it("saves every record of a burst, a few at a time", async () => {
+    const { recordUsage } = await import("@/lib/ai-usage");
+    const response = { model: "claude-opus-5-5", usage: { input_tokens: 1, output_tokens: 1 } };
+    await Promise.all(
+      ["a", "b", "c", "d", "e"].map((mealId) =>
+        recordUsage({ step: "analyze", response, mealId, visitor: "v" }),
+      ),
+    );
+    expect((await records()).map((r) => r.mealId).sort()).toEqual(["a", "b", "c", "d", "e"]);
+  });
+
   it("writes nothing to local disk (a serverless host keeps none)", async () => {
     aiReturns(analysis);
     const { analyze } = await routes();

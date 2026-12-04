@@ -23,28 +23,25 @@ export function warnUnimportedCorrections() {
 }
 
 /**
- * AI cost records used to be files in data/ai-usage (before ROO-9 moved them to the
- * database). They are no longer read (old days are still pruned, in ai-usage.ts), so
- * say so while any are left: they can be deleted.
+ * AI cost records used to be day files in data/ai-usage (before ROO-9 moved them to the
+ * database). They are no longer read, so the report doesn't count them; each day is
+ * still deleted at USAGE_KEEP_DAYS (ai-usage.ts, which also deletes the older single
+ * data/ai-usage.jsonl at once, logging it). Say so while any day is left.
  */
 export function warnOldUsageFiles() {
-  const data = path.join(process.cwd(), "data");
   let days: string[] = [];
   try {
-    days = readdirSync(path.join(data, "ai-usage")).filter((n) => OLD_DAY_FILE.test(n));
+    days = readdirSync(path.join(process.cwd(), "data", "ai-usage")).filter((n) =>
+      OLD_DAY_FILE.test(n),
+    );
   } catch {
     // No folder: nothing left.
   }
-  const old = [
-    ...(days.length ? ["ai-usage"] : []),
-    ...(existsSync(path.join(data, "ai-usage.jsonl")) ? ["ai-usage.jsonl"] : []),
-  ];
-  if (!old.length) return;
-  const [them, are] = old.length > 1 ? ["them", "aren't"] : ["it", "isn't"];
+  if (!days.length) return;
   console.warn(
-    `[ai] ${old.map((n) => `data/${n}`).join(" and ")} ${are} read any more: AI cost records ` +
-      `are in the database now (old days are still deleted after ${USAGE_KEEP_DAYS} days). ` +
-      `Delete ${them} when you no longer need the old records.`,
+    `[ai] data/ai-usage isn't read any more: AI cost records are in the database now, so ` +
+      `the report doesn't count these ${days.length} old days (each is deleted once ` +
+      `${USAGE_KEEP_DAYS} days old). Delete the folder when you no longer need them.`,
   );
 }
 
