@@ -208,7 +208,8 @@ export async function pruneUsage() {
   const [rows] = await Promise.allSettled([
     pruneRows(since),
     pruneOldFiles(since.toISOString().slice(0, 10)).catch((err: unknown) =>
-      warnOnce("old files", "[ai] Could not delete old usage files in data/ai-usage:", err),
+      // Each time (at most daily): a file kept past the limit must keep saying so.
+      console.error("[ai] Could not delete old usage files in data/ai-usage:", err),
     ),
   ]);
   if (rows.status === "rejected") throw rows.reason;
@@ -275,16 +276,22 @@ const RETRY_MS = 60 * 60 * 1000;
  * the function until the platform stops it. Only the waiting is cut short; the work
  * itself is never raced, so nothing is reported failed that might still commit.
  */
-function inBackground(work: Promise<void>, waitMs: number) {
+function inBackground(work: Promise<void>, waitMs: number, started = Promise.resolve()) {
   inFlight.add(work);
   void work.finally(() => inFlight.delete(work));
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const sleep = (ms: number) => new Promise<void>((done) => timers.push(setTimeout(done, ms)));
+  let begun = false;
+  void started.then(() => (begun = true));
+  // `waitMs` from when the work starts (a queued save waits its turn first), and never
+  // more than MAX_WAIT_MS in all.
   const waited = Promise.race([
-    work,
-    new Promise<void>((done) => {
-      timer = setTimeout(done, waitMs);
+    started.then(() => Promise.race([work, sleep(waitMs)])),
+    sleep(MAX_WAIT_MS).then(() => {
+      if (!begun)
+        console.warn("[ai] A usage record never got its turn to be saved; it may be lost.");
     }),
-  ]).finally(() => clearTimeout(timer));
+  ]).finally(() => timers.forEach(clearTimeout));
   try {
     after(waited);
   } catch {
@@ -298,7 +305,8 @@ function inBackground(work: Promise<void>, waitMs: number) {
  * it. A failure is logged and tried again within the hour.
  */
 export function pruneSoon() {
-  if (Date.now() - lastPruned < DAY_MS) return;
+  // Not while saving is paused: the database is down or overloaded.
+  if (Date.now() - lastPruned < DAY_MS || Date.now() < savePausedUntil) return;
   lastPruned = Date.now();
   inBackground(
     pruneUsage().catch((err) => {
@@ -313,6 +321,8 @@ export function pruneSoon() {
 // committing, so a save that's still working is waited for.
 const SAVE_WAIT_MS = 15_000;
 const PRUNE_WAIT_MS = 30_000;
+/** The longest `after()` waits for any background work, its turn in the queue included. */
+const MAX_WAIT_MS = 60_000;
 
 /**
  * Saves run at most MAX_SAVES_AT_ONCE at a time; the rest wait their turn. A database
@@ -325,8 +335,10 @@ const MAX_WAITING_SAVES = 100;
 let savesUnderWay = 0;
 const waitingSaves: (() => void)[] = [];
 
-/** Runs `save` when a place is free; false if too many are already waiting. */
-function queueSave(save: () => Promise<void>): Promise<void> | false {
+/** Runs `save` when a place is free (`done`: whether it ran); false if too many wait. */
+function queueSave(
+  save: () => Promise<void>,
+): { started: Promise<void>; done: Promise<boolean> } | false {
   if (savesUnderWay >= MAX_SAVES_AT_ONCE && waitingSaves.length >= MAX_WAITING_SAVES) {
     return false;
   }
@@ -335,12 +347,17 @@ function queueSave(save: () => Promise<void>): Promise<void> | false {
       ? Promise.resolve()
       : new Promise<void>((go) => waitingSaves.push(go));
   if (savesUnderWay < MAX_SAVES_AT_ONCE) savesUnderWay++;
-  return turn.then(save).finally(() => {
-    const next = waitingSaves.shift();
-    if (next)
-      next(); // the place passes straight to the next save
-    else savesUnderWay--;
-  });
+  // A save whose turn comes while saving is paused is dropped (its [ai] log line stays).
+  const done = turn.then(() => (Date.now() < savePausedUntil ? false : save().then(() => true)));
+  return {
+    started: turn,
+    done: done.finally(() => {
+      const next = waitingSaves.shift();
+      if (next)
+        next(); // the place passes straight to the next save
+      else savesUnderWay--;
+    }),
+  };
 }
 
 // After a connection error or a timeout, records aren't saved for a while (each is still
@@ -433,9 +450,10 @@ export async function recordUsage(entry: {
     pruneSoon();
     return record;
   }
-  const saving = queued.then(
+  const saving = queued.done.then(
     // Saving works again: the next failure or pause is logged again.
-    () => {
+    (saved) => {
+      if (!saved) return; // dropped while paused
       warned.delete("save");
       warned.delete("pause");
       warned.delete("queue");
@@ -451,7 +469,7 @@ export async function recordUsage(entry: {
       );
     },
   );
-  inBackground(saving, SAVE_WAIT_MS);
+  inBackground(saving, SAVE_WAIT_MS, queued.started);
   pruneSoon();
   return record;
 }
