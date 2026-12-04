@@ -1,5 +1,5 @@
 {
-  "id": "9cf85562-5c89-44be-9c74-c48c848d69f8",
+  "id": "714bdc8a-ddf8-4622-bae6-c9abdbeba130",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -207,6 +207,12 @@
               "isExpression": false,
               "asc": true,
               "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
             }
           ],
           "isUnique": false,
@@ -255,14 +261,16 @@
           "onDelete": "set null",
           "onUpdate": "no action"
         },
-        "credit_ledger_grant_id_credit_ledger_id_fk": {
-          "name": "credit_ledger_grant_id_credit_ledger_id_fk",
+        "credit_ledger_grant_same_user": {
+          "name": "credit_ledger_grant_same_user",
           "tableFrom": "credit_ledger",
           "tableTo": "credit_ledger",
           "columnsFrom": [
+            "user_id",
             "grant_id"
           ],
           "columnsTo": [
+            "user_id",
             "id"
           ],
           "onDelete": "no action",
@@ -277,10 +285,23 @@
           "columns": [
             "key"
           ]
+        },
+        "credit_ledger_user_row": {
+          "name": "credit_ledger_user_row",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "id"
+          ]
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "credit_ledger_grant_only_on_draws": {
+          "name": "credit_ledger_grant_only_on_draws",
+          "value": "\"credit_ledger\".\"grant_id\" is null or \"credit_ledger\".\"reason\" in ('analysis', 'refund', 'expiry')"
+        }
+      },
       "isRLSEnabled": true
     },
     "public.meals": {

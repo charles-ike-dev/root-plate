@@ -1,6 +1,6 @@
 import { defineConfig } from "drizzle-kit";
 import { loadEnvFiles } from "./src/db/env";
-import { migrationUrl, withTls } from "./src/db/url";
+import { isTransactionPooler, migrationUrl, withTls } from "./src/db/url";
 
 // drizzle-kit doesn't read Next's env files.
 loadEnvFiles();
@@ -18,6 +18,12 @@ const needsDatabase = ["migrate", "push", "pull", "introspect", "studio"].some((
 if (!url && needsDatabase) {
   console.error("DATABASE_URL is not set: see .env.example and the README (Database).");
   process.exit(1);
+}
+if (needsDatabase && !process.env.DIRECT_URL && isTransactionPooler(url)) {
+  console.warn(
+    "Running over Supabase's Transaction pooler (port 6543), which can't run migrations " +
+      "reliably: set DIRECT_URL to the Session pooler or direct connection (.env.example).",
+  );
 }
 
 export default defineConfig({

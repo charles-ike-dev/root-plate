@@ -1,8 +1,27 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isLocalDatabase, withTls } from "@/db/url";
 
 describe("database URLs", () => {
   const supabase = "postgres://user:pw@aws-0-eu-west-2.pooler.supabase.com:6543/postgres";
+
+  // The developer's own PG* settings (for psql) mustn't change these answers.
+  beforeEach(() => {
+    for (const name of ["PGHOST", "PGSSLMODE", "PGSSL"]) vi.stubEnv(name, "");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("reads hosts as postgres.js does, URLs Node can't parse included", () => {
+    // The last host= wins in postgres.js.
+    const repeated =
+      "postgres://u:p@db.abc.supabase.co/postgres?host=localhost&host=db.abc.supabase.co";
+    expect(isLocalDatabase(repeated)).toBe(false);
+    expect(isLocalDatabase("postgres://postgres:pa#ss@localhost:5432/rootplate")).toBe(true);
+    expect(isLocalDatabase("postgres://p@localhost:5432,localhost:5433/db")).toBe(true);
+    expect(isLocalDatabase("postgres://p@127.0.0.2:5432/db")).toBe(true);
+    expect(isLocalDatabase("postgres://postgres:pa#ss@db.abc.supabase.co:5432/postgres")).toBe(
+      false,
+    );
+  });
 
   it("knows a database on this machine from one elsewhere", () => {
     expect(isLocalDatabase("postgres://postgres:postgres@localhost:5432/rootplate")).toBe(true);
@@ -25,12 +44,8 @@ describe("database URLs", () => {
     expect(isLocalDatabase(`postgres://p:pw@localhost/postgres?host=${remote}`)).toBe(false);
     expect(isLocalDatabase("postgres://p@localhost:5432,db.abc.supabase.co:5432/db")).toBe(false);
     vi.stubEnv("PGHOST", remote);
-    try {
-      expect(isLocalDatabase("postgres://u@/rootplate")).toBe(false);
-      expect(isLocalDatabase("postgres://u@localhost/rootplate")).toBe(true);
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    expect(isLocalDatabase("postgres://u@/rootplate")).toBe(false);
+    expect(isLocalDatabase("postgres://u@localhost/rootplate")).toBe(true);
   });
 
   it("never overrides a TLS choice the URL or the environment already made", () => {
@@ -38,11 +53,8 @@ describe("database URLs", () => {
     expect(withTls(strict)).toBe(strict);
     for (const name of ["PGSSLMODE", "PGSSL"]) {
       vi.stubEnv(name, "verify-full");
-      try {
-        expect(withTls(supabase), name).toBe(supabase);
-      } finally {
-        vi.unstubAllEnvs();
-      }
+      expect(withTls(supabase), name).toBe(supabase);
+      vi.stubEnv(name, "");
     }
   });
 

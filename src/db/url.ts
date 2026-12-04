@@ -1,46 +1,11 @@
 /**
  * Database URL rules shared by the app (index.ts), migrations (drizzle.config.ts) and the
- * seed. Relative imports only: drizzle-kit loads this outside Next's path aliases.
+ * seed.
  */
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
-
-/**
- * A host as postgres.js reads it, without its port: "[::1]:5432" and "[::1]" are ::1, a
- * bare "::1" is itself (an IPv6 address, not a host and a port), "localhost:5432" is
- * localhost.
- */
-function bare(host: string) {
-  const h = host.trim().toLowerCase();
-  const bracketed = h.match(/^\[(.*)\](?::\d+)?$/);
-  if (bracketed) return bracketed[1];
-  return h.split(":").length === 2 ? h.replace(/:\d*$/, "") : h;
-}
-
-/**
- * The hosts postgres.js would connect to, worked out its way: a `host=` in the query
- * wins, then the URL's own host, then the PGHOST variable. A path ("/var/run/...") is a
- * Unix socket. None at all: postgres.js's default, this machine.
- */
-function targets(url: string): string[] {
-  let hostname = "";
-  let queryHost: string | null = null;
-  try {
-    const parsed = new URL(url);
-    // postgres.js decodes the host: %2Fvar%2Frun%2Fpostgresql is a socket path.
-    hostname = decode(parsed.hostname);
-    queryHost = parsed.searchParams.get("host");
-  } catch {
-    // Node can't parse a URL with no host (postgres://user@/db?host=/socket); any other
-    // unreadable URL (a raw "#" in the password, several hosts) counts as elsewhere.
-    if (!/^postgres(?:ql)?:\/\/(?:[^@/]*@)?\//.test(url)) return ["(unreadable)"];
-    const match = url.match(/[?&]host=([^&#]*)/);
-    queryHost = match ? decode(match[1]) : null;
-  }
-  // As postgres.js: an empty value means "not given", so the next one counts.
-  const hosts = queryHost || hostname || process.env.PGHOST || "";
-  return hosts.split(",").filter((h) => h.trim());
-}
+/** This machine: localhost, all of 127.0.0.0/8, and ::1. */
+const isLoopback = (host: string) =>
+  host === "localhost" || host === "::1" || /^127(\.\d{1,3}){3}$/.test(host);
 
 /** Percent-decoding that never throws (postgres.js keeps a malformed value as it is). */
 function decode(value: string) {
@@ -51,13 +16,48 @@ function decode(value: string) {
   }
 }
 
+/** postgres.js's `split`: "h1:5432,[::1]:5433,::1" → its host names, ports dropped. */
+function split(hosts: string, decoded = (s: string) => s) {
+  return hosts
+    .split(",")
+    .filter(Boolean)
+    .map((h) => {
+      const m = h.match(/^\[([^\]]*)\](?::(\d*))?$/) || h.match(/^([^:]*)(?::(\d*))?$/);
+      return decoded(m ? m[1] : h);
+    });
+}
+
+/**
+ * The hosts postgres.js would connect to, read the way its parseUrl and hosts() read
+ * them (node_modules/postgres/src/index.js): the last `host=` in the query wins, then the
+ * hosts after the URL's last "@", then the PGHOST variable, then localhost. A path
+ * ("/var/run/...") is a Unix socket. Read by hand as it does, so a URL Node can't parse
+ * (a raw "#" in the password, several hosts, no host) is read the same way.
+ */
+function targets(url: string): string[] {
+  const rest = url.slice(url.indexOf("://") + 3);
+  const end = rest.search(/[/?]/);
+  const authority = end === -1 ? rest : rest.slice(0, end);
+  const urlHosts = authority.slice(authority.lastIndexOf("@") + 1);
+  let queryHost = "";
+  try {
+    const tail = new URL(`postgres://x${end === -1 ? "" : rest.slice(end)}`);
+    queryHost = [...tail.searchParams].filter(([key]) => key === "host").at(-1)?.[1] ?? "";
+  } catch {
+    // An unreadable query names no host.
+  }
+  if (queryHost) return split(queryHost);
+  if (split(urlHosts).some(Boolean)) return split(urlHosts, decode);
+  return split(process.env.PGHOST || "localhost");
+}
+
 /**
  * Whether every host the database could be reached on is this machine (docker compose,
  * a local Postgres, a Unix socket). Not a guarantee it isn't the live one: a tunnel to it
  * is "local" too.
  */
 export function isLocalDatabase(url: string): boolean {
-  return targets(url).every((h) => h.trim().startsWith("/") || LOCAL_HOSTS.has(bare(h)));
+  return targets(url).every((h) => h.startsWith("/") || isLoopback(h.toLowerCase()));
 }
 
 /**
@@ -81,3 +81,6 @@ export function withTls(url: string): string {
 
 /** The URL migrations and the seed use: DIRECT_URL (not the pooler) when set. */
 export const migrationUrl = () => process.env.DIRECT_URL || process.env.DATABASE_URL || "";
+
+/** Whether a URL is Supabase's Transaction pooler, which can't run migrations. */
+export const isTransactionPooler = (url: string) => /:6543(?:[/?]|$)/.test(url);

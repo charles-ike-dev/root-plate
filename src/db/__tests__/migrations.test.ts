@@ -152,6 +152,30 @@ describe("database migrations", () => {
     await expect(db.insert(schema.creditLedger).values(expiry)).rejects.toThrow();
     const rows = await db.select().from(schema.creditLedger);
     expect(rows.reduce((sum, r) => sum + r.delta, 0)).toBe(23); // 20 + 5 - 2, once each
+
+    // A row can only draw from the same person's grant, and only a draw names one.
+    const [other] = await db
+      .insert(schema.users)
+      .values({ email: "other@example.com" })
+      .returning();
+    await expect(
+      db.insert(schema.creditLedger).values({
+        key: "charge:someone-else",
+        userId: other.id,
+        delta: -1,
+        reason: "analysis",
+        grantId: grant.id,
+      }),
+    ).rejects.toThrow();
+    await expect(
+      db.insert(schema.creditLedger).values({
+        key: "grant:pointing",
+        userId: user.id,
+        delta: 5,
+        reason: "monthly_grant",
+        grantId: grant.id,
+      }),
+    ).rejects.toThrow();
   });
 
   it("stores the AI's numbers as they come, fractions too", async () => {

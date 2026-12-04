@@ -1,9 +1,10 @@
 import { sql } from "drizzle-orm";
 import {
-  type AnyPgColumn,
   bigint,
   bigserial,
   boolean,
+  check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -12,12 +13,12 @@ import {
   real,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-// Relative, not "@/": drizzle-kit loads this file outside Next's path aliases.
-import { CURRENCY } from "../lib/billing";
-import type { Analysis } from "../lib/schema";
+import { CURRENCY } from "@/lib/billing";
+import type { Analysis } from "@/lib/schema";
 
 /**
  * The database schema (ROO-21 · 14.1): Supabase Postgres through Drizzle. Each change is
@@ -189,8 +190,11 @@ export const creditLedger = pgTable(
     mealId: uuid("meal_id").references(() => meals.id, { onDelete: "set null" }),
     /** The payment that bought it, if any. */
     paymentId: uuid("payment_id").references(() => payments.id, { onDelete: "set null" }),
-    /** For a spend, refund or expiry row: the grant (or pack) it draws from or returns to. */
-    grantId: bigint("grant_id", { mode: "number" }).references((): AnyPgColumn => creditLedger.id),
+    /**
+     * For a spend, refund or expiry row: the grant (or pack) it draws from or returns to,
+     * always one of the same person's (a foreign key on user and grant together).
+     */
+    grantId: bigint("grant_id", { mode: "number" }),
     /**
      * For a grant: when its unused credits lapse (plan credits roll over a month), and an
      * `expiry` row is written. Null: never (pack credits, and every non-grant row).
@@ -204,7 +208,19 @@ export const creditLedger = pgTable(
     // "what is left of a grant" reads its rows by grant_id).
     index("credit_ledger_meal").on(t.mealId),
     index("credit_ledger_payment").on(t.paymentId),
-    index("credit_ledger_grant").on(t.grantId),
+    index("credit_ledger_grant").on(t.grantId, t.userId),
+    // grant_id points at a row of the same person, never someone else's grant.
+    unique("credit_ledger_user_row").on(t.userId, t.id),
+    foreignKey({
+      name: "credit_ledger_grant_same_user",
+      columns: [t.userId, t.grantId],
+      foreignColumns: [t.userId, t.id],
+    }),
+    // Only rows that draw from a grant or give back to one name it.
+    check(
+      "credit_ledger_grant_only_on_draws",
+      sql`${t.grantId} is null or ${t.reason} in ('analysis', 'refund', 'expiry')`,
+    ),
   ],
 ).enableRLS();
 
