@@ -3,37 +3,61 @@
  * seed. Relative imports only: drizzle-kit loads this outside Next's path aliases.
  */
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
+
+/** A host as postgres.js would get it, without its port or IPv6 brackets. */
+const bare = (host: string) =>
+  host
+    .trim()
+    .toLowerCase()
+    .replace(/:\d+$/, "")
+    .replace(/^\[(.*)\]$/, "$1");
 
 /**
- * Whether the database is on this machine (docker compose, a local Postgres, a Unix
- * socket). Not a guarantee it isn't the live one: a tunnel to it is "local" too.
+ * The hosts postgres.js would connect to, worked out its way: a `host=` in the query
+ * wins, then the URL's own host, then the PGHOST variable. A path ("/var/run/...") is a
+ * Unix socket. None at all: postgres.js's default, this machine.
  */
-export function isLocalDatabase(url: string): boolean {
+function targets(url: string): string[] {
+  let hostname = "";
+  let queryHost: string | null = null;
   try {
     const parsed = new URL(url);
-    const host = parsed.hostname.toLowerCase();
-    const socket = parsed.searchParams.get("host")?.startsWith("/");
-    return LOCAL_HOSTS.has(host) || (!host && (socket ?? true));
+    hostname = parsed.hostname;
+    queryHost = parsed.searchParams.get("host");
   } catch {
-    // Node can't parse a URL with no host; one that names a socket path is on this machine
-    // (postgres://user@/db?host=/var/run/postgresql). Anything else: treated as elsewhere.
-    return /^postgres(?:ql)?:\/\/(?:[^@/]*@)?\/[^?]*\?(?:[^#]*&)?host=\//.test(url);
+    // Node can't parse a URL with no host (postgres://user@/db?host=/socket); any other
+    // unreadable URL (a raw "#" in the password, several hosts) counts as elsewhere.
+    if (!/^postgres(?:ql)?:\/\/(?:[^@/]*@)?\//.test(url)) return ["(unreadable)"];
+    const match = url.match(/[?&]host=([^&#]*)/);
+    queryHost = match ? decodeURIComponent(match[1]) : null;
   }
+  const hosts = queryHost ?? (hostname || process.env.PGHOST || "");
+  return hosts.split(",").filter((h) => h.trim());
+}
+
+/**
+ * Whether every host the database could be reached on is this machine (docker compose,
+ * a local Postgres, a Unix socket). Not a guarantee it isn't the live one: a tunnel to it
+ * is "local" too.
+ */
+export function isLocalDatabase(url: string): boolean {
+  return targets(url).every((h) => h.trim().startsWith("/") || LOCAL_HOSTS.has(bare(h)));
 }
 
 /**
  * The URL with TLS required for any database not on this machine: Supabase's connection
- * strings don't say so, and postgres.js would otherwise connect in plain text. A URL that
- * already sets sslmode keeps its own. Even one Node can't parse (a raw "#" in the
- * password, several hosts) gets it, as postgres.js still connects to those.
+ * strings don't say so, and postgres.js would otherwise connect in plain text. Left as it
+ * is when the URL or the environment already chooses (sslmode, ssl, sslrootcert,
+ * PGSSLMODE): adding `require` would override a stricter choice.
  *
  * `require` encrypts but doesn't check the server's certificate (postgres.js maps it to
  * rejectUnauthorized: false). To check it too, set `sslmode=verify-full` and Supabase's CA
  * certificate in the URL yourself.
  */
 export function withTls(url: string): string {
-  if (!url || isLocalDatabase(url) || /[?&]sslmode=/.test(url)) return url;
+  const chosen = /[?&](sslmode|ssl|sslrootcert)=/.test(url) || process.env.PGSSLMODE;
+  if (!url || chosen || isLocalDatabase(url)) return url;
   return `${url}${url.includes("?") ? "&" : "?"}sslmode=require`;
 }
 

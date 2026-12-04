@@ -47,6 +47,7 @@ export async function seed(db: PgDatabase<PgQueryResultHKT, typeof schema>) {
     .values({ email: SAMPLE_EMAIL, name: "Sample" })
     .onConflictDoNothing();
   const [user] = await db.select().from(schema.users).where(schema.byEmail(SAMPLE_EMAIL));
+  const added = { meals: 0, corrections: 0 };
   const saved = await db.select().from(schema.meals).where(eq(schema.meals.userId, user.id));
   if (!saved.length) {
     await db.insert(schema.meals).values({
@@ -57,12 +58,22 @@ export async function seed(db: PgDatabase<PgQueryResultHKT, typeof schema>) {
       caloriesHigh: analysis.totalKcal.high,
       healthScore: analysis.health.score,
     });
+    added.meals = 1;
   }
+  // Only into an empty table: corrections already there (people's own) are left alone.
   const corrections = await db.select().from(schema.corrections);
   if (!corrections.length) {
-    await db.insert(schema.corrections).values([
-      { original: "Tomato soup", corrected: "Harira", context: "red soup", status: "approved" },
+    const sample = [
+      {
+        original: "Tomato soup",
+        corrected: "Harira",
+        context: "red soup",
+        status: "approved" as const,
+      },
       { original: "Pancake", corrected: "Msemen", context: "square flatbread" },
-    ]);
+    ];
+    await db.insert(schema.corrections).values(sample);
+    added.corrections = sample.length;
   }
+  return added;
 }

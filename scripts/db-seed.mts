@@ -39,8 +39,11 @@ if (!isLocalDatabase(url) && !process.argv.includes("--force")) {
 
 const client = postgres(withTls(url), { prepare: false, max: 1 });
 try {
-  await seed(drizzle(client, { schema }));
-  console.info(`Seeded: ${SAMPLE_EMAIL} with a saved meal, and two corrections.`);
+  const added = await seed(drizzle(client, { schema }));
+  console.info(
+    `Seeded ${SAMPLE_EMAIL}: ${added.meals} saved meal(s) and ${added.corrections} ` +
+      "correction(s) added (0 when they were already there).",
+  );
 } finally {
   await client.end();
 }

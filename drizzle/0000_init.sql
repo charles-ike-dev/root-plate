@@ -104,6 +104,7 @@ CREATE INDEX "corrections_status_created" ON "corrections" USING btree ("status"
 CREATE INDEX "credit_ledger_user_created" ON "credit_ledger" USING btree ("user_id","created_at");--> statement-breakpoint
 CREATE INDEX "credit_ledger_meal" ON "credit_ledger" USING btree ("meal_id");--> statement-breakpoint
 CREATE INDEX "credit_ledger_payment" ON "credit_ledger" USING btree ("payment_id");--> statement-breakpoint
+CREATE INDEX "credit_ledger_grant" ON "credit_ledger" USING btree ("grant_id");--> statement-breakpoint
 CREATE INDEX "meals_user_created" ON "meals" USING btree ("user_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE UNIQUE INDEX "payments_provider_id" ON "payments" USING btree ("provider","provider_payment_id");--> statement-breakpoint
 CREATE INDEX "payments_user" ON "payments" USING btree ("user_id");--> statement-breakpoint

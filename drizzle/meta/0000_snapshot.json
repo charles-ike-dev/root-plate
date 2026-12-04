@@ -1,5 +1,5 @@
 {
-  "id": "015f2531-112e-44e2-9c20-e2b7902c4ce6",
+  "id": "6ffaf91d-2564-4b02-855b-f7c077b45f7c",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -189,6 +189,21 @@
           "columns": [
             {
               "expression": "payment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "credit_ledger_grant": {
+          "name": "credit_ledger_grant",
+          "columns": [
+            {
+              "expression": "grant_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

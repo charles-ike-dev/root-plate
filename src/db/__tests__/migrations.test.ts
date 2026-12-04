@@ -97,8 +97,8 @@ describe("database migrations", () => {
   });
 
   it("seeds sample data once, however often the seed runs", async () => {
-    await seed(db);
-    await seed(db);
+    expect(await seed(db)).toEqual({ meals: 1, corrections: 2 });
+    expect(await seed(db)).toEqual({ meals: 0, corrections: 0 }); // nothing twice
     const [user] = await db.select().from(schema.users).where(eq(schema.users.email, SAMPLE_EMAIL));
     const meals = await db.select().from(schema.meals).where(eq(schema.meals.userId, user.id));
     expect(meals).toHaveLength(1);
@@ -133,7 +133,7 @@ describe("database migrations", () => {
 
     // A monthly grant (a renewal webhook delivered twice) and its expiry (a job retried).
     const monthly = {
-      key: "grant:sub_1:2026-12-01",
+      key: `grant:${user.id}:2026-12`,
       userId: user.id,
       delta: 5,
       reason: "monthly_grant" as const,

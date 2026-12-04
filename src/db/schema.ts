@@ -161,10 +161,11 @@ export const payments = pgTable(
 
 /**
  * Credits in and out, one row per change, never edited: the balance is the sum of every
- * row (ROO-97 · 46.1). A grant is positive, spending negative. Spending draws from the
- * grant that lapses soonest, then from packs (which never lapse), so what is left of a
- * grant is always known: when it lapses (its expires_at), the ledger writes an `expiry`
- * row taking off only that, and spent credits are never counted twice.
+ * row (ROO-97 · 46.1). A grant (a monthly grant or a pack) is positive, spending negative.
+ * An analysis costs one credit, so it draws from one grant: the one that lapses soonest,
+ * then packs (which never lapse). Spend, refund and expiry rows name that grant
+ * (grant_id), so what is left of a grant is its delta plus the rows pointing at it. When
+ * it lapses (its expires_at), the ledger writes an `expiry` row taking off only that.
  */
 export const creditLedger = pgTable(
   "credit_ledger",
@@ -175,8 +176,10 @@ export const creditLedger = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     /**
      * What this change is, unique, so it is written once however often a webhook or job
-     * is retried: `pack:<payment id>`, `charge:<meal id>`, `expiry:<grant id>`,
-     * `grant:<subscription id>:<period start>`, `refund:<payment id>`, `adjust:<uuid>`.
+     * is retried. The ledger tickets (ROO-97, ROO-98) fix the formats; each names the one
+     * event it records, for example `grant:<user id>:<YYYY-MM>` (a month's credits, on
+     * any plan or period), `pack:<payment id>`, `charge:<analysis run id>`,
+     * `refund:<provider refund id>`, `expiry:<grant id>`.
      */
     key: text("key").notNull().unique(),
     delta: integer("delta").notNull(),
@@ -185,7 +188,7 @@ export const creditLedger = pgTable(
     mealId: uuid("meal_id").references(() => meals.id, { onDelete: "set null" }),
     /** The payment that bought it, if any. */
     paymentId: uuid("payment_id").references(() => payments.id, { onDelete: "set null" }),
-    /** For an `expiry` row: the grant whose unused credits it takes off. */
+    /** For a spend, refund or expiry row: the grant (or pack) it draws from or returns to. */
     grantId: bigint("grant_id", { mode: "number" }).references((): AnyPgColumn => creditLedger.id),
     /**
      * For a grant: when its unused credits lapse (plan credits roll over a month), and an
@@ -196,9 +199,11 @@ export const creditLedger = pgTable(
   },
   (t) => [
     index("credit_ledger_user_created").on(t.userId, t.createdAt),
-    // Deleting a meal or payment sets these to null: indexed, or each delete scans the ledger.
+    // Foreign keys, indexed, or each delete they point from scans the ledger (and
+    // "what is left of a grant" reads its rows by grant_id).
     index("credit_ledger_meal").on(t.mealId),
     index("credit_ledger_payment").on(t.paymentId),
+    index("credit_ledger_grant").on(t.grantId),
   ],
 ).enableRLS();
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isLocalDatabase, withTls } from "@/db/url";
 
 describe("database URLs", () => {
@@ -12,6 +12,30 @@ describe("database URLs", () => {
     expect(isLocalDatabase("postgres://u@/rootplate?host=/var/run/postgresql")).toBe(true);
     expect(isLocalDatabase(supabase)).toBe(false);
     expect(isLocalDatabase("not a url")).toBe(false);
+  });
+
+  it("finds the host as postgres.js would: ?host= first, then the URL, then PGHOST", () => {
+    const remote = "db.abc.supabase.co";
+    expect(isLocalDatabase(`postgres://p:pw@localhost/postgres?host=${remote}`)).toBe(false);
+    expect(isLocalDatabase("postgres://p@localhost:5432,db.abc.supabase.co:5432/db")).toBe(false);
+    vi.stubEnv("PGHOST", remote);
+    try {
+      expect(isLocalDatabase("postgres://u@/rootplate")).toBe(false);
+      expect(isLocalDatabase("postgres://u@localhost/rootplate")).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("never overrides a TLS choice the URL or the environment already made", () => {
+    const strict = "postgres://u:p@db.x.supabase.co:5432/postgres?ssl=verify-full";
+    expect(withTls(strict)).toBe(strict);
+    vi.stubEnv("PGSSLMODE", "verify-full");
+    try {
+      expect(withTls(supabase)).toBe(supabase);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("requires TLS even for a URL Node can't parse, which postgres.js still connects to", () => {
