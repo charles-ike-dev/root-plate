@@ -134,12 +134,28 @@ export function deleteCorrection(id: string): Promise<boolean> {
   });
 }
 
+/**
+ * US words as their UK ones, so a correction saved before the app spoke UK English
+ * (ROO-10) still matches a meal described the UK way ("yogurt" and "yoghurt").
+ */
+const UK_WORD: Record<string, string> = {
+  yogurt: "yoghurt",
+  fries: "chips",
+  soda: "fizzy",
+  zucchini: "courgette",
+  eggplant: "aubergine",
+  cilantro: "coriander",
+  fiber: "fibre",
+  flavor: "flavour",
+};
+
 const words = (s: string) =>
   new Set(
     s
       .toLowerCase()
       .split(/[^\p{L}\p{N}]+/u)
-      .filter((w) => w.length > 2),
+      .filter((w) => w.length > 2)
+      .map((w) => (Object.hasOwn(UK_WORD, w) ? UK_WORD[w] : w)),
   );
 
 /**

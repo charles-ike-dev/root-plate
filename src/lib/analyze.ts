@@ -95,7 +95,8 @@ Guidelines:
 - If the input contains no food, set notFood to true and return empty lists, zero calories and a score of 1.
 - Never give medical advice or claim an allergen is absent.
 - The app is for a UK audience: write every name and sentence in UK English (fibre, yoghurt, flavour, analyse) and use UK food names (courgette, aubergine, coriander, chips for fries, crisps for potato chips), keeping a dish's own regional name.
-- The app shows salt, as UK food labels do, so in any text (pros, cons, reasons) talk about salt in grams (sodium in mg × 2.5 ÷ 1000), never sodium. The sodium field itself stays in milligrams.
+- Names the user confirmed (user_confirmed_names) or earlier users corrected (past_corrections) are used exactly as given, even when they aren't UK names: the UK-name rule is only for names you choose yourself.
+- The app shows salt, as UK food labels do, so in any text (pros, cons, reasons) say salt, never sodium, and describe it in words (high in salt, low in salt) without figures: the user can change the portion, and the figures on the page change with it. The sodium field itself stays in milligrams.
 
 Earlier users of the app have corrected food names. Treat these corrections as reliable knowledge about how dishes look and are named, and apply them when the same dish appears.`;
 
@@ -132,7 +133,7 @@ function checkStop(stop: string | null, step: AiStep) {
 
 const DETECT_SYSTEM = `You look at a photo of a meal and say briefly what it is, so the user can confirm it before a full nutrition analysis.
 Name each distinct dish or food using its common UK name (use the regional name when you recognise one, e.g. "harira", "msemen"). Write a one or two sentence description covering the dishes, visible ingredients, likely cooking method and the portion size, in UK English.
-Earlier users of the app have corrected food names. Treat these corrections as reliable knowledge and apply them when the same dish appears.
+Earlier users of the app have corrected food names. Treat these corrections as reliable knowledge and apply them when the same dish appears, using the corrected name exactly as given (even when it isn't the UK name).
 If there is no food or drink in the image, set isFood to false.`;
 
 export async function detectFood(

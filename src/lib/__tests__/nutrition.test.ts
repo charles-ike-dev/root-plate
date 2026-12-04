@@ -12,5 +12,8 @@ describe("salt, as UK labels show it", () => {
     expect(formatSalt(0)).toBe("0 g");
     expect(formatSalt(10)).toBe("<0.1 g");
     expect(formatSalt(20)).toBe("0.1 g");
+    // Halves round up, though 0.15 and 0.35 are just under them as floats.
+    expect(formatSalt(60)).toBe("0.2 g");
+    expect(formatSalt(140)).toBe("0.4 g");
   });
 });

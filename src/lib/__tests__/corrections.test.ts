@@ -246,6 +246,17 @@ describe("relevantCorrections", () => {
     expect(ranked.map((c) => c.corrected)).toEqual(["Omelette", "Tagine"]);
   });
 
+  it("matches US and UK spellings of the same food", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    await approved("Dessert", "Labneh", "a bowl of yogurt with honey");
+    vi.setSystemTime(new Date("2026-01-02T00:00:00Z"));
+    await approved("Stew", "Tagine"); // newer, so it would come first without the match
+    vi.useRealTimers();
+    const ranked = await relevantCorrections("yoghurt with granola");
+    expect(ranked.map((c) => c.corrected)).toEqual(["Labneh", "Tagine"]);
+  });
+
   it("returns nothing, without throwing, when the file is damaged", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await fs.mkdir(path.dirname(file()), { recursive: true });
