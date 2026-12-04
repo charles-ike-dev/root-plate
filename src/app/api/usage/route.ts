@@ -11,8 +11,8 @@ export async function GET(req: Request) {
   const denied = await adminOnly(req);
   if (denied) return denied;
   try {
-    const records = await readUsage();
     const meal = new URL(req.url).searchParams.get("meal");
+    const records = await readUsage(meal ?? undefined);
     return NextResponse.json(meal ? mealUsage(records, meal) : summarizeUsage(records));
   } catch (err) {
     return errorResponse(err);

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { checkDatabase, checkPhotoStorage } from "@/lib/startup-checks";
+import { checkDatabase, checkPhotoStorage, warnOldUsageFiles } from "@/lib/startup-checks";
 
 describe("the database check at startup", () => {
   let exit: ReturnType<typeof vi.spyOn>;
@@ -100,5 +100,22 @@ describe("the photo storage check at startup", () => {
     vi.stubEnv("SUPABASE_URL", "http://localhost:54321");
     checkPhotoStorage();
     expect(exit).not.toHaveBeenCalled();
+  });
+});
+
+describe("the old AI cost files at startup", () => {
+  it("warns that data/ai-usage isn't read any more, until it's deleted", async () => {
+    const { promises: fs } = await import("fs");
+    const os = await import("os");
+    const path = await import("path");
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "rootplate-usage-"));
+    vi.spyOn(process, "cwd").mockReturnValue(dir);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    warnOldUsageFiles();
+    expect(warn).not.toHaveBeenCalled();
+    await fs.mkdir(path.join(dir, "data", "ai-usage"), { recursive: true });
+    warnOldUsageFiles();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("data/ai-usage isn't read"));
+    await fs.rm(dir, { recursive: true, force: true });
   });
 });

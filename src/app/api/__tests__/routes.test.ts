@@ -2,10 +2,10 @@ import { promises as fs } from "fs";
 import os from "os";
 import path from "path";
 import Anthropic from "@anthropic-ai/sdk";
-import { sql } from "drizzle-orm";
+import { asc, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/db";
-import { corrections as correctionsTable, rateLimitHits } from "@/db/schema";
+import { aiUsage, corrections as correctionsTable, rateLimitHits } from "@/db/schema";
 import type { Analysis, Detection } from "@/lib/schema";
 
 /*
@@ -150,12 +150,13 @@ beforeEach(async () => {
   create.mockReset();
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
   vi.stubEnv("ADMIN_TOKEN", "admin-secret-for-tests-0123456789abcdef");
-  // Corrections are in this file's own Postgres in memory (vitest.config.mts): empty
-  // for each test. Other files (AI cost records) go in a temporary folder.
+  // Corrections, limits and AI cost records are in this file's own Postgres in memory
+  // (vitest.config.mts): empty for each test. Nothing should be written to the folder.
   const d = await db();
   await d.execute(sql`drop trigger if exists refuse_name on corrections`);
   await d.delete(correctionsTable);
   await d.delete(rateLimitHits);
+  await d.delete(aiUsage);
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "rootplate-routes-"));
   vi.spyOn(process, "cwd").mockReturnValue(dir);
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -694,17 +695,9 @@ describe("AI cost", () => {
     messages: { content: { type: string; text?: string }[] }[];
   };
   const lastCall = () => create.mock.calls.at(-1)![0] as Call;
-  const usageDir = () => path.join(dir, "data", "ai-usage");
-  /** Every record, oldest day first (one file per UTC day). */
-  const records = async () => {
-    const days = (await fs.readdir(usageDir())).filter((f) => f.endsWith(".jsonl")).sort();
-    const texts = await Promise.all(days.map((d) => fs.readFile(path.join(usageDir(), d), "utf8")));
-    return texts
-      .join("")
-      .trim()
-      .split("\n")
-      .map((l) => JSON.parse(l));
-  };
+  /** Every row in the table, oldest first (what's stored, not what the report reads). */
+  const records = async () =>
+    (await db()).select().from(aiUsage).orderBy(asc(aiUsage.at), asc(aiUsage.id));
 
   it("records each call with its meal, its cost and a visitor key, never the address", async () => {
     aiReturns(detection);
@@ -733,34 +726,75 @@ describe("AI cost", () => {
   });
 
   it("keeps records for 90 days, as the privacy policy says", async () => {
-    await fs.mkdir(usageDir(), { recursive: true });
-    for (const daysAgo of [92, 89]) {
-      const at = new Date(Date.now() - daysAgo * 86_400_000).toISOString();
-      const record = JSON.stringify({ at, step: "detect", mealId: `m${daysAgo}` });
-      await fs.writeFile(path.join(usageDir(), `${at.slice(0, 10)}.jsonl`), record + "\n");
-    }
-    await fs.writeFile(path.join(usageDir(), "notes.txt"), "not a day");
+    const row = (daysAgo: number) => ({
+      at: new Date(Date.now() - daysAgo * 86_400_000),
+      step: "detect" as const,
+      model: "claude-opus-5-5",
+      attempts: 1,
+      billedAttempts: 1,
+      mealId: `m${daysAgo}`,
+      visitor: "v",
+      inputTokens: 1,
+      outputTokens: 1,
+      maxAttemptOutputTokens: 1,
+      cacheWriteTokens: 0,
+      cacheReadTokens: 0,
+      costUsd: 0.01,
+    });
+    await (await db()).insert(aiUsage).values([row(92), row(89)]);
     aiReturns(analysis);
     const { analyze } = await routes();
     await analyze(formRequest("/api/analyze", { text: "soup", mealId: "meal-new" }));
-    // Old days are deleted whole, after the answer, without making the visitor wait.
+    // Old records are deleted after the answer, without making the visitor wait.
     await vi.waitFor(async () =>
       expect((await records()).map((r) => r.mealId)).toEqual(["m89", "meal-new"]),
     );
-    await expect(fs.readFile(path.join(usageDir(), "notes.txt"), "utf8")).resolves.toBe(
-      "not a day",
-    );
   });
 
-  it("deletes the single log from before the day files (development machines only)", async () => {
-    const old = path.join(dir, "data", "ai-usage.jsonl");
-    await fs.mkdir(path.dirname(old), { recursive: true });
-    await fs.writeFile(old, JSON.stringify({ at: "2026-01-01T00:00:00.000Z" }) + "\n");
+  it("leaves a record past 90 days out of the report even before it's deleted", async () => {
+    const { readUsage } = await import("@/lib/ai-usage");
+    const at = new Date(Date.now() - 91 * 86_400_000);
+    await (await db()).insert(aiUsage).values({
+      at,
+      step: "analyze",
+      model: "claude-opus-5-5",
+      attempts: 1,
+      billedAttempts: 1,
+      mealId: "old",
+      visitor: "v",
+      inputTokens: 1,
+      outputTokens: 1,
+      maxAttemptOutputTokens: 1,
+      cacheWriteTokens: 0,
+      cacheReadTokens: 0,
+      costUsd: 0.01,
+    });
+    expect(await readUsage()).toEqual([]);
+  });
+
+  it("writes nothing to local disk (a serverless host keeps none)", async () => {
     aiReturns(analysis);
     const { analyze } = await routes();
     await analyze(formRequest("/api/analyze", { text: "soup", mealId: "meal-new" }));
-    await vi.waitFor(() => expect(fs.access(old)).rejects.toThrow());
     expect((await records()).map((r) => r.mealId)).toEqual(["meal-new"]);
+    expect(await fs.readdir(dir)).toEqual([]);
+  });
+
+  it("still answers when the record can't be saved, and says so in the log", async () => {
+    const d = await db();
+    await d.execute(sql`alter table ai_usage rename to ai_usage_away`);
+    try {
+      aiReturns(analysis);
+      const { analyze } = await routes();
+      const res = await analyze(formRequest("/api/analyze", { text: "soup" }));
+      expect(res.status).toBe(200);
+      expect(console.error).toHaveBeenCalledWith(
+        expect.stringContaining("Could not save usage records"),
+        expect.anything(),
+      );
+    } finally {
+      await d.execute(sql`alter table ai_usage_away rename to ai_usage`);
+    }
   });
 
   it("records an answer cut off at the token limit, the costliest kind", async () => {

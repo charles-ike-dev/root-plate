@@ -22,6 +22,21 @@ export function warnUnimportedCorrections() {
 }
 
 /**
+ * AI cost records used to be files in data/ai-usage (before ROO-9 moved them to the
+ * database). They are no longer read or pruned, so say so: they can be deleted.
+ */
+export function warnOldUsageFiles() {
+  const old = ["ai-usage", "ai-usage.jsonl"].filter((name) =>
+    existsSync(path.join(process.cwd(), "data", name)),
+  );
+  if (!old.length) return;
+  console.warn(
+    `[ai] ${old.map((n) => `data/${n}`).join(" and ")} isn't read any more: AI cost records ` +
+      "are in the database now. Delete it when you no longer need the old records.",
+  );
+}
+
+/**
  * In production the server refuses to start without a database (corrections live there
  * since ROO-22): it logs why and exits, rather than answer every correction with a 500.
  * Development falls back to an embedded database (src/db/index.ts), so it never stops.

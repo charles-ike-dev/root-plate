@@ -4,6 +4,7 @@ import {
   bigserial,
   boolean,
   check,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -273,4 +274,34 @@ export const rateLimitHits = pgTable(
     at: timestamp("at", { withTimezone: true }).notNull(),
   },
   (t) => [index("rate_limit_hits_key_at").on(t.key, t.at), index("rate_limit_hits_at").on(t.at)],
+).enableRLS();
+
+/**
+ * AI cost records (ROO-124 · 31, moved here from data/ai-usage for ROO-9): one row per
+ * Claude call, with its tokens and cost (lib/ai-usage.ts). `meal_id` is the browser's
+ * random id for one run through the flow and `visitor` a short key salted per server
+ * process, so neither leads back to a person. Rows are deleted after USAGE_KEEP_DAYS
+ * (90, as the privacy policy says).
+ */
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    step: text("step", { enum: ["detect", "analyze"] }).notNull(),
+    model: text("model").notNull(),
+    attempts: integer("attempts").notNull(),
+    billedAttempts: integer("billed_attempts").notNull(),
+    stopReason: text("stop_reason"),
+    mealId: text("meal_id"),
+    visitor: text("visitor").notNull(),
+    inputTokens: integer("input_tokens").notNull(),
+    outputTokens: integer("output_tokens").notNull(),
+    maxAttemptOutputTokens: integer("max_attempt_output_tokens").notNull(),
+    cacheWriteTokens: integer("cache_write_tokens").notNull(),
+    cacheReadTokens: integer("cache_read_tokens").notNull(),
+    /** US dollars; null when a model that answered has no price in lib/ai-usage.ts. */
+    costUsd: doublePrecision("cost_usd"),
+  },
+  (t) => [index("ai_usage_at").on(t.at), index("ai_usage_meal_id").on(t.mealId)],
 ).enableRLS();
