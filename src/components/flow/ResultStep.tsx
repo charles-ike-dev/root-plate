@@ -9,6 +9,8 @@ const NOTES: Record<CorrectionNote, string> = {
   "partly-saved":
     "We used your names for this meal. Some were sent for review, but the rest couldn't be sent right now.",
   "not-saved": "We used your names for this meal, but couldn't send them for review right now.",
+  unusable:
+    "A food's name needs letters or numbers, so we kept our name where yours had none. Your other names are used.",
 };
 
 // Each analysis object gets a number the first time it is shown (a re-analysis with

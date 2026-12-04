@@ -37,7 +37,7 @@ export function stepFromPath(path: string): Step | null {
 }
 
 /** Shown after a re-analysis with corrected names: only "saved" when the server saved them. */
-export type CorrectionNote = "saved" | "partly-saved" | "not-saved";
+export type CorrectionNote = "saved" | "partly-saved" | "not-saved" | "unusable";
 
 export type FlowState = {
   step: Step;
@@ -226,7 +226,10 @@ export function correctionNoteFor(
   fixes: NameFix[],
   saved: string[],
   same: string[],
+  unusable = 0,
 ): CorrectionNote | null {
+  // A name with no letter or digit (an emoji) can't be used: say so first (ROO-135).
+  if (unusable > 0) return "unusable";
   const real = fixes.filter((f) => !same.includes(fixKey(f)));
   if (!real.length) return null;
   const done = real.filter((f) => saved.includes(fixKey(f))).length;

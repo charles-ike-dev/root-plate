@@ -116,9 +116,14 @@ function jfifWithoutThumbnail(body: Uint8Array): Uint8Array {
 function stripJpeg(b: Uint8Array): Uint8Array {
   const keep: Uint8Array[] = [b.subarray(0, 2)]; // SOI
   let orientation: number | null = null;
+  let scanned = false;
   let i = 2;
   while (i + 2 <= b.length) {
-    if (b[i] !== 0xff) throw new Error("Not a JPEG marker");
+    // Stray bytes between segments: decoders skip them to the next marker, and so do we.
+    if (b[i] !== 0xff) {
+      i++;
+      continue;
+    }
     // Fill bytes: any number of 0xFF may come before a marker.
     if (b[i + 1] === 0xff) {
       i++;
@@ -126,6 +131,7 @@ function stripJpeg(b: Uint8Array): Uint8Array {
     }
     const marker = b[i + 1];
     if (marker === 0xd9) {
+      if (!scanned) throw new Error("JPEG without image data");
       keep.push(b.subarray(i, i + 2)); // EOI: whatever follows is another image
       if (orientation && orientation !== 1) {
         // After the JFIF header (APP0) when there is one, as it must come first.
@@ -143,6 +149,7 @@ function stripJpeg(b: Uint8Array): Uint8Array {
     if (!drop) keep.push(marker === 0xe0 ? jfifWithoutThumbnail(body) : b.subarray(i, end));
     i = end;
     if (marker === 0xda) {
+      scanned = true;
       // Scan data: up to the next marker that isn't a stuffed byte or a restart marker.
       let j = i;
       while (

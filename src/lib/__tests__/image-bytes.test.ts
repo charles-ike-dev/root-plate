@@ -157,6 +157,13 @@ describe("removing location and camera data", () => {
     );
   });
 
+  it("skips stray bytes between JPEG segments, and refuses a JPEG with no scan", () => {
+    const padded = bytes([0xff, 0xd8, 0, 0], [0xff, 0xda, 0, 2], "image data", [0xff, 0xd9]);
+    expect(has(stripImageMetadata(padded, "image/jpeg")!, "image data")).toBe(true);
+    const empty = bytes([0xff, 0xd8, 0xff, 0xe1, 0, 8], "Exif\0\0", [0xff, 0xd9]);
+    expect(stripImageMetadata(empty, "image/jpeg")).toBeNull();
+  });
+
   it("gives nothing for an image with no picture left", () => {
     const riff = bytes("RIFF", le32(4), "WEBP"); // only a header
     expect(stripImageMetadata(riff, "image/webp")).toBeNull();

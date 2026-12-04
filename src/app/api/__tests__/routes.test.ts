@@ -1168,6 +1168,15 @@ describe("stricter checks on uploads and text (ROO-135)", () => {
     ]);
   });
 
+  it("says a plain < or > in words, so a quantity keeps its meaning", async () => {
+    aiReturns(analysis);
+    const { analyze } = await routes();
+    await analyze(formRequest("/api/analyze", { text: "Toast, < 1 tbsp butter, >2 slices" }));
+    const text = create.mock.calls[0][0].messages[0].content.at(-1).text;
+    expect(text).toContain("less than 1 tbsp butter");
+    expect(text).toContain("more than 2 slices");
+  });
+
   it("keeps the rest of a line after a tag name that isn't closed", async () => {
     aiReturns(analysis);
     const { analyze } = await routes();

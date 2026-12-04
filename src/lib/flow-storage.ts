@@ -35,7 +35,7 @@ function looksValid(f: FlowState) {
     typeof f.resultAnswers === "string" &&
     (f.photoId === null || typeof f.photoId === "string") &&
     (f.id === null || typeof f.id === "string") &&
-    [null, "saved", "partly-saved", "not-saved"].includes(f.correctionNote) &&
+    [null, "saved", "partly-saved", "not-saved", "unusable"].includes(f.correctionNote) &&
     (f.detection === null || (isObject(f.detection) && Array.isArray(f.detection.foods))) &&
     (f.analysis === null || (isObject(f.analysis) && Array.isArray(f.analysis.foods)))
   );

@@ -113,7 +113,13 @@ export function asData(s: string): string {
   for (let prev = ""; prev !== s;) [prev, s] = [s, s.replace(BLOCK_TAG, "")];
   // Then no angle bracket in any form or lookalike is left (each becomes a plain
   // parenthesis), so no near-spelling can read as a tag.
-  return s.replace(OPENING, "(").replace(CLOSING, ")");
+  // A plain < or > (and their entities) said in words, so "< 1 tbsp oil" keeps its meaning.
+  return s
+    .replace(/<|\uff1c|&lt;?|&#0*60;?|&#x0*3c;?/gi, " less than ")
+    .replace(/>|\uff1e|&gt;?|&#0*62;?|&#x0*3e;?/gi, " more than ")
+    .replace(OPENING, "(")
+    .replace(CLOSING, ")")
+    .replace(/ {2,}/g, " ");
 }
 
 const SYSTEM = `You are a nutrition analyst inside a food analysis app.
