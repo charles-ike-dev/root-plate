@@ -31,6 +31,9 @@ export const PROVIDERS = frozen({
 /** False until PayPal is confirmed on the Stripe account. */
 export const PAYPAL_READY = false;
 
+/** False until Stripe allows recurring PayPal too: till then PayPal buys packs only. */
+export const PAYPAL_RECURRING_READY = false;
+
 export type PaymentMethod = keyof typeof PROVIDERS;
 
 /** The ways to pay that checkout offers, in order: PayPal only once it's ready. */
@@ -47,7 +50,7 @@ export type Purchase = "monthly" | "yearly" | "pack";
  */
 export const PURCHASES: Readonly<Record<PaymentMethod, readonly Purchase[]>> = frozen({
   card: ["monthly", "yearly", "pack"],
-  paypal: ["monthly", "yearly", "pack"],
+  paypal: PAYPAL_RECURRING_READY ? ["monthly", "yearly", "pack"] : ["pack"],
   crypto: ["monthly", "pack"],
 });
 

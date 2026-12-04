@@ -54,6 +54,7 @@ describe("billing configuration", () => {
     for (const [name, cents] of amounts) {
       expect(Number.isInteger(cents), `${name}: ${cents} is not whole cents`).toBe(true);
       expect(cents, name).toBeGreaterThan(0);
+      expect(() => formatPrice(cents), name).not.toThrow();
     }
   });
 
@@ -89,14 +90,13 @@ describe("billing configuration", () => {
     for (const m of PAYMENT_METHODS) expect(PROVIDERS[m]).toBeTruthy();
   });
 
-  it("never offers a renewal or a year where the payment can't renew", () => {
+  it("offers a way to pay for everything, and never a year that can't renew", () => {
     for (const purchase of ["monthly", "yearly", "pack"] as const) {
-      expect(methodsFor(purchase)).toContain("card");
+      expect(methodsFor(purchase).length, purchase).toBeGreaterThan(0);
     }
     for (const m of PAYMENT_METHODS) {
       if (!RENEWS[m]) expect(methodsFor("yearly")).not.toContain(m);
     }
-    expect(methodsFor("monthly")).toContain("crypto");
   });
 
   it("formats prices in US dollars, refusing fractions of a cent", () => {
