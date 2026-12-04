@@ -677,7 +677,10 @@ describe("AI cost", () => {
     aiReturns(analysis);
     const { analyze } = await routes();
     await analyze(formRequest("/api/analyze", { text: "soup", mealId: "meal-new" }));
-    expect((await records()).map((r) => r.mealId)).toEqual(["m89", "meal-new"]);
+    // The prune runs after the answer, without making the visitor wait for it.
+    await vi.waitFor(async () =>
+      expect((await records()).map((r) => r.mealId)).toEqual(["m89", "meal-new"]),
+    );
   });
 
   it("records an answer cut off at the token limit, the costliest kind", async () => {

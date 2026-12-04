@@ -55,7 +55,7 @@ Some of them process data outside the UK, for example in the United States. When
 - Account data and saved meals: until you delete them or your account.
 - Purchase records: six years, for tax.
 - Server logs and abuse-prevention counts: up to 30 days.
-- AI cost records (each analysis's meal id and scrambled visitor key, with what it cost): up to 90 days.
+- AI cost records (each analysis's meal id and scrambled visitor key, with what it cost): 90 days, then deleted.
 - Food name corrections: kept, without anything that identifies you, for as long as they improve the app.
 
 ## Your rights

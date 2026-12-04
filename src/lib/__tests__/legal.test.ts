@@ -1,9 +1,12 @@
 import { readFileSync } from "fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LEGAL_LINKS, SHARE_LINK_DAYS } from "@/lib/site";
-import { isDraft, legalText, parseLegal, type LegalPage } from "@/lib/legal";
+import { isDraft, parseLegal, type LegalPage } from "@/lib/legal";
 
 const page = (href: string) => href.slice(1) as LegalPage;
+/** A text as written, read whatever LEGAL_PAGES_READY says. */
+const source = (name: LegalPage) =>
+  parseLegal(readFileSync(`src/content/legal/${name}.md`, "utf8"));
 
 describe("legal texts", () => {
   afterEach(() => {
@@ -13,7 +16,7 @@ describe("legal texts", () => {
   });
 
   it("has a text with a matching title for every legal link", () => {
-    for (const { href, label } of LEGAL_LINKS) expect(legalText(page(href)).title).toBe(label);
+    for (const { href, label } of LEGAL_LINKS) expect(source(page(href)).title).toBe(label);
   });
 
   // ROO-112: no draft or placeholder text may go live. legalText refuses one once the
@@ -26,7 +29,7 @@ describe("legal texts", () => {
     vi.resetModules();
     const legal = await import("@/lib/legal");
     for (const { href } of LEGAL_LINKS) {
-      const draft = isDraft(parseLegal(readFileSync(`src/content/legal/${page(href)}.md`, "utf8")));
+      const draft = isDraft(source(page(href)));
       if (draft) expect(() => legal.legalText(page(href))).toThrow(/values to fill in/);
       else expect(legal.legalText(page(href)).body).not.toBe("");
     }
@@ -83,10 +86,14 @@ describe("legal texts", () => {
     for (const done of [
       "See [the ICO](https://ico.org.uk).",
       "See [the ICO][ico].\n\n[ico]: https://ico.org.uk",
-      "A footnote[^1].",
-      "- [ ] a checkbox",
+      "See [ICO].\n\n[ICO]: https://ico.org.uk",
+      "A footnote[^1].\n\n[^1]: Its text.",
+      "- [ ] a checkbox\n- [x] a ticked one",
     ]) {
       expect(at("1 May 2027", done), done).toBe(false);
+    }
+    for (const left of ["Refunds within [X] days.", "[Company name]: registered in England"]) {
+      expect(at("1 May 2027", left), left).toBe(true);
     }
   });
 });

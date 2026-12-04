@@ -1,5 +1,6 @@
 import { promises as fs } from "fs";
 import path from "path";
+import { writeFileAtomic } from "./write-file-atomic";
 
 /**
  * MVP correction store: a JSON file on local disk.
@@ -48,42 +49,9 @@ export async function listCorrections(): Promise<Correction[]> {
   return (raw as Correction[]).map((c) => ({ ...c, status: c.status ?? "approved" }));
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/**
- * Writes a temporary file, then renames it, so a crash mid-write can't leave a cut-off
- * file. On Windows the rename can fail for a moment while antivirus or the indexer
- * holds a file, so it is retried, and the temporary file is removed if it still fails.
- * If the process is killed between the write and the rename, a *.tmp file is left in
- * data/; it is harmless and can be deleted. (The database move in ROO-22 ends this.)
- */
-async function save(all: Correction[]) {
-  const file = correctionsFile();
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
-  try {
-    await fs.writeFile(tmp, JSON.stringify(all, null, 2));
-  } catch (err) {
-    await fs.rm(tmp, { force: true }).catch(() => {});
-    throw err;
-  }
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await fs.rename(tmp, file);
-      return;
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      const windowsLock =
-        process.platform === "win32" && (code === "EPERM" || code === "EACCES" || code === "EBUSY");
-      if (attempt < 5 && windowsLock) {
-        await sleep(20 * 2 ** attempt);
-        continue;
-      }
-      await fs.rm(tmp, { force: true }).catch(() => {});
-      throw err;
-    }
-  }
-}
+/** Saves the whole list at once (see writeFileAtomic). */
+const save = (all: Correction[]) =>
+  writeFileAtomic(correctionsFile(), JSON.stringify(all, null, 2));
 
 /**
  * Every change reads the whole file and writes it back, so changes run one at a time.

@@ -66,7 +66,21 @@ export function isDraft({ lastUpdated, body }: LegalText): boolean {
     /^draft$/i.test(lastUpdated) ||
     body.includes("{{") ||
     body.includes("<!--") ||
-    // Not [a link](…), [a reference][ref], [ref]: its target, [^1] or a [ ] checkbox.
-    /(?<!\])\[(?![ xX]\])(?!\^)[^\]]*\](?![(\[:])/.test(body)
+    /\[[^\]]*\]/.test(withoutMarkdownBrackets(body))
   );
+}
+
+/** The text with Markdown's own uses of brackets taken out, leaving only placeholders. */
+function withoutMarkdownBrackets(body: string) {
+  const label = (s: string) => s.trim().toLowerCase();
+  // [ref]: https://… "optional title" (a destination has no spaces, unlike "[X]: some text")
+  const definition =
+    /^ {0,3}\[([^\]^][^\]]*)\]:[ \t]*(?:<[^>]*>|\S+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/gm;
+  const defined = new Set([...body.matchAll(definition)].map((m) => label(m[1])));
+  return body
+    .replace(definition, "")
+    .replace(/^(\s*(?:[-*+]|\d+\.)\s+)\[[ xX]\]/gm, "$1") // - [ ] a task list item
+    .replace(/\[\^[^\]]*\]/g, "") // a footnote[^1], and its [^1]: text
+    .replace(/\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])/g, "") // [a link](…), [a link][ref]
+    .replace(/\[([^\]]*)\]/g, (m, text: string) => (defined.has(label(text)) ? "" : m)); // [ref]
 }

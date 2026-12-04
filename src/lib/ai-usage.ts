@@ -1,4 +1,5 @@
-import { appendFile, mkdir, readFile, writeFile } from "fs/promises";
+import { appendFile, mkdir, readFile } from "fs/promises";
+import { writeFileAtomic } from "./write-file-atomic";
 import { createHash, randomBytes } from "crypto";
 import path from "path";
 import type { AiStep } from "./ai-models";
@@ -198,7 +199,14 @@ function inTurn<T>(task: () => Promise<T>): Promise<T> {
 /** Drops records older than USAGE_KEEP_DAYS (and lines that can't be read). */
 async function pruneUsage() {
   const cutoff = Date.now() - USAGE_KEEP_DAYS * DAY_MS;
-  const lines = (await readFile(usageFile(), "utf8")).split("\n").filter((l) => l.trim());
+  let text: string;
+  try {
+    text = await readFile(usageFile(), "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw err;
+  }
+  const lines = text.split("\n").filter((l) => l.trim());
   const kept = lines.filter((line) => {
     try {
       return Date.parse((JSON.parse(line) as { at?: string }).at ?? "") >= cutoff;
@@ -206,9 +214,23 @@ async function pruneUsage() {
       return false;
     }
   });
+  // Whole or not at all: the report never reads a file emptied or half-written.
   if (kept.length < lines.length) {
-    await writeFile(usageFile(), kept.map((l) => l + "\n").join(""));
+    await writeFileAtomic(usageFile(), kept.map((l) => l + "\n").join(""));
   }
+}
+
+/**
+ * Starts a prune at most once a day (on a call, or the report), in turn with the appends
+ * but without making anyone wait for it. A failed one is tried again next time.
+ */
+function pruneSoon() {
+  if (Date.now() - lastPruned < DAY_MS) return;
+  lastPruned = Date.now();
+  inTurn(pruneUsage).catch((err) => {
+    lastPruned = 0;
+    warnOnce("prune", "[ai] Could not remove old usage records:", err);
+  });
 }
 
 /** Records one call. Never throws: a full disk mustn't fail the person's analysis. */
@@ -255,11 +277,8 @@ export async function recordUsage(entry: {
     await inTurn(async () => {
       await mkdir(path.dirname(usageFile()), { recursive: true });
       await appendFile(usageFile(), JSON.stringify(record) + "\n");
-      if (Date.now() - lastPruned >= DAY_MS) {
-        lastPruned = Date.now();
-        await pruneUsage();
-      }
     });
+    pruneSoon();
   } catch (err) {
     warnOnce(
       "save",
@@ -272,6 +291,7 @@ export async function recordUsage(entry: {
 
 /** Every recorded call, oldest first. Lines that can't be read are skipped. */
 export async function readUsage(): Promise<UsageRecord[]> {
+  pruneSoon();
   let text: string;
   try {
     text = await readFile(usageFile(), "utf8");
