@@ -539,6 +539,16 @@ describe("/api/corrections", () => {
     expect(await res.json()).toEqual({ saved: 1, refused: 1, results: ["saved", "failed"] });
   });
 
+  it("stops at the first database error, so an unreachable one can't stall the request", async () => {
+    await refuseCorrectionsTo("Harira");
+    const res = await submit([
+      { original: "Soup", corrected: "Harira" },
+      { original: "Bread", corrected: "Msemen" }, // would save, but isn't tried
+    ]);
+    expect(res.status).toBe(500);
+    expect(await saved()).toEqual([]);
+  });
+
   it("answers 500 when every fix fails with an error", async () => {
     await refuseCorrectionsTo("Harira");
     const res = await submit([{ original: "Soup", corrected: "Harira" }]);

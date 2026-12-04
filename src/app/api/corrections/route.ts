@@ -56,6 +56,12 @@ export async function POST(req: Request) {
       results.push("same");
       continue;
     }
+    // After a database error the rest fail too, at once: an unreachable database would
+    // otherwise cost every remaining fix its own connection timeout.
+    if (firstError) {
+      results.push("failed");
+      continue;
+    }
     try {
       const entry = await addCorrection({ original, corrected, context });
       results.push(entry ? "saved" : "refused");

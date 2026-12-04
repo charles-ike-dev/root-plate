@@ -1,3 +1,4 @@
+import { mkdirSync } from "fs";
 import path from "path";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
@@ -5,12 +6,12 @@ import { withTls } from "@/db/url";
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
+/** A connection and how to close it, kept together so the right one is always closed. */
+type Connection = { db: Db; close: () => Promise<void> };
+
 // One connection per server process. `next dev` reloads modules on every edit, so it
 // lives on globalThis there, or each reload would open another.
-const cache = globalThis as {
-  rootplateDb?: Promise<Db>;
-  rootplateDbClose?: () => Promise<void>;
-};
+const cache = globalThis as { rootplateDb?: Promise<Connection> };
 
 /** Where the database is: DATABASE_URL, or in development an embedded one in data/. */
 export function databaseUrl(): string {
@@ -29,21 +30,21 @@ export function databaseUrl(): string {
  *   process, with the migrations in drizzle/ applied when it opens. Development uses
  *   `pglite:data/pglite` when DATABASE_URL isn't set, so the app runs with no setup;
  *   the tests and browser tests use `pglite:memory`. Never for production: one process
- *   only, and on a serverless host its files don't last.
+ *   only, and on a serverless host its files don't last (startup-checks refuses it).
  */
-export function db(): Promise<Db> {
+export async function db(): Promise<Db> {
   if (!cache.rootplateDb) {
-    const pending: Promise<Db> = connect().catch((err) => {
+    const pending = connect().catch((err) => {
       // Try again on the next call, unless a newer connection has taken its place.
       if (cache.rootplateDb === pending) cache.rootplateDb = undefined;
       throw err;
     });
     cache.rootplateDb = pending;
   }
-  return cache.rootplateDb;
+  return (await cache.rootplateDb).db;
 }
 
-async function connect(): Promise<Db> {
+async function connect(): Promise<Connection> {
   const url = databaseUrl();
   if (!url) {
     // The detail goes to the server log; routes answer with their own generic message.
@@ -56,7 +57,10 @@ async function connect(): Promise<Db> {
       import("drizzle-orm/pglite"),
       import("drizzle-orm/pglite/migrator"),
     ]);
-    const client = new PGlite(where === "memory" ? undefined : path.resolve(where));
+    // PGlite makes only its own folder: data/ may not exist yet on a fresh clone.
+    const folder = where === "memory" ? undefined : path.resolve(where);
+    if (folder) mkdirSync(path.dirname(folder), { recursive: true });
+    const client = new PGlite(folder);
     const embedded = drizzle(client, { schema });
     try {
       await migrate(embedded, { migrationsFolder: path.join(process.cwd(), "drizzle") });
@@ -65,8 +69,7 @@ async function connect(): Promise<Db> {
       await client.close().catch(() => {});
       throw err;
     }
-    cache.rootplateDbClose = () => client.close();
-    return embedded as unknown as Db;
+    return { db: embedded as unknown as Db, close: () => client.close() };
   }
   const [{ default: postgres }, { drizzle }] = await Promise.all([
     import("postgres"),
@@ -74,17 +77,21 @@ async function connect(): Promise<Db> {
   ]);
   // A database that can't be reached fails in seconds, not postgres.js's default 30.
   const client = postgres(withTls(url), { prepare: false, max: 5, connect_timeout: 5 });
-  cache.rootplateDbClose = () => client.end();
-  return drizzle(client, { schema }) as unknown as Db;
+  try {
+    // postgres.js connects lazily: ask now, so a wrong or unreachable URL shows at once.
+    await client`select 1`;
+  } catch (err) {
+    await client.end({ timeout: 0 }).catch(() => {});
+    throw err;
+  }
+  return { db: drizzle(client, { schema }) as unknown as Db, close: () => client.end() };
 }
 
 /** Closes the connection (scripts, so the process can end). The next db() reconnects. */
 export async function closeDb() {
   const pending = cache.rootplateDb;
   cache.rootplateDb = undefined;
-  // One still opening is waited for, so it's closed too rather than left open.
-  await pending?.catch(() => {});
-  const close = cache.rootplateDbClose;
-  cache.rootplateDbClose = undefined;
-  await close?.();
+  // One still opening is waited for, then closed: always the one this call took away.
+  const connection = await pending?.catch(() => null);
+  await connection?.close();
 }

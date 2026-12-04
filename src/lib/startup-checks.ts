@@ -7,11 +7,26 @@ import { adminKeyProblem } from "./admin";
  * Development falls back to an embedded database (src/db/index.ts), so it never stops.
  */
 export function checkDatabase() {
-  if (databaseUrl()) return;
-  console.error(
-    "[db] Not starting: DATABASE_URL is not set (see .env.example and the README, Database).",
-  );
-  process.exit(1);
+  const url = databaseUrl();
+  if (!url) {
+    console.error(
+      "[db] Not starting: DATABASE_URL is not set (see .env.example and the README, Database).",
+    );
+    process.exit(1);
+  }
+  // The embedded database keeps data in one process and on local disk: never production,
+  // except for the browser tests' own production build (playwright.config.ts).
+  if (
+    process.env.NODE_ENV === "production" &&
+    url.startsWith("pglite:") &&
+    process.env.ALLOW_EMBEDDED_DATABASE !== "1"
+  ) {
+    console.error(
+      "[db] Not starting: DATABASE_URL is an embedded database (pglite:), which production " +
+        "can't use. Set it to the Postgres connection (see .env.example).",
+    );
+    process.exit(1);
+  }
 }
 
 /**
