@@ -99,11 +99,15 @@ export function describeDatabase(url: string): string {
     return `the embedded database at ${process.platform === "win32" ? folder.toLowerCase() : folder}`;
   }
   const rest = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
-  const at = rest.lastIndexOf("@");
-  const user = at === -1 ? "" : rest.slice(0, at).split(":")[0];
+  // User and host come from the part before the path or query, as postgres.js reads it,
+  // so an "@" in a query parameter can't be taken for the user's.
+  const end = rest.search(/[/?]/);
+  const authorityPart = end === -1 ? rest : rest.slice(0, end);
+  const at = authorityPart.lastIndexOf("@");
+  const user = at === -1 ? "" : authorityPart.slice(0, at).split(":")[0];
   const afterAt = rest.slice(at + 1);
   // Host names ignore case, and no port means Postgres's 5432: one name for one database.
-  const authority = afterAt.split(/[/?]/)[0].toLowerCase();
+  const authority = authorityPart.slice(at + 1).toLowerCase();
   const host = /:\d+$/.test(authority) ? authority : `${authority}:5432`;
   const name = afterAt.includes("/") ? afterAt.slice(afterAt.indexOf("/") + 1).split("?")[0] : "";
   // Supabase's older form names the project in the query instead: options=project=<ref>.

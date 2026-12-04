@@ -81,6 +81,10 @@ describe("database URLs", () => {
     expect(describeDatabase(older)).not.toBe(describeDatabase(older.replace("%3DA", "%3DB")));
     // One folder, however it's written.
     expect(describeDatabase("pglite:data/pglite")).toBe(describeDatabase("pglite:./data/pglite/"));
+    // An "@" in the query isn't the user's.
+    expect(describeDatabase("postgres://u:pw@db1.example:5432/app?application_name=ops@team")).toBe(
+      "the database u@db1.example:5432/app",
+    );
     // One server, however its host and port are written.
     expect(describeDatabase("postgres://u@LocalHost/db")).toBe(
       describeDatabase("postgres://u@localhost:5432/db"),

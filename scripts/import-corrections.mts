@@ -75,6 +75,9 @@ try {
   console.info(
     `${file} → ${target}: ${result.added} added, ${result.skipped} already there` +
       (result.invalid ? `, ${result.invalid} unreadable and left out` : "") +
+      (result.clashes
+        ? `, ${result.clashes} left out as their id belongs to another correction`
+        : "") +
       ".",
   );
   // Old pending ones aren't held to the review queue's limit: say when it's over it, as

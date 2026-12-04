@@ -42,6 +42,7 @@ describe("importing corrections from the old JSON file", () => {
       added: 3,
       skipped: 0,
       invalid: 2,
+      clashes: 0,
     });
     const rows = await (await db()).select().from(corrections).orderBy(corrections.createdAt);
     expect(rows.map((r) => [r.original, r.corrected, r.status, r.createdAt.toISOString()])).toEqual(
@@ -54,12 +55,24 @@ describe("importing corrections from the old JSON file", () => {
     expect(rows[2].id).toBe(fromFile[0].id);
   });
 
+  it("reports an id another correction already has, rather than calling it a duplicate", async () => {
+    await importCorrections(await db(), fromFile);
+    const clash = { ...fromFile[0], corrected: "Something else" };
+    expect(await importCorrections(await db(), [clash])).toEqual({
+      added: 0,
+      skipped: 0,
+      invalid: 0,
+      clashes: 1,
+    });
+  });
+
   it("adds nothing twice, however often it runs", async () => {
     await importCorrections(await db(), fromFile);
     expect(await importCorrections(await db(), fromFile)).toEqual({
       added: 0,
       skipped: 3,
       invalid: 2,
+      clashes: 0,
     });
     expect(await (await db()).select().from(corrections)).toHaveLength(3);
   });

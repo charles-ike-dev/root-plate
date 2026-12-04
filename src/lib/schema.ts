@@ -62,22 +62,22 @@ export type Nutrients = z.infer<typeof NutrientsSchema>;
  * belong in a food name): C0 and C1 controls, DEL, the Unicode line and paragraph
  * separators, and invisible ones that change how text reads (zero-width space, direction
  * marks and overrides, word joiner, byte-order mark). The zero-width joiner and
- * non-joiner stay: some scripts, Persian among them, need them inside words. Each becomes
- * a space. Names lose them all; longer text keeps tabs and line breaks.
+ * non-joiner stay: some scripts, Persian among them, need them inside words. Invisible
+ * ones are removed; controls become a space. Names lose them all; longer text keeps tabs
+ * and line breaks.
  */
+/** Invisible characters that change how text reads: removed outright, never split a word. */
+const INVISIBLE = /[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]+/g;
+
 export const stripControl = (s: string) =>
   s
-    .replace(
-      /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]+/g,
-      " ",
-    )
+    .replace(INVISIBLE, "")
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
     .trim();
 export const stripControlButLines = (s: string) =>
   s
-    .replace(
-      /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]+/g,
-      " ",
-    )
+    .replace(INVISIBLE, "")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
     .trim();
 
 /** Names are trimmed first, so a name made only of spaces is refused. */
