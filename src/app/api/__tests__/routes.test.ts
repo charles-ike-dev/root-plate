@@ -765,7 +765,9 @@ describe("AI cost", () => {
     await vi.waitFor(async () =>
       expect((await fs.readdir(days)).sort()).toEqual([day(89), "notes.txt"].sort()),
     );
-    expect(await fs.readdir(path.join(dir, "data"))).toEqual(["ai-usage"]);
+    await vi.waitFor(async () =>
+      expect(await fs.readdir(path.join(dir, "data"))).toEqual(["ai-usage"]),
+    );
   });
 
   it("leaves a record past 90 days out of the report even before it's deleted", async () => {

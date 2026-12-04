@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readdirSync, readFileSync } from "fs";
 import path from "path";
 import { databaseUrl } from "@/db";
 import { describeDatabase } from "@/db/url";
@@ -24,12 +24,21 @@ export function warnUnimportedCorrections() {
 
 /**
  * AI cost records used to be files in data/ai-usage (before ROO-9 moved them to the
- * database). They are no longer read or pruned, so say so: they can be deleted.
+ * database). They are no longer read (old days are still pruned, in ai-usage.ts), so
+ * say so while any are left: they can be deleted.
  */
 export function warnOldUsageFiles() {
-  const old = ["ai-usage", "ai-usage.jsonl"].filter((name) =>
-    existsSync(path.join(process.cwd(), "data", name)),
-  );
+  const data = path.join(process.cwd(), "data");
+  let days: string[] = [];
+  try {
+    days = readdirSync(path.join(data, "ai-usage")).filter((n) => n.endsWith(".jsonl"));
+  } catch {
+    // No folder: nothing left.
+  }
+  const old = [
+    ...(days.length ? ["ai-usage"] : []),
+    ...(existsSync(path.join(data, "ai-usage.jsonl")) ? ["ai-usage.jsonl"] : []),
+  ];
   if (!old.length) return;
   const [them, are] = old.length > 1 ? ["them", "aren't"] : ["it", "isn't"];
   console.warn(

@@ -3,7 +3,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { after } from "next/server";
-import { limited } from "@/db/limited";
+import { isConnectionError, limited } from "@/db/limited";
 import { aiUsage } from "@/db/schema";
 import type { AiStep } from "./ai-models";
 
@@ -203,6 +203,18 @@ const PRUNE_BATCH = 5000;
  */
 export async function pruneUsage() {
   const since = keptSince();
+  // The old files never depend on the database: pruned even when it can't be reached.
+  const files = pruneOldFiles(since.toISOString().slice(0, 10));
+  try {
+    await pruneRows(since);
+  } finally {
+    await files;
+  }
+}
+
+async function pruneRows(since: Date) {
+  // Until a batch deletes nothing: another instance pruning at once can make a batch
+  // come back short while old rows remain.
   for (;;) {
     const gone = await limited((tx) =>
       tx
@@ -219,9 +231,8 @@ export async function pruneUsage() {
         )
         .returning({ id: aiUsage.id }),
     );
-    if (gone.length < PRUNE_BATCH) break;
+    if (!gone.length) return;
   }
-  await pruneOldFiles(since.toISOString().slice(0, 10));
 }
 
 const OLD_DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
@@ -238,16 +249,40 @@ async function pruneOldFiles(firstKeptDay: string) {
   }
 }
 
+/** How soon a failed prune is tried again. */
+const RETRY_MS = 60 * 60 * 1000;
+
+/** Hands background work to `after`, so a serverless function runs until it's done. */
+function inBackground(work: Promise<void>) {
+  inFlight.add(work);
+  void work.finally(() => inFlight.delete(work));
+  try {
+    after(work);
+  } catch {
+    // Outside a request (startup's hourly check, a script, a test): it runs all the same.
+  }
+}
+
 /**
  * Prunes at most once a day: on a call, the report, and an hourly check from server
  * start (src/instrumentation.ts), so a quiet server deletes on time too. Nobody waits for
- * it. A failure is logged each time (at most daily) and tried again the next day.
+ * it. A failure is logged and tried again within the hour.
  */
 export function pruneSoon() {
   if (Date.now() - lastPruned < DAY_MS) return;
   lastPruned = Date.now();
-  pruneUsage().catch((err) => console.error("[ai] Could not delete old usage records:", err));
+  inBackground(
+    pruneUsage().catch((err) => {
+      lastPruned = Date.now() - DAY_MS + RETRY_MS;
+      console.error("[ai] Could not delete old usage records:", err);
+    }),
+  );
 }
+
+// After a connection error, records aren't saved for a while (only logged): an
+// unreachable database would otherwise hold a stuck insert per analysis.
+const SAVE_PAUSE_MS = 30_000;
+let savePausedUntil = 0;
 
 /** Records one call. Never throws: a database problem mustn't fail the person's analysis. */
 export async function recordUsage(entry: {
@@ -292,6 +327,10 @@ export async function recordUsage(entry: {
   // Saved in the background: the person's answer never waits for the database (a slow or
   // unreachable one would hold every analysis). `after` keeps a serverless function
   // running until the row is written.
+  if (Date.now() < savePausedUntil) {
+    pruneSoon();
+    return record; // the [ai] log line above is this record's copy
+  }
   const saving = limited((tx) =>
     tx.insert(aiUsage).values({
       at: new Date(record.at),
@@ -312,27 +351,23 @@ export async function recordUsage(entry: {
   ).then(
     // Saving works again: the next failure is logged again.
     () => void warned.delete("save"),
-    (err: unknown) =>
+    (err: unknown) => {
+      if (isConnectionError(err)) savePausedUntil = Date.now() + SAVE_PAUSE_MS;
       warnOnce(
         "save",
         "[ai] Could not save usage records (the [ai] log lines still have them):",
         err,
-      ),
+      );
+    },
   );
-  inFlight.add(saving);
-  void saving.finally(() => inFlight.delete(saving));
-  try {
-    after(saving);
-  } catch {
-    // Outside a request (a script, a test): the save runs on all the same.
-  }
+  inBackground(saving);
   pruneSoon();
   return record;
 }
 
 const inFlight = new Set<Promise<void>>();
 
-/** Resolves once every record started so far is saved (or has failed and been logged). */
+/** Resolves once every save and prune started so far is done (or has failed and been logged). */
 export async function usageSaved(): Promise<void> {
   await Promise.all(inFlight);
 }

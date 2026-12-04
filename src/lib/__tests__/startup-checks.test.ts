@@ -114,6 +114,9 @@ describe("the old AI cost files at startup", () => {
     warnOldUsageFiles();
     expect(warn).not.toHaveBeenCalled();
     await fs.mkdir(path.join(dir, "data", "ai-usage"), { recursive: true });
+    warnOldUsageFiles(); // an empty folder: nothing left to delete
+    expect(warn).not.toHaveBeenCalled();
+    await fs.writeFile(path.join(dir, "data", "ai-usage", "2026-11-01.jsonl"), "{}");
     warnOldUsageFiles();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("data/ai-usage isn't read"));
     await fs.rm(dir, { recursive: true, force: true });
