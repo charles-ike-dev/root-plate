@@ -264,7 +264,10 @@ describe("relevantCorrections", () => {
     await approved("Fritters", "Zucchini fritters");
     await approved("Fritters", "Zucchini fritters");
     const ranked = await relevantCorrections("");
-    expect(ranked.map((c) => c.corrected)).toEqual(["Courgette fritters", "Labneh"]);
+    expect(ranked.map((c) => `${c.original} → ${c.corrected}`)).toEqual([
+      "Fritters → Courgette fritters",
+      "Yoghurt bowl → Labneh",
+    ]);
   });
 
   it("returns nothing, without throwing, when the file is damaged", async () => {

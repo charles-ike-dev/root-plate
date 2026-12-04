@@ -169,6 +169,11 @@ const words = (s: string) =>
 /** A name in lower case with UK spellings, so "Yogurt bowl" and "Yoghurt bowl" are one. */
 const sameName = (s: string) => s.toLowerCase().replace(/\p{L}+/gu, ukWord);
 
+/** Whether either name of a correction uses a US spelling. */
+const usSpelt = (c: Correction) =>
+  sameName(c.original) !== c.original.toLowerCase() ||
+  sameName(c.corrected) !== c.corrected.toLowerCase();
+
 /**
  * Pick the approved corrections most likely to help with this request:
  * keyword overlap with the description first, then the most frequent, then the most recent.
@@ -191,10 +196,13 @@ function rank(stored: Correction[], text: string, limit: number) {
   for (const c of all) {
     const key = `${sameName(c.original)}=>${sameName(c.corrected)}`;
     const prev = seen.get(key);
-    // Merged with its other spelling: the AI gets the UK one ("Courgette", not "Zucchini").
-    const usName = sameName(c.corrected) !== c.corrected.toLowerCase();
-    const kept = prev && usName ? prev : c;
-    seen.set(key, { ...kept, count: (prev?.count ?? 0) + 1 });
+    // The newest entry is kept (its date and context), but merged with its other
+    // spelling, the AI gets the UK names ("Courgette", not "Zucchini").
+    const ukNames =
+      prev && usSpelt(c) && !usSpelt(prev)
+        ? { original: prev.original, corrected: prev.corrected }
+        : {};
+    seen.set(key, { ...c, ...ukNames, count: (prev?.count ?? 0) + 1 });
   }
   const q = words(text);
   const score = (c: Correction) => {

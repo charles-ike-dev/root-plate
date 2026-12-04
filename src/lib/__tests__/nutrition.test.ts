@@ -15,5 +15,8 @@ describe("salt, as UK labels show it", () => {
     // Halves round up, though 0.15 and 0.35 are just under them as floats.
     expect(formatSalt(60)).toBe("0.2 g");
     expect(formatSalt(140)).toBe("0.4 g");
+    // A rescaled portion's fractional sodium is rounded once, not twice.
+    expect(formatSalt(59.5)).toBe("0.1 g");
+    expect(formatSalt(99.6)).toBe("0.2 g");
   });
 });
