@@ -76,6 +76,19 @@ describe("per-visitor hourly limit", () => {
     expect((await res.json()).error).toContain("40 minutes");
   });
 
+  it("says when a place really frees, even over the limit (a lowered limit, a burst)", async () => {
+    const first = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "3" });
+    for (const minute of [0, 10, 20]) {
+      vi.setSystemTime(new Date(`2026-06-01T12:${String(minute).padStart(2, "0")}:00Z`));
+      expect(await first.rateLimit(req(), "analyze")).toBeNull();
+    }
+    // The limit is lowered to 1 (a new deploy): 3 hits, so 2 must leave the window.
+    const lowered = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "1" });
+    vi.setSystemTime(new Date("2026-06-01T12:30:00Z"));
+    const res = (await lowered.rateLimit(req(), "analyze"))!;
+    expect((await res.json()).retryAt).toBe("2026-06-01T13:20:00.000Z");
+  });
+
   it("allows the visitor again once the hour has passed", async () => {
     const { rateLimit } = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "1" });
     expect(await rateLimit(req(), "analyze")).toBeNull();

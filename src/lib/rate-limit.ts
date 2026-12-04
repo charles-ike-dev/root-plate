@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import { and, asc, count, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { isConnectionError, limited, within } from "@/db/limited";
+import { isConnectionError, isTimeoutError, limited } from "@/db/limited";
 import { rateLimitHits } from "@/db/schema";
 
 /**
@@ -63,12 +63,19 @@ const ipKey = (req: Request) =>
 /** One limit to check: the key, how many hits in how long, and whether to lock the key. */
 type Limit = { key: string; limit: number; windowMs: number; counts: Counts; lock: boolean };
 /** The first limit that refused, and how long until its oldest hit leaves the window. */
-type Refusal = { limit: Limit; retryAfter: number };
+type Refusal = { limit: Limit; retryAfter: number; busy?: true };
 
 // --- in the database ------------------------------------------------------------------
 
-/** How long a request waits for the limits before counting in memory instead. */
-const CHECK_WAIT_MS = 3000;
+/**
+ * How long a request waits for its visitor key's lock. Past it, the request is refused
+ * as one of too many at once (never counted in empty memory, which would let a burst
+ * through): a burst from one address can't tie up the database's connections either.
+ */
+const LOCK_WAIT = "1s";
+
+/** The wait a request refused for arriving with too many others at once is told. */
+const BUSY_RETRY_SECONDS = 5;
 
 /**
  * Checks every limit in one transaction and, only when all allow it, records a hit in
@@ -78,30 +85,33 @@ const CHECK_WAIT_MS = 3000;
  */
 function dbTake(limits: Limit[]): Promise<Refusal | null> {
   const now = new Date();
-  return within(CHECK_WAIT_MS, () =>
-    limited(async (tx) => {
-      for (const l of limits) {
-        if (l.lock)
-          await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`rate:${l.key}`}))`);
-      }
-      for (const l of limits) {
-        const since = new Date(now.getTime() - l.windowMs);
-        const inWindow = and(eq(rateLimitHits.key, l.key), gt(rateLimitHits.at, since));
-        const [{ hits }] = await tx.select({ hits: count() }).from(rateLimitHits).where(inWindow);
-        if (hits < l.limit) continue;
-        const [oldest] = await tx
-          .select({ at: rateLimitHits.at })
-          .from(rateLimitHits)
-          .where(inWindow)
-          .orderBy(asc(rateLimitHits.at))
-          .limit(1);
-        const retryAfter = Math.ceil((oldest.at.getTime() + l.windowMs - now.getTime()) / 1000);
-        return { limit: l, retryAfter };
-      }
-      await tx.insert(rateLimitHits).values(limits.map((l) => ({ key: l.key, at: now })));
-      return null;
-    }),
-  );
+  // Never raced against a timer: a raced check could still commit its hit afterwards.
+  // Bounded in the database instead (5 s per statement, LOCK_WAIT for a key's lock).
+  return limited(async (tx) => {
+    await tx.execute(sql`select set_config('lock_timeout', ${LOCK_WAIT}, true)`);
+    for (const l of limits) {
+      if (l.lock) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`rate:${l.key}`}))`);
+    }
+    for (const l of limits) {
+      const since = new Date(now.getTime() - l.windowMs);
+      const inWindow = and(eq(rateLimitHits.key, l.key), gt(rateLimitHits.at, since));
+      const [{ hits }] = await tx.select({ hits: count() }).from(rateLimitHits).where(inWindow);
+      if (hits < l.limit) continue;
+      // A place frees when the count drops below the limit: when the (hits - limit + 1)th
+      // oldest hit leaves the window (the oldest, unless a burst took it over).
+      const [freeing] = await tx
+        .select({ at: rateLimitHits.at })
+        .from(rateLimitHits)
+        .where(inWindow)
+        .orderBy(asc(rateLimitHits.at))
+        .offset(hits - l.limit)
+        .limit(1);
+      const retryAfter = Math.ceil((freeing.at.getTime() + l.windowMs - now.getTime()) / 1000);
+      return { limit: l, retryAfter };
+    }
+    await tx.insert(rateLimitHits).values(limits.map((l) => ({ key: l.key, at: now })));
+    return null;
+  });
 }
 
 let lastPrune = 0;
@@ -109,15 +119,17 @@ let lastPrune = 0;
 const PRUNE_BATCH = 5000;
 
 /**
- * Deletes hits older than a day (no limit looks further back), at most once an hour,
- * in batches. A failure waits for the next hour too: never a new prune per request.
+ * Deletes hits older than a day (no limit looks further back), at most once an hour (on
+ * a request, and from the server's hourly timer, src/instrumentation.ts), in batches. A
+ * failure waits for the next hour too: never a new prune per request.
  */
-function pruneSoon() {
+export function pruneSoon() {
   if (Date.now() - lastPrune < HOUR) return;
   lastPrune = Date.now();
   const before = new Date(Date.now() - DAY);
   void (async () => {
-    for (let batch = 0; batch < 20; batch++) {
+    // Batches until a short one: everything a day old goes, however much there is.
+    for (;;) {
       const old = await limited((tx) =>
         tx
           .select({ id: rateLimitHits.id })
@@ -153,6 +165,7 @@ const MAX_KEYS = 10_000;
 const MEMORY_ONLY_MS = 30_000;
 let memoryUntil = 0;
 let warned = false;
+let lastQueryErrorLog = 0;
 
 const hitsIn = (counts: Counts, key: string, windowMs: number, now: number) =>
   (counts.get(key) ?? []).filter((t) => now - t < windowMs);
@@ -165,7 +178,8 @@ function memoryTake(limits: Limit[]): Refusal | null {
     const limit = l.counts === dailyAi ? Math.max(1, Math.floor(l.limit / 10)) : l.limit;
     const recent = hitsIn(l.counts, l.key, l.windowMs, now);
     if (recent.length >= limit) {
-      return { limit: l, retryAfter: Math.ceil((recent[0] + l.windowMs - now) / 1000) };
+      const freeing = recent[recent.length - limit]; // as in the database
+      return { limit: l, retryAfter: Math.ceil((freeing + l.windowMs - now) / 1000) };
     }
   }
   for (const l of limits) {
@@ -202,10 +216,19 @@ async function take(limits: Limit[]): Promise<Refusal | null> {
       pruneSoon();
       return refusal;
     } catch (err) {
-      if (isConnectionError(err)) memoryUntil = Date.now() + MEMORY_ONLY_MS;
-      if (!warned) {
-        warned = true;
-        console.error("[rate-limit] Database unavailable; counting in memory for now.", err);
+      // Too many at once for this key's lock (or a stuck statement): refused, briefly.
+      if (isTimeoutError(err))
+        return { limit: limits[0], retryAfter: BUSY_RETRY_SECONDS, busy: true };
+      if (isConnectionError(err)) {
+        memoryUntil = Date.now() + MEMORY_ONLY_MS;
+        if (!warned) {
+          warned = true;
+          console.error("[rate-limit] Database unavailable; counting in memory for now.", err);
+        }
+      } else if (Date.now() - lastQueryErrorLog > HOUR) {
+        // A query error (a missing migration, say) repeats: said what it is, hourly.
+        lastQueryErrorLog = Date.now();
+        console.error("[rate-limit] Rate limit query failed; counting in memory meanwhile.", err);
       }
     }
   }
@@ -276,6 +299,12 @@ export async function rateLimit(
   };
   const refusal = await take(route === "corrections" ? [visitor] : [visitor, daily]);
   if (!refusal) return null;
+  if (refusal.busy) {
+    return tooMany(
+      "Lots of requests are arriving at once. Try again in a few seconds.",
+      refusal.retryAfter,
+    );
+  }
   if (refusal.limit === daily) {
     return tooMany("The app is very busy today. Please try again tomorrow.", refusal.retryAfter);
   }
