@@ -1,5 +1,6 @@
-# A local Postgres for development: `docker compose up -d db`, then `npm run db:setup`.
-# It matches .env.example's local DATABASE_URL. Production uses Supabase (README: Database).
+# A local Postgres for development: `docker compose up -d --wait db`, then
+# `npm run db:setup`. It matches .env.example's local DATABASE_URL. Production uses
+# Supabase (README: Database).
 services:
   db:
     image: postgres:17-alpine
@@ -11,5 +12,11 @@ services:
       - "127.0.0.1:5432:5432" # this machine only, not the network
     volumes:
       - rootplate-db:/var/lib/postgresql/data
+    # --wait returns once this passes, so db:setup never meets a server still starting.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rootplate"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 volumes:
   rootplate-db:

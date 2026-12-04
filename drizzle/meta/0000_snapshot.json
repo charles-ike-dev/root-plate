@@ -1,5 +1,5 @@
 {
-  "id": "6ffaf91d-2564-4b02-855b-f7c077b45f7c",
+  "id": "d6b83124-3cb8-49f7-b173-962be2a0182c",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -357,7 +357,7 @@
             {
               "expression": "created_at",
               "isExpression": false,
-              "asc": false,
+              "asc": true,
               "nulls": "last"
             }
           ],

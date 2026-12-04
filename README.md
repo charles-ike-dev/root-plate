@@ -42,7 +42,7 @@ Postgres (Supabase in production) through [Drizzle](https://orm.drizzle.team). T
 **Local setup, once:** start a local Postgres and build it.
 
 ```bash
-docker compose up -d db      # Postgres 17 on localhost:5432 (docker-compose.yml)
+docker compose up -d --wait db      # Postgres 17 on localhost:5432 (docker-compose.yml)
 # in .env.local: DATABASE_URL=postgres://postgres:postgres@localhost:5432/rootplate
 npm run db:setup             # builds every table, then adds sample data
 ```

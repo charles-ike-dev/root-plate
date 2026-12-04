@@ -10,6 +10,8 @@ describe("database URLs", () => {
     expect(isLocalDatabase("postgres://p@[::1]:5432/db")).toBe(true);
     expect(isLocalDatabase("postgres://p@LOCALHOST:5432/db")).toBe(true);
     expect(isLocalDatabase("postgres://u@/rootplate?host=/var/run/postgresql")).toBe(true);
+    expect(isLocalDatabase("postgres://u@/rootplate?host=::1")).toBe(true);
+    expect(isLocalDatabase("postgres://u@/rootplate?host=[::1]:5432")).toBe(true);
     expect(isLocalDatabase(supabase)).toBe(false);
     expect(isLocalDatabase("not a url")).toBe(false);
   });
@@ -30,11 +32,13 @@ describe("database URLs", () => {
   it("never overrides a TLS choice the URL or the environment already made", () => {
     const strict = "postgres://u:p@db.x.supabase.co:5432/postgres?ssl=verify-full";
     expect(withTls(strict)).toBe(strict);
-    vi.stubEnv("PGSSLMODE", "verify-full");
-    try {
-      expect(withTls(supabase)).toBe(supabase);
-    } finally {
-      vi.unstubAllEnvs();
+    for (const name of ["PGSSLMODE", "PGSSL"]) {
+      vi.stubEnv(name, "verify-full");
+      try {
+        expect(withTls(supabase), name).toBe(supabase);
+      } finally {
+        vi.unstubAllEnvs();
+      }
     }
   });
 

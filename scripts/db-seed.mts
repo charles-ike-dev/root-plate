@@ -1,19 +1,16 @@
 /**
  * `npm run db:seed`: adds the sample data in src/db/seed.ts to the database migrations
- * use (DIRECT_URL, else DATABASE_URL, from .env.local or the environment). Run
+ * use (DIRECT_URL, else DATABASE_URL, from the env files or the environment). Run
  * `npm run db:migrate` first.
  */
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import * as schema from "../src/db/schema";
-import { SAMPLE_EMAIL, seed } from "../src/db/seed";
-import { isLocalDatabase, migrationUrl, withTls } from "../src/db/url";
+import { loadEnvFiles } from "@/db/env";
+import * as schema from "@/db/schema";
+import { SAMPLE_EMAIL, seed } from "@/db/seed";
+import { isLocalDatabase, migrationUrl, withTls } from "@/db/url";
 
-try {
-  process.loadEnvFile(".env.local");
-} catch {
-  // The variables come from the environment.
-}
+loadEnvFiles();
 
 const url = migrationUrl();
 if (!url) {

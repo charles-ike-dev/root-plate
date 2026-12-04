@@ -5,13 +5,17 @@
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
-/** A host as postgres.js would get it, without its port or IPv6 brackets. */
-const bare = (host: string) =>
-  host
-    .trim()
-    .toLowerCase()
-    .replace(/:\d+$/, "")
-    .replace(/^\[(.*)\]$/, "$1");
+/**
+ * A host as postgres.js reads it, without its port: "[::1]:5432" and "[::1]" are ::1, a
+ * bare "::1" is itself (an IPv6 address, not a host and a port), "localhost:5432" is
+ * localhost.
+ */
+function bare(host: string) {
+  const h = host.trim().toLowerCase();
+  const bracketed = h.match(/^\[(.*)\](?::\d+)?$/);
+  if (bracketed) return bracketed[1];
+  return h.split(":").length === 2 ? h.replace(/:\d*$/, "") : h;
+}
 
 /**
  * The hosts postgres.js would connect to, worked out its way: a `host=` in the query
@@ -48,15 +52,18 @@ export function isLocalDatabase(url: string): boolean {
 /**
  * The URL with TLS required for any database not on this machine: Supabase's connection
  * strings don't say so, and postgres.js would otherwise connect in plain text. Left as it
- * is when the URL or the environment already chooses (sslmode, ssl, sslrootcert,
- * PGSSLMODE): adding `require` would override a stricter choice.
+ * is when the URL or the environment already chooses (sslmode, ssl, sslrootcert, sslcert,
+ * sslkey, PGSSLMODE, PGSSL): adding `require` would override that choice.
  *
  * `require` encrypts but doesn't check the server's certificate (postgres.js maps it to
  * rejectUnauthorized: false). To check it too, set `sslmode=verify-full` and Supabase's CA
  * certificate in the URL yourself.
  */
 export function withTls(url: string): string {
-  const chosen = /[?&](sslmode|ssl|sslrootcert)=/.test(url) || process.env.PGSSLMODE;
+  const chosen =
+    /[?&](sslmode|ssl|sslrootcert|sslcert|sslkey)=/.test(url) ||
+    process.env.PGSSLMODE ||
+    process.env.PGSSL;
   if (!url || chosen || isLocalDatabase(url)) return url;
   return `${url}${url.includes("?") ? "&" : "?"}sslmode=require`;
 }

@@ -1,12 +1,9 @@
 import { defineConfig } from "drizzle-kit";
+import { loadEnvFiles } from "./src/db/env";
 import { migrationUrl, withTls } from "./src/db/url";
 
-// drizzle-kit doesn't read Next's env files: take the settings from .env.local if it's there.
-try {
-  process.loadEnvFile(".env.local");
-} catch {
-  // No .env.local: the variables come from the environment (CI, the host).
-}
+// drizzle-kit doesn't read Next's env files.
+loadEnvFiles();
 
 /**
  * Migrations (`npm run db:generate` writes them to drizzle/, `npm run db:migrate` applies
@@ -14,8 +11,11 @@ try {
  * as the Transaction-mode pooler in DATABASE_URL can't run them.
  */
 const url = withTls(migrationUrl());
-// Only `generate` works without a database; say what's missing rather than fail vaguely.
-if (!url && !process.argv.includes("generate")) {
+// Only the commands that talk to a database need one: say what's missing, not fail vaguely.
+const needsDatabase = ["migrate", "push", "pull", "introspect", "studio"].some((command) =>
+  process.argv.includes(command),
+);
+if (!url && needsDatabase) {
   console.error("DATABASE_URL is not set: see .env.example and the README (Database).");
   process.exit(1);
 }

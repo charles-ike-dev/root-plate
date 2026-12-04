@@ -96,7 +96,8 @@ export const meals = pgTable(
     healthScore: real("health_score").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("meals_user_created").on(t.userId, t.createdAt.desc())],
+  // Ascending: read backwards, it serves the newest-first list (ORDER BY created_at DESC).
+  (t) => [index("meals_user_created").on(t.userId, t.createdAt)],
 ).enableRLS();
 
 /** A corrected food name, waiting for an admin or approved (today in data/, ROO-22). */
@@ -177,9 +178,9 @@ export const creditLedger = pgTable(
     /**
      * What this change is, unique, so it is written once however often a webhook or job
      * is retried. The ledger tickets (ROO-97, ROO-98) fix the formats; each names the one
-     * event it records, for example `grant:<user id>:<YYYY-MM>` (a month's credits, on
-     * any plan or period), `pack:<payment id>`, `charge:<analysis run id>`,
-     * `refund:<provider refund id>`, `expiry:<grant id>`.
+     * event it records, for example `grant:<user id>:<plan>:<YYYY-MM>` (a month's credits
+     * on a plan, so an upgrade mid-month still gets its grant), `pack:<payment id>`,
+     * `charge:<analysis run id>`, `refund:<provider refund id>`, `expiry:<grant id>`.
      */
     key: text("key").notNull().unique(),
     delta: integer("delta").notNull(),
