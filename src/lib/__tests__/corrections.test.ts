@@ -263,9 +263,13 @@ describe("relevantCorrections", () => {
     await approved("Fritters", "Courgette fritters");
     await approved("Fritters", "Zucchini fritters");
     await approved("Fritters", "Zucchini fritters");
+    // Each name on its own: the UK original from one, the UK correction from the other.
+    await approved("Yoghurt dip", "Zucchini sticks");
+    await approved("Yogurt dip", "Courgette sticks");
     const ranked = await relevantCorrections("");
     expect(ranked.map((c) => `${c.original} → ${c.corrected}`)).toEqual([
       "Fritters → Courgette fritters",
+      "Yoghurt dip → Courgette sticks",
       "Yoghurt bowl → Labneh",
     ]);
   });
