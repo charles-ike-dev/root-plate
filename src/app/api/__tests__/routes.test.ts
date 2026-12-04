@@ -470,6 +470,12 @@ describe("/api/corrections", () => {
     await expect(fs.access(path.join(dir, "data", "corrections.json"))).rejects.toThrow();
   });
 
+  it("does not save a change of spelling only (US to UK)", async () => {
+    const res = await submit([{ original: "Zucchini fritters", corrected: "Courgette fritters" }]);
+    expect(await res.json()).toEqual({ saved: 0, results: ["same"] });
+    await expect(fs.access(path.join(dir, "data", "corrections.json"))).rejects.toThrow();
+  });
+
   it("answers 503, not a thank-you, when the review queue is full", async () => {
     const pending = Array.from({ length: 500 }, (_, i) => ({
       id: String(i),

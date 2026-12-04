@@ -10,7 +10,12 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
 });
 
 /** A date, or "" for a missing or unreadable one (a hand-edited file mustn't crash a page). */
-export function formatDate(date: Date | string | null | undefined): string {
-  const d = typeof date === "string" ? new Date(date) : date;
+export function formatDate(date: unknown): string {
+  const d =
+    date instanceof Date
+      ? date
+      : typeof date === "string" || typeof date === "number"
+        ? new Date(date)
+        : null;
   return d && !Number.isNaN(d.getTime()) ? dateFormat.format(d) : "";
 }

@@ -9,6 +9,7 @@ describe("dates, the UK way", () => {
   });
 
   it("is empty for a missing or unreadable date, never today's or a crash", () => {
-    for (const bad of ["", "not a date", undefined, null]) expect(formatDate(bad)).toBe("");
+    for (const bad of ["", "not a date", undefined, null, {}]) expect(formatDate(bad)).toBe("");
+    expect(formatDate(Date.UTC(2026, 10, 19))).toBe("19 November 2026"); // a number too
   });
 });
