@@ -24,7 +24,7 @@ export function missingKeyResponse() {
 export const MAX_FORM_BYTES = MAX_IMAGE_BYTES + 256 * 1024;
 /**
  * A JSON body's largest size: above what the corrections schema accepts (20 pairs of
- * names up to 500 characters and a 2000-character context), even with every character
+ * names up to 1000 characters and a context cut to 2000), even with every character
  * sent as a 6-byte escape.
  */
 export const MAX_JSON_BYTES = 256 * 1024;

@@ -113,7 +113,7 @@ describe("NameFixSchema", () => {
     const long = NameFixSchema.parse({ original: "y".repeat(200), corrected: "x".repeat(121) });
     expect(long.corrected).toHaveLength(FOOD_NAME_MAX);
     expect(long.original).toHaveLength(120);
-    expect(NameFixSchema.safeParse({ original: "Soup", corrected: "x".repeat(5001) }).success).toBe(
+    expect(NameFixSchema.safeParse({ original: "Soup", corrected: "x".repeat(1001) }).success).toBe(
       false,
     );
   });

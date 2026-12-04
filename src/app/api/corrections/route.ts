@@ -26,11 +26,16 @@ export async function GET(req: Request) {
 }
 
 /** A fix as sent; its names are cleaned one by one (NameFixSchema), so one bad name never costs the others. */
-const RawFix = z.object({ original: z.string().max(5000), corrected: z.string().max(5000) });
+const RawFix = z.object({ original: z.string().max(1000), corrected: z.string().max(1000) });
 
 const PostBody = z.object({
   fixes: z.array(RawFix).min(1).max(20),
-  context: z.string().max(2000).optional(),
+  // Cut, not refused: it is only stored for the admin (the prompt uses its first 200).
+  context: z
+    .string()
+    .max(20_000)
+    .transform((s) => Array.from(s).slice(0, 2000).join(""))
+    .optional(),
 });
 
 /** Anyone: submit corrections. They wait for admin approval before Claude sees them. */

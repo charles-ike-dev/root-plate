@@ -25,8 +25,11 @@ export async function photoForUpload(file: File): Promise<File | string> {
  * browser can't open it.
  */
 export async function resizeImage(file: File, maxSide = 1568): Promise<File> {
-  // Upright as shot (the EXIF orientation applied), whatever the browser's default.
-  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  // Upright as shot (the EXIF orientation applied), whatever the browser's default; a
+  // browser that doesn't know the option refuses it, and then its default is used.
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() =>
+    createImageBitmap(file),
+  );
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
