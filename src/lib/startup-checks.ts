@@ -3,6 +3,7 @@ import path from "path";
 import { databaseUrl } from "@/db";
 import { describeDatabase } from "@/db/url";
 import { adminKeyProblem } from "./admin";
+import { USAGE_KEEP_DAYS } from "./ai-usage";
 import { photoLinkProblem, photoStorageProblem } from "./photo-storage";
 
 /**
@@ -30,9 +31,11 @@ export function warnOldUsageFiles() {
     existsSync(path.join(process.cwd(), "data", name)),
   );
   if (!old.length) return;
+  const [them, are] = old.length > 1 ? ["them", "aren't"] : ["it", "isn't"];
   console.warn(
-    `[ai] ${old.map((n) => `data/${n}`).join(" and ")} isn't read any more: AI cost records ` +
-      "are in the database now. Delete it when you no longer need the old records.",
+    `[ai] ${old.map((n) => `data/${n}`).join(" and ")} ${are} read any more: AI cost records ` +
+      `are in the database now (old days are still deleted after ${USAGE_KEEP_DAYS} days). ` +
+      `Delete ${them} when you no longer need the old records.`,
   );
 }
 

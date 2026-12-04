@@ -696,8 +696,12 @@ describe("AI cost", () => {
   };
   const lastCall = () => create.mock.calls.at(-1)![0] as Call;
   /** Every row in the table, oldest first (what's stored, not what the report reads). */
-  const records = async () =>
-    (await db()).select().from(aiUsage).orderBy(asc(aiUsage.at), asc(aiUsage.id));
+  const records = async () => {
+    // Records are saved in the background: wait for the ones under way (this module
+    // instance is the routes' own, loaded after their resetModules).
+    await (await import("@/lib/ai-usage")).usageSaved();
+    return (await db()).select().from(aiUsage).orderBy(asc(aiUsage.at), asc(aiUsage.id));
+  };
 
   it("records each call with its meal, its cost and a visitor key, never the address", async () => {
     aiReturns(detection);
@@ -742,6 +746,15 @@ describe("AI cost", () => {
       costUsd: 0.01,
     });
     await (await db()).insert(aiUsage).values([row(92), row(89)]);
+    // The files from before the database (development machines): old days go too.
+    const days = path.join(dir, "data", "ai-usage");
+    await fs.mkdir(days, { recursive: true });
+    const day = (daysAgo: number) =>
+      `${new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10)}.jsonl`;
+    for (const name of [day(92), day(89), "notes.txt"]) {
+      await fs.writeFile(path.join(days, name), "{}\n");
+    }
+    await fs.writeFile(path.join(dir, "data", "ai-usage.jsonl"), "{}\n");
     aiReturns(analysis);
     const { analyze } = await routes();
     await analyze(formRequest("/api/analyze", { text: "soup", mealId: "meal-new" }));
@@ -749,6 +762,10 @@ describe("AI cost", () => {
     await vi.waitFor(async () =>
       expect((await records()).map((r) => r.mealId)).toEqual(["m89", "meal-new"]),
     );
+    await vi.waitFor(async () =>
+      expect((await fs.readdir(days)).sort()).toEqual([day(89), "notes.txt"].sort()),
+    );
+    expect(await fs.readdir(path.join(dir, "data"))).toEqual(["ai-usage"]);
   });
 
   it("leaves a record past 90 days out of the report even before it's deleted", async () => {
@@ -788,6 +805,7 @@ describe("AI cost", () => {
       const { analyze } = await routes();
       const res = await analyze(formRequest("/api/analyze", { text: "soup" }));
       expect(res.status).toBe(200);
+      await (await import("@/lib/ai-usage")).usageSaved();
       expect(console.error).toHaveBeenCalledWith(
         expect.stringContaining("Could not save usage records"),
         expect.anything(),
@@ -888,10 +906,14 @@ describe("AI cost", () => {
     aiReturns(analysis);
     await analyze(formRequest("/api/analyze", { text: "soup", mealId: "a" }));
     await analyze(formRequest("/api/analyze", { text: "soup", mealId: "b" }));
+    await (await import("@/lib/ai-usage")).usageSaved();
 
     expect((await usage(jsonRequest("/api/usage", "GET"))).status).toBe(401);
     const report = await (await usage(jsonRequest("/api/usage", "GET", undefined, ADMIN))).json();
     expect(report.calls).toBe(3);
+    // An empty meal is no meal: the whole report.
+    const empty = await usage(jsonRequest("/api/usage?meal=", "GET", undefined, ADMIN));
+    expect((await empty.json()).calls).toBe(3);
     expect(report.meals.count).toBe(2);
     expect(report.meals.averageUsd).toBeCloseTo((0.0144 * 3) / 2, 6);
     expect(report.meals.worst).toEqual({ mealId: "a", usd: expect.closeTo(0.0288, 6) });

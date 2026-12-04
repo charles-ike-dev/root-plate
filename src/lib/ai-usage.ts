@@ -1,5 +1,8 @@
 import { createHash, randomBytes } from "crypto";
-import { and, asc, eq, gte, lt } from "drizzle-orm";
+import { promises as fs } from "fs";
+import path from "path";
+import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
+import { after } from "next/server";
 import { limited } from "@/db/limited";
 import { aiUsage } from "@/db/schema";
 import type { AiStep } from "./ai-models";
@@ -189,10 +192,50 @@ let lastPruned = 0;
 /** When the records kept start: anything older is deleted, and never reported. */
 const keptSince = () => new Date(Date.now() - USAGE_KEEP_DAYS * DAY_MS);
 
-/** Deletes the records older than USAGE_KEEP_DAYS. */
+/** Rows deleted per statement, so a long backlog never meets the statement time limit. */
+const PRUNE_BATCH = 5000;
+
+/**
+ * Deletes the records older than USAGE_KEEP_DAYS, a batch at a time. Also the files that
+ * held them before the database (development machines only): a day file once all of it
+ * is that old, and the single log from before the day files, so nothing outlives the
+ * limit there either. Other files are left alone.
+ */
 export async function pruneUsage() {
   const since = keptSince();
-  await limited((tx) => tx.delete(aiUsage).where(lt(aiUsage.at, since)));
+  for (;;) {
+    const gone = await limited((tx) =>
+      tx
+        .delete(aiUsage)
+        .where(
+          inArray(
+            aiUsage.id,
+            tx
+              .select({ id: aiUsage.id })
+              .from(aiUsage)
+              .where(lt(aiUsage.at, since))
+              .limit(PRUNE_BATCH),
+          ),
+        )
+        .returning({ id: aiUsage.id }),
+    );
+    if (gone.length < PRUNE_BATCH) break;
+  }
+  await pruneOldFiles(since.toISOString().slice(0, 10));
+}
+
+const OLD_DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
+
+async function pruneOldFiles(firstKeptDay: string) {
+  const data = path.join(process.cwd(), "data");
+  const days = path.join(data, "ai-usage");
+  const names = await fs.readdir(days).catch(() => [] as string[]);
+  const old = names.filter((n) => (n.match(OLD_DAY_FILE)?.[1] ?? firstKeptDay) < firstKeptDay);
+  for (const file of [...old.map((n) => path.join(days, n)), path.join(data, "ai-usage.jsonl")]) {
+    await fs.unlink(file).catch((err: NodeJS.ErrnoException) => {
+      if (err.code !== "ENOENT") throw err;
+    });
+  }
 }
 
 /**
@@ -246,34 +289,52 @@ export async function recordUsage(entry: {
       ` cost=${record.costUsd === null ? "unknown" : `$${record.costUsd.toFixed(5)}`}` +
       ` meal=${record.mealId ?? "-"} visitor=${record.visitor}`,
   );
+  // Saved in the background: the person's answer never waits for the database (a slow or
+  // unreachable one would hold every analysis). `after` keeps a serverless function
+  // running until the row is written.
+  const saving = limited((tx) =>
+    tx.insert(aiUsage).values({
+      at: new Date(record.at),
+      step: record.step,
+      model: record.model,
+      attempts: record.attempts,
+      billedAttempts: billed.length,
+      stopReason: record.stopReason ?? null,
+      mealId: record.mealId,
+      visitor: record.visitor,
+      inputTokens: record.inputTokens,
+      outputTokens: record.outputTokens,
+      maxAttemptOutputTokens: record.maxAttemptOutputTokens ?? 0,
+      cacheWriteTokens: record.cacheWriteTokens,
+      cacheReadTokens: record.cacheReadTokens,
+      costUsd: record.costUsd,
+    }),
+  ).then(
+    // Saving works again: the next failure is logged again.
+    () => void warned.delete("save"),
+    (err: unknown) =>
+      warnOnce(
+        "save",
+        "[ai] Could not save usage records (the [ai] log lines still have them):",
+        err,
+      ),
+  );
+  inFlight.add(saving);
+  void saving.finally(() => inFlight.delete(saving));
   try {
-    await limited((tx) =>
-      tx.insert(aiUsage).values({
-        at: new Date(record.at),
-        step: record.step,
-        model: record.model,
-        attempts: record.attempts,
-        billedAttempts: billed.length,
-        stopReason: record.stopReason ?? null,
-        mealId: record.mealId,
-        visitor: record.visitor,
-        inputTokens: record.inputTokens,
-        outputTokens: record.outputTokens,
-        maxAttemptOutputTokens: record.maxAttemptOutputTokens ?? 0,
-        cacheWriteTokens: record.cacheWriteTokens,
-        cacheReadTokens: record.cacheReadTokens,
-        costUsd: record.costUsd,
-      }),
-    );
-  } catch (err) {
-    warnOnce(
-      "save",
-      "[ai] Could not save usage records (the [ai] log lines still have them):",
-      err,
-    );
+    after(saving);
+  } catch {
+    // Outside a request (a script, a test): the save runs on all the same.
   }
   pruneSoon();
   return record;
+}
+
+const inFlight = new Set<Promise<void>>();
+
+/** Resolves once every record started so far is saved (or has failed and been logged). */
+export async function usageSaved(): Promise<void> {
+  await Promise.all(inFlight);
 }
 
 /** Every recorded call of the last USAGE_KEEP_DAYS, oldest first (`meal`: one meal's). */

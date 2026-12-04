@@ -12,7 +12,7 @@ export async function GET(req: Request) {
   if (denied) return denied;
   try {
     const meal = new URL(req.url).searchParams.get("meal");
-    const records = await readUsage(meal ?? undefined);
+    const records = await readUsage(meal || undefined);
     return NextResponse.json(meal ? mealUsage(records, meal) : summarizeUsage(records));
   } catch (err) {
     return errorResponse(err);
