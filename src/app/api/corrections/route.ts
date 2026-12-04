@@ -8,7 +8,7 @@ import {
   setCorrectionStatus,
 } from "@/lib/corrections";
 import { isConnectionError, isTimeoutError } from "@/db/limited";
-import { NameFixSchema, stripControl, stripControlButLines, type FixResult } from "@/lib/schema";
+import { NameFixSchema, stripControlButLines, type FixResult } from "@/lib/schema";
 import { adminOnly } from "@/lib/admin";
 import { rateLimit } from "@/lib/rate-limit";
 import { errorResponse, readJson } from "@/lib/api-helpers";
@@ -25,8 +25,11 @@ export async function GET(req: Request) {
   }
 }
 
+/** A fix as sent; its names are cleaned one by one (NameFixSchema), so one bad name never costs the others. */
+const RawFix = z.object({ original: z.string().max(500), corrected: z.string().max(500) });
+
 const PostBody = z.object({
-  fixes: z.array(NameFixSchema).min(1).max(20),
+  fixes: z.array(RawFix).min(1).max(20),
   context: z.string().max(2000).optional(),
 });
 
@@ -43,18 +46,22 @@ export async function POST(req: Request) {
   // One result per fix, in order, so the app knows exactly which were saved.
   const results: FixResult[] = [];
   let firstError: unknown = null;
-  // Control characters go before saving (a NUL would make Postgres refuse the row); a
-  // name Claude gave with a tab in it still saves.
-  const clean = stripControl;
   let databaseDown = false;
   const context = stripControlButLines(parsed.data.context ?? "");
-  // A name that was only control characters is no name: a malformed request.
-  if (parsed.data.fixes.some((f) => !clean(f.original) || !clean(f.corrected))) {
+  // Names are cleaned to food-name characters (ROO-135). One left empty (only emoji or
+  // symbols) is refused on its own; a request with no usable name at all is malformed.
+  const fixes = parsed.data.fixes.map((f) => NameFixSchema.safeParse(f));
+  if (fixes.every((f) => !f.success)) {
     return NextResponse.json({ error: "Invalid correction." }, { status: 400 });
   }
-  for (const f of parsed.data.fixes) {
-    const original = clean(f.original);
-    const corrected = clean(f.corrected);
+  let unusable = 0;
+  for (const fix of fixes) {
+    if (!fix.success) {
+      unusable++;
+      results.push("refused");
+      continue;
+    }
+    const { original, corrected } = fix.data;
     if (sameFood(original, corrected)) {
       results.push("same");
       continue;
@@ -76,7 +83,8 @@ export async function POST(req: Request) {
     }
   }
   const saved = results.filter((r) => r === "saved").length;
-  const notSaved = results.filter((r) => r === "refused" || r === "failed").length;
+  // Not saved for want of room or a database (an unusable name is neither).
+  const notSaved = results.filter((r) => r === "refused" || r === "failed").length - unusable;
   if (saved === 0 && results.includes("failed")) return errorResponse(firstError);
   // The review queue is full: say so, so the app never thanks anyone for a dropped correction.
   if (saved === 0 && notSaved > 0) {

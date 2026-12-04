@@ -9,6 +9,9 @@ const be16 = (n: number) => [n >> 8, n & 0xff];
 const be32 = (n: number) => [(n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff];
 const le32 = (n: number) => be32(n).reverse();
 const has = (b: Uint8Array, text: string) => Buffer.from(b).includes(text);
+/** A JFIF header: "JFIF\0", version 1.2, no units, 1x1 density, no thumbnail. */
+const JFIF_BYTES = [0x4a, 0x46, 0x49, 0x46, 0, 1, 2, 0, 0, 1, 0, 1, 0, 0];
+const JFIF = String.fromCharCode(...JFIF_BYTES);
 
 describe("what a photo really is (its first bytes)", () => {
   it("knows JPEG, PNG and WebP, and nothing else", () => {
@@ -31,7 +34,7 @@ describe("removing location and camera data", () => {
     ];
     const jpeg = bytes(
       [0xff, 0xd8],
-      segment(0xe0, "JFIF\0"),
+      segment(0xe0, JFIF),
       segment(0xe1, "Exif\0\0GPS 51.5N 0.1W Canon EOS"),
       segment(0xe1, "http://ns.adobe.com/xap/1.0/ xmp"),
       segment(0xed, "Photoshop IPTC by someone"),
@@ -115,7 +118,7 @@ describe("removing location and camera data", () => {
   it("keeps a JPEG's orientation, so a portrait photo stays upright", () => {
     const jpeg = bytes(
       [0xff, 0xd8],
-      segment(0xe0, [...new TextEncoder().encode("JFIF\0")]),
+      segment(0xe0, [...JFIF_BYTES]),
       segment(0xe1, exif(6, "Canon GPS")),
       [0xff, 0xda, 0, 2],
       "image data",
@@ -160,6 +163,37 @@ describe("removing location and camera data", () => {
     expect(
       stripImageMetadata(bytes([0xff, 0xd8, 0xff, 0xe1, 0, 8], "GPS 51"), "image/jpeg"),
     ).toBeNull();
+  });
+
+  it("drops a JFIF thumbnail and a JFXX one, and a PNG's or WebP's unknown chunks", () => {
+    const withThumb = [...JFIF_BYTES.slice(0, 12), 1, 1, 0xaa, 0xbb, 0xcc]; // a 1x1 thumbnail
+    const jpeg = bytes(
+      [0xff, 0xd8, 0xff, 0xe0, ...be16(withThumb.length + 2), ...withThumb],
+      [0xff, 0xe0, 0, 12, ...new TextEncoder().encode("JFXX\0thumb")],
+      [0xff, 0xda, 0, 2],
+      "image data",
+      [0xff, 0xd9],
+    );
+    const out = stripImageMetadata(jpeg, "image/jpeg")!;
+    expect(Buffer.from(out).includes(Buffer.from([0xaa, 0xbb, 0xcc]))).toBe(false);
+    expect(has(out, "JFXX")).toBe(false);
+    expect(has(out, "image data")).toBe(true);
+
+    const chunk = (type: string, body: string) =>
+      bytes(be32(body.length), type, body, [0, 0, 0, 0]);
+    const png = new Uint8Array(
+      Buffer.concat([
+        bytes([0x89], "PNG", [0x0d, 0x0a, 0x1a, 0x0a]),
+        chunk("IHDR", "header-13-byt"),
+        chunk("caBX", "c2pa author GPS"),
+        chunk("prIV", "private data"),
+        chunk("IDAT", "pixels"),
+        chunk("IEND", ""),
+      ]),
+    );
+    const cleanPng = stripImageMetadata(png, "image/png")!;
+    for (const gone of ["c2pa", "private"]) expect(has(cleanPng, gone)).toBe(false);
+    expect(has(cleanPng, "pixels")).toBe(true);
   });
 
   it("drops every application segment but JFIF, the colour profile and Adobe's", () => {

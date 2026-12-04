@@ -102,9 +102,12 @@ const BLOCK_TAG = /<\s*\/?\s*(meal_description|user_confirmed_names|past_correct
 export function asData(s: string): string {
   // Every character that shows nothing (joiners, soft hyphens, variation selectors, tag
   // characters...): any of them could split a tag name so the pattern below misses it.
-  s = stripControlButLines(s).replace(/\p{Default_Ignorable_Code_Point}+/gu, "");
+  s = stripControlButLines(s).replace(/(?![\u200c\u200d])\p{Default_Ignorable_Code_Point}/gu, "");
   for (let prev = ""; prev !== s;) [prev, s] = [s, s.replace(BLOCK_TAG, "")];
-  return s;
+  // Then no angle bracket in any form is left, so no near-spelling can read as a tag.
+  return s
+    .replace(/<|\uff1c|&lt;?|&#0*60;?|&#x0*3c;?/gi, "\u2039")
+    .replace(/>|\uff1e|&gt;?|&#0*62;?|&#x0*3e;?/gi, "\u203a");
 }
 
 const SYSTEM = `You are a nutrition analyst inside a food analysis app.
@@ -130,7 +133,11 @@ ${DATA_RULE}`;
 export class AnalysisError extends Error {}
 
 async function pastCorrectionsBlock(query: string): Promise<string | null> {
-  const past = await relevantCorrections(query);
+  // Names stored before ROO-135 (or imported) get the same cleaning as new ones; one
+  // left empty (only emoji or symbols) says nothing, so it is skipped.
+  const past = (await relevantCorrections(query)).filter(
+    (c) => cleanFoodName(c.original, 120) && cleanFoodName(c.corrected),
+  );
   if (!past.length) return null;
   return (
     "<past_corrections>\n" +

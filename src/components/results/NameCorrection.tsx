@@ -28,7 +28,7 @@ export function FoodName({
       <input
         autoFocus
         className="w-full rounded-lg border border-brand bg-surface px-3 py-1.5 font-semibold focus:outline-none focus:ring-4 focus:ring-brand/15"
-        value={edit ?? food.name}
+        value={edit ?? Array.from(food.name).slice(0, FOOD_NAME_MAX).join("")}
         maxLength={FOOD_NAME_MAX}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && onDone()}

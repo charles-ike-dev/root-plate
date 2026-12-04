@@ -24,9 +24,10 @@ export function missingKeyResponse() {
 export const MAX_FORM_BYTES = MAX_IMAGE_BYTES + 256 * 1024;
 /**
  * A JSON body's largest size: above what the corrections schema accepts (20 pairs of
- * names up to 500 characters and a 2000-character context, at up to 4 bytes each).
+ * names up to 500 characters and a 2000-character context), even with every character
+ * sent as a 6-byte escape.
  */
-export const MAX_JSON_BYTES = 128 * 1024;
+export const MAX_JSON_BYTES = 256 * 1024;
 
 type Refused = { ok: false; response: NextResponse };
 const tooLarge = (error: string): Refused => ({

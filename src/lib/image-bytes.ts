@@ -90,10 +90,22 @@ function orientationSegment(o: number): Uint8Array {
  * GPS tracks, content credentials, the multi-picture index) and comments are dropped.
  */
 function keepApp(marker: number, body: Uint8Array): boolean {
-  if (marker === 0xe0) return startsWith(body, 0, "JFIF\0") || startsWith(body, 0, "JFXX\0");
+  if (marker === 0xe0) return startsWith(body, 0, "JFIF\0"); // not JFXX: a thumbnail
   if (marker === 0xe2) return startsWith(body, 0, "ICC_PROFILE\0"); // the colour profile
   if (marker === 0xee) return startsWith(body, 0, "Adobe"); // how colours are encoded
   return false;
+}
+
+/**
+ * A JFIF header without the thumbnail it may carry (which can show a cropped-out part of
+ * the photo): its first 14 bytes, with the thumbnail's size set to 0.
+ */
+function jfifWithoutThumbnail(body: Uint8Array): Uint8Array {
+  if (body.length < 14) throw new Error("Short JFIF header");
+  const head = body.slice(0, 14);
+  head[12] = 0; // thumbnail width
+  head[13] = 0; // thumbnail height
+  return new Uint8Array([0xff, 0xe0, 0, 16, ...head]);
 }
 
 /**
@@ -128,7 +140,7 @@ function stripJpeg(b: Uint8Array): Uint8Array {
     if (marker === 0xe1) orientation ??= exifOrientation(body);
     const isApp = marker >= 0xe0 && marker <= 0xef;
     const drop = marker === 0xfe || (isApp && !keepApp(marker, body));
-    if (!drop) keep.push(b.subarray(i, end));
+    if (!drop) keep.push(marker === 0xe0 ? jfifWithoutThumbnail(body) : b.subarray(i, end));
     i = end;
     if (marker === 0xda) {
       // Scan data: up to the next marker that isn't a stuffed byte or a restart marker.
@@ -145,7 +157,29 @@ function stripJpeg(b: Uint8Array): Uint8Array {
   throw new Error("JPEG without its end");
 }
 
-/** PNG: drops eXIf and text (tEXt, zTXt, iTXt) chunks, and tIME. */
+/**
+ * The PNG chunks kept: the image, its palette and transparency, colour and pixel-size
+ * information, and animation frames. Everything else (eXIf, text, time, content
+ * credentials, private chunks) is dropped.
+ */
+const PNG_CHUNKS = new Set([
+  "IHDR",
+  "PLTE",
+  "IDAT",
+  "IEND",
+  "tRNS",
+  "gAMA",
+  "cHRM",
+  "sRGB",
+  "iCCP",
+  "sBIT",
+  "pHYs",
+  "acTL",
+  "fcTL",
+  "fdAT",
+]);
+
+/** PNG: keeps only the PNG_CHUNKS, up to the end of the image. */
 function stripPng(b: Uint8Array): Uint8Array {
   const keep: Uint8Array[] = [b.subarray(0, 8)];
   const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
@@ -155,16 +189,25 @@ function stripPng(b: Uint8Array): Uint8Array {
     const type = String.fromCharCode(...b.subarray(i + 4, i + 8));
     const end = i + 12 + length;
     if (end > b.length) throw new Error("Bad PNG chunk length");
-    if (!["eXIf", "tEXt", "zTXt", "iTXt", "tIME"].includes(type)) keep.push(b.subarray(i, end));
+    if (PNG_CHUNKS.has(type)) keep.push(b.subarray(i, end));
     i = end;
     if (type === "IEND") return concat(keep);
   }
   throw new Error("PNG without its end");
 }
 
-/** WebP: drops the EXIF and XMP chunks, and clears their flags in the VP8X header. */
+/** The WebP chunks kept: the image, its transparency, colour profile and animation. */
+const WEBP_CHUNKS = new Set(["VP8 ", "VP8L", "VP8X", "ALPH", "ICCP", "ANIM", "ANMF"]);
+
+/**
+ * WebP: keeps only the WEBP_CHUNKS, up to the end the RIFF header gives (anything after
+ * it is another file), and clears the EXIF and XMP flags in the VP8X header.
+ */
 function stripWebp(b: Uint8Array): Uint8Array {
   const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const riffEnd = 8 + view.getUint32(4, true);
+  if (riffEnd > b.length) throw new Error("WebP shorter than its header says");
+  b = b.subarray(0, riffEnd);
   const keep: Uint8Array[] = [];
   let i = 12;
   while (i + 8 <= b.length) {
@@ -174,7 +217,7 @@ function stripWebp(b: Uint8Array): Uint8Array {
     if (end > b.length && i + 8 + size !== b.length) throw new Error("Bad WebP chunk size");
     const chunk = b.slice(i, Math.min(end, b.length));
     if (type === "VP8X") chunk[8] &= ~(0x08 | 0x04); // the EXIF and XMP flags
-    if (type !== "EXIF" && type !== "XMP ") keep.push(chunk);
+    if (WEBP_CHUNKS.has(type)) keep.push(chunk);
     i = end;
   }
   const body = concat(keep);

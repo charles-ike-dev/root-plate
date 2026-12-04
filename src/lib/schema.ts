@@ -96,13 +96,17 @@ const NOT_NAME = /[^\p{L}\p{M}\p{N}\u200c\u200d '’&,.()/+-]+/gu;
  * words never join), hidden and other characters removed, and kept to `max` characters.
  */
 export const cleanFoodName = (s: string, max = FOOD_NAME_MAX) =>
-  stripControl(s.replace(/\s+/g, " "))
-    .replace(NOT_NAME, "")
-    .replace(/(?<![\p{L}\p{M}])[\u200c\u200d]+|[\u200c\u200d]+(?![\p{L}\p{M}])/gu, "")
-    .replace(/ +/g, " ")
-    .trim()
-    .slice(0, max)
-    .trim();
+  cutTo(
+    max,
+    stripControl(s.replace(/\s+/g, " "))
+      .replace(NOT_NAME, "")
+      .replace(/(?<![\p{L}\p{M}])[\u200c\u200d]+|[\u200c\u200d]+(?![\p{L}\p{M}])/gu, "")
+      .replace(/ +/g, " ")
+      .trim(),
+  ).trim();
+
+/** The first `max` characters, counted by code point (never half a surrogate pair). */
+const cutTo = (max: number, s: string) => Array.from(s).slice(0, max).join("");
 
 /**
  * Names are cleaned first, so a name made only of spaces or symbols is refused; a long
