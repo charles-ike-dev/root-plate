@@ -46,13 +46,15 @@ describe("billing configuration", () => {
   });
 
   it("can't be changed at run time", () => {
-    expect(Object.isFrozen(PLANS.plus)).toBe(true);
-    expect(Object.isFrozen(CREDIT_PACKS[0])).toBe(true);
+    for (const value of [PLANS, ...plans, CREDIT_PACKS, ...CREDIT_PACKS, CREDIT_RULES]) {
+      expect(Object.isFrozen(value)).toBe(true);
+    }
     expect(() => (CREDIT_PACKS as CreditPack[]).sort()).toThrow();
   });
 
-  it("formats prices in US dollars", () => {
+  it("formats prices in US dollars, refusing fractions of a cent", () => {
     expect(formatPrice(499)).toBe("$4.99");
     expect(formatPrice(4990)).toBe("$49.90");
+    expect(() => formatPrice(499 * 0.85)).toThrow(RangeError);
   });
 });

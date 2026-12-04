@@ -47,7 +47,7 @@ export type Plan = {
 
 /** Freezes a value and everything in it, so no request can change prices for the next. */
 function frozen<T>(value: T): T {
-  if (value && typeof value === "object") {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
     for (const v of Object.values(value)) frozen(v);
     Object.freeze(value);
   }
@@ -73,7 +73,13 @@ export const PLANS: Readonly<Record<PlanId, Plan>> = frozen({
   },
 });
 
-export type CreditPack = { readonly id: string; readonly credits: number; readonly price: number };
+export type CreditPackId = "pack-20" | "pack-50" | "pack-120";
+
+export type CreditPack = {
+  readonly id: CreditPackId;
+  readonly credits: number;
+  readonly price: number;
+};
 
 /** One-off credit packs, in cents, smallest first. */
 export const CREDIT_PACKS: readonly CreditPack[] = frozen([
@@ -101,9 +107,13 @@ export const CREDIT_RULES = frozen({
   guestFreeAnalyses: 1,
 } as const);
 
-/** A price in cents as people read it: 499 → "$4.99". */
+const priceFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: CURRENCY });
+
+/**
+ * A price in whole cents as people read it: 499 → "$4.99". A fraction of a cent throws
+ * rather than being rounded silently, so the page never shows a price Stripe won't charge.
+ */
 export function formatPrice(cents: number): string {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: CURRENCY }).format(
-    cents / 100,
-  );
+  if (!Number.isInteger(cents)) throw new RangeError(`Not whole cents: ${cents}`);
+  return priceFormat.format(cents / 100);
 }
