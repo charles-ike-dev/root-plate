@@ -96,7 +96,7 @@ describe("legal texts", () => {
       "See [the ICO][ico].\n\n[ico]: https://ico.org.uk",
       "See [ICO].\n\n[ICO]: https://ico.org.uk",
       "A footnote[^1].\n\n[^1]: Its text.",
-      "- [ ] a checkbox\n- [x] a ticked one",
+      "Email [us].\n\n[us]: mailto:help@example.com",
     ]) {
       expect(at("1 May 2027", done), done).toBe(false);
     }
@@ -110,6 +110,8 @@ describe("legal texts", () => {
       "Refunds within [X] days.",
       "[Company name]: registered in England",
       "Registered as [Company name][Company number].",
+      "[Company name]: TBC",
+      "- [X] days to ask for a refund.",
     ]) {
       expect(at("1 May 2027", left), left).toBe(true);
     }

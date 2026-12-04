@@ -63,7 +63,7 @@ export function parseLegal(raw: string): LegalText {
 
 /**
  * What a text still needs before it can go live: a real date, its {{values}} (including
- * an app value that isn't set), its [bracketed text] (not a link, footnote, checkbox or
+ * an app value that isn't set), its [bracketed text] (not a link, footnote or
  * code), or the end of an editor's note. None means it's ready.
  */
 export function draftReasons({ lastUpdated, body }: LegalText): string[] {
@@ -116,14 +116,15 @@ function withoutMarkdownBrackets(markdown: string) {
     .replace(/`[^`\n]*`/g, "") // `inline code`
     .replace(/\\[[\]]/g, ""); // an escaped \[ or \]
   const label = (s: string) => s.trim().toLowerCase();
-  // [ref]: https://… "optional title" (a destination has no spaces, unlike "[X]: some text")
+  // [ref]: https://… "optional title": the target is a URL, mailto:, a path or #anchor,
+  // unlike "[X]: some text" or "[Company name]: TBC".
   const definition =
-    /^ {0,3}\[([^\]^][^\]]*)\]:[ \t]*(?:<[^>]*>|\S+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/gm;
+    /^ {0,3}\[([^\]^][^\]]*)\]:[ \t]*(?:<[^>]*>|[a-z][a-z0-9+.-]*:\S+|[/#.]\S*)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/gim;
   const defined = new Set([...body.matchAll(definition)].map((m) => label(m[1])));
+  // No task-list checkboxes: the texts don't use them, and "- [X] days" is a placeholder.
   return (
     body
       .replace(definition, "")
-      .replace(/^(\s*(?:[-*+]|\d+\.)\s+)\[[ xX]\]/gm, "$1") // - [ ] a task list item
       .replace(/\[\^[^\]]*\]/g, "") // a footnote[^1], and its [^1]: text
       .replace(/\[[^\]]*\]\([^)]*\)/g, "") // [a link](…)
       // [a link][ref], [ref][] and [ref], when ref is defined (else Markdown shows the brackets)

@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readdir, readFile, rm } from "fs/promises";
+import { appendFile, mkdir, readdir, readFile, rm, writeFile } from "fs/promises";
 import { createHash, randomBytes } from "crypto";
 import path from "path";
 import type { AiStep } from "./ai-models";
@@ -172,7 +172,8 @@ export const visitorKey = (address: string) =>
 
 /** One file per UTC day (data/ai-usage/2026-12-04.jsonl), so old days go whole. */
 const usageDir = () => path.join(process.cwd(), "data", "ai-usage");
-const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
+// 2026-12-04.jsonl, or 2026-12-04.old.jsonl for that day's records from the old log.
+const DAY_FILE = /^(\d{4}-\d{2}-\d{2})(?:\.old)?\.jsonl$/;
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
@@ -211,7 +212,9 @@ async function dayFiles(dir: string): Promise<{ day: string; file: string }[]> {
 
 /**
  * Records from before the day files (one data/ai-usage.jsonl) are moved into their days,
- * so they are reported and deleted on time like the rest.
+ * so they are reported and deleted on time like the rest. Each day's go to its own
+ * <day>.old.jsonl, written whole, so a move tried again after a failure writes the same
+ * files rather than adding the records twice.
  */
 async function moveOldLog(dir: string) {
   const old = path.join(dir, "..", "ai-usage.jsonl");
@@ -228,36 +231,41 @@ async function moveOldLog(dir: string) {
       const at = (JSON.parse(line) as { at?: unknown }).at;
       const day = typeof at === "string" ? at.slice(0, 10) : "";
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
-      byDay.set(day, [...(byDay.get(day) ?? []), line]);
+      const lines = byDay.get(day) ?? [];
+      lines.push(line);
+      byDay.set(day, lines);
     } catch {
       // A line that can't be read was never reported either.
     }
   }
   await mkdir(dir, { recursive: true });
   for (const [day, lines] of byDay) {
-    await appendFile(path.join(dir, `${day}.jsonl`), lines.join("\n") + "\n");
+    await writeFile(path.join(dir, `${day}.old.jsonl`), lines.join("\n") + "\n");
   }
   await rm(old, { force: true });
 }
 
 /**
- * Deletes the days older than USAGE_KEEP_DAYS, at most once a day (on a call, or the
- * report), without anyone waiting for it. A day is deleted whole and never rewritten, so
- * no record another process is appending can be lost. A failure is logged each time
- * (at most daily) and tried again the next day.
+ * Deletes every day USAGE_KEEP_DAYS old or older, whole: a day is never rewritten, so no
+ * record another process is appending can be lost. Moves the old log first.
  */
-function pruneSoon() {
-  if (Date.now() - lastPruned < DAY_MS) return;
-  lastPruned = Date.now();
+export async function pruneUsage() {
   const dir = usageDir();
   const oldest = new Date(Date.now() - USAGE_KEEP_DAYS * DAY_MS).toISOString().slice(0, 10);
-  moveOldLog(dir)
-    .then(() => dayFiles(dir))
-    .then((days) => {
-      const old = days.filter((d) => d.day < oldest);
-      return Promise.all(old.map((d) => rm(d.file, { force: true })));
-    })
-    .catch((err) => console.error("[ai] Could not delete old usage records:", err));
+  await moveOldLog(dir);
+  const old = (await dayFiles(dir)).filter((d) => d.day <= oldest);
+  await Promise.all(old.map((d) => rm(d.file, { force: true })));
+}
+
+/**
+ * Prunes at most once a day: on a call, the report, and a daily timer from server start
+ * (src/instrumentation.ts), so a quiet server deletes on time too. Nobody waits for it.
+ * A failure is logged each time (at most daily) and tried again the next day.
+ */
+export function pruneSoon() {
+  if (Date.now() - lastPruned < DAY_MS) return;
+  lastPruned = Date.now();
+  pruneUsage().catch((err) => console.error("[ai] Could not delete old usage records:", err));
 }
 
 /** Records one call. Never throws: a full disk mustn't fail the person's analysis. */
@@ -318,10 +326,13 @@ export async function recordUsage(entry: {
 
 /** Every recorded call, oldest first. Lines that can't be read are skipped. */
 export async function readUsage(): Promise<UsageRecord[]> {
+  const dir = usageDir();
+  // The old log's records are reported too: moved into their days before reading.
+  await moveOldLog(dir).catch((err) => console.error("[ai] Could not move the old log:", err));
   pruneSoon();
   const texts = await Promise.all(
     // A day deleted between the listing and the read has nothing left to report.
-    (await dayFiles(usageDir())).map((d) =>
+    (await dayFiles(dir)).map((d) =>
       readFile(d.file, "utf8").catch((e) => (missing(e) ? "" : Promise.reject(e))),
     ),
   );
