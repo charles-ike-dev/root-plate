@@ -7,7 +7,10 @@ import {
   PAYPAL_READY,
   PLANS,
   PROVIDERS,
+  PURCHASES,
+  RENEWS,
   formatPrice,
+  methodsFor,
   type CreditPack,
 } from "@/lib/billing";
 
@@ -73,7 +76,8 @@ describe("billing configuration", () => {
 
   it("can't be changed at run time", () => {
     const config = [PLANS, ...plans, CREDIT_PACKS, ...CREDIT_PACKS, CREDIT_RULES, PROVIDERS];
-    for (const value of [...config, CRYPTO_CURRENCIES, PAYMENT_METHODS]) {
+    const lists = [CRYPTO_CURRENCIES, PAYMENT_METHODS, PURCHASES, ...Object.values(PURCHASES)];
+    for (const value of [...config, ...lists, RENEWS]) {
       expect(Object.isFrozen(value)).toBe(true);
     }
     expect(() => (CREDIT_PACKS as CreditPack[]).sort()).toThrow();
@@ -85,6 +89,16 @@ describe("billing configuration", () => {
     for (const m of PAYMENT_METHODS) expect(PROVIDERS[m]).toBeTruthy();
   });
 
+  it("never offers a renewal or a year where the payment can't renew", () => {
+    for (const purchase of ["monthly", "yearly", "pack"] as const) {
+      expect(methodsFor(purchase)).toContain("card");
+    }
+    for (const m of PAYMENT_METHODS) {
+      if (!RENEWS[m]) expect(methodsFor("yearly")).not.toContain(m);
+    }
+    expect(methodsFor("monthly")).toContain("crypto");
+  });
+
   it("formats prices in US dollars, refusing fractions of a cent", () => {
     expect(formatPrice(499)).toBe("$4.99");
     expect(formatPrice(4990)).toBe("$49.90");
@@ -92,5 +106,7 @@ describe("billing configuration", () => {
     expect(() => formatPrice(-499)).toThrow(RangeError);
     expect(() => formatPrice(2 ** 53)).toThrow(RangeError);
     expect(formatPrice(-0)).toBe("$0.00");
+    expect(formatPrice(5)).toBe("$0.05");
+    expect(formatPrice(9007199254739993)).toBe("$90,071,992,547,399.93");
   });
 });

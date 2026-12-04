@@ -38,6 +38,31 @@ export const PAYMENT_METHODS: readonly PaymentMethod[] = frozen(
   (["card", "paypal", "crypto"] as const).filter((m) => m !== "paypal" || PAYPAL_READY),
 );
 
+/** What can be bought: a month or a year of a paid plan, or a credit pack. */
+export type Purchase = "monthly" | "yearly" | "pack";
+
+/**
+ * What each way to pay can buy. Crypto can't charge again, so it pays for one month
+ * at a time (with a reminder before it ends) or a pack, never a year or a renewal.
+ */
+export const PURCHASES: Readonly<Record<PaymentMethod, readonly Purchase[]>> = frozen({
+  card: ["monthly", "yearly", "pack"],
+  paypal: ["monthly", "yearly", "pack"],
+  crypto: ["monthly", "pack"],
+});
+
+/** Whether a plan paid this way renews by itself (crypto doesn't: see PURCHASES). */
+export const RENEWS: Readonly<Record<PaymentMethod, boolean>> = frozen({
+  card: true,
+  paypal: true,
+  crypto: false,
+});
+
+/** The ways to pay checkout offers for a purchase, in order. */
+export function methodsFor(purchase: Purchase): PaymentMethod[] {
+  return PAYMENT_METHODS.filter((m) => PURCHASES[m].includes(purchase));
+}
+
 /** The cryptocurrencies a crypto payment can use. */
 export const CRYPTO_CURRENCIES = frozen(["BTC", "ETH", "USDC"] as const);
 
@@ -130,5 +155,8 @@ const priceFormat = new Intl.NumberFormat("en-US", { style: "currency", currency
  */
 export function formatPrice(cents: number): string {
   if (!Number.isSafeInteger(cents) || cents < 0) throw new RangeError(`Not a price: ${cents}`);
-  return priceFormat.format((cents + 0) / 100); // + 0 turns -0 into 0, never "-$0.00"
+  // Formatted from the exact decimal text, never a divided float (which loses the last
+  // cent on huge amounts). String(-0) is "0", so there's no "-$0.00".
+  const digits = String(cents).padStart(3, "0");
+  return priceFormat.format(`${digits.slice(0, -2)}.${digits.slice(-2)}` as `${number}`);
 }
