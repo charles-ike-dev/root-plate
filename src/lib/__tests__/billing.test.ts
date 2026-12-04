@@ -3,6 +3,8 @@ import {
   CREDIT_PACKS,
   CREDIT_RULES,
   CRYPTO_CURRENCIES,
+  PAYMENT_METHODS,
+  PAYPAL_READY,
   PLANS,
   PROVIDERS,
   formatPrice,
@@ -77,12 +79,18 @@ describe("billing configuration", () => {
     expect(() => (CREDIT_PACKS as CreditPack[]).sort()).toThrow();
   });
 
+  it("offers PayPal only once it's ready", () => {
+    expect(PAYMENT_METHODS).toContain("card");
+    expect(PAYMENT_METHODS.includes("paypal")).toBe(PAYPAL_READY);
+    for (const m of PAYMENT_METHODS) expect(PROVIDERS[m]).toBeTruthy();
+  });
+
   it("formats prices in US dollars, refusing fractions of a cent", () => {
     expect(formatPrice(499)).toBe("$4.99");
     expect(formatPrice(4990)).toBe("$49.90");
     expect(() => formatPrice(499 * 0.85)).toThrow(RangeError);
     expect(() => formatPrice(-499)).toThrow(RangeError);
-    expect(() => formatPrice(2 ** 53)).toThrow(RangeError);
+    expect(() => formatPrice(1_000_001)).toThrow(RangeError);
     expect(formatPrice(-0)).toBe("$0.00");
   });
 });

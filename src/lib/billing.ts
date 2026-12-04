@@ -28,8 +28,15 @@ export const PROVIDERS = frozen({
   crypto: "coingate",
 } as const);
 
-/** False until PayPal is confirmed on the Stripe account: checkout hides it till then. */
+/** False until PayPal is confirmed on the Stripe account. */
 export const PAYPAL_READY = false;
+
+export type PaymentMethod = keyof typeof PROVIDERS;
+
+/** The ways to pay that checkout offers, in order: PayPal only once it's ready. */
+export const PAYMENT_METHODS: readonly PaymentMethod[] = frozen(
+  (["card", "paypal", "crypto"] as const).filter((m) => m !== "paypal" || PAYPAL_READY),
+);
 
 /** The cryptocurrencies a crypto payment can use. */
 export const CRYPTO_CURRENCIES = frozen(["BTC", "ETH", "USDC"] as const);
@@ -111,6 +118,9 @@ export const CREDIT_RULES = frozen({
   guestFreeAnalyses: 1,
 } as const);
 
+/** No price here comes near this ($10,000), and it keeps cents / 100 exact. */
+const MAX_PRICE = 1_000_000;
+
 const priceFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: CURRENCY });
 
 /**
@@ -118,6 +128,8 @@ const priceFormat = new Intl.NumberFormat("en-US", { style: "currency", currency
  * negative amount throws rather than showing a price no one will be charged.
  */
 export function formatPrice(cents: number): string {
-  if (!Number.isSafeInteger(cents) || cents < 0) throw new RangeError(`Not a price: ${cents}`);
+  if (!Number.isInteger(cents) || cents < 0 || cents > MAX_PRICE) {
+    throw new RangeError(`Not a price: ${cents}`);
+  }
   return priceFormat.format((cents + 0) / 100); // + 0 turns -0 into 0, never "-$0.00"
 }
