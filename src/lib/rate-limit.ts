@@ -24,10 +24,11 @@ import { rateLimitHits } from "@/db/schema";
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
-/** A whole number from the environment (a fraction is rounded down), or the default. */
+/** A whole number from the environment, or the default when it's missing or invalid. */
 const num = (v: string | undefined, fallback: number) => {
-  const n = Math.floor(Number(v));
-  return Number.isFinite(n) && n > 0 ? n : fallback;
+  const n = Number(v);
+  // A fraction is rounded down, but never below 1: a strict setting stays strict.
+  return Number.isFinite(n) && n > 0 ? Math.max(1, Math.floor(n)) : fallback;
 };
 
 /** Per visitor, per hour. Override in .env.local. */
@@ -76,7 +77,9 @@ const ipKey = (req: Request) =>
  */
 let processKey: Buffer | undefined;
 function addressKey(): Buffer {
-  const secret = process.env.ADMIN_TOKEN;
+  // Trimmed, as admin.ts reads it. Changing ADMIN_TOKEN starts every visitor's count
+  // again (their keys change), so rotate it knowing that.
+  const secret = process.env.ADMIN_TOKEN?.trim();
   if (secret) return createHash("sha256").update(`rootplate.rate-limit:${secret}`).digest();
   processKey ??= randomBytes(32);
   return processKey;
@@ -96,21 +99,17 @@ type Refusal = { limit: Limit; retryAfter: number; busy?: true };
 
 // --- in the database ------------------------------------------------------------------
 
-/**
- * Tries a key's lock a few times, LOCK_RETRY_MS apart: someone sharing the address (a
- * carrier's or an office's) rarely waits more than a moment, and a burst never holds a
- * connection for long.
- */
+/** Tries a key's lock once, never waiting (the retries are in take, between transactions). */
 async function tryLock(tx: Tx, name: string): Promise<boolean> {
-  for (let attempt = 0; ; attempt++) {
-    const result = await tx.execute(
-      sql`select pg_try_advisory_xact_lock(hashtext(${name})) as got`,
-    );
-    if (firstRow<{ got: boolean }>(result)?.got) return true;
-    if (attempt >= LOCK_TRIES) return false;
-    await new Promise((r) => setTimeout(r, LOCK_RETRY_MS));
-  }
+  const result = await tx.execute(sql`select pg_try_advisory_xact_lock(hashtext(${name})) as got`);
+  return Boolean(firstRow<{ got: boolean }>(result)?.got);
 }
+
+/**
+ * A busy key is tried again a few times, LOCK_RETRY_MS apart, each time in a new
+ * transaction: someone sharing the address (a carrier's or an office's) rarely waits
+ * more than a moment, and no connection is held while waiting.
+ */
 const LOCK_TRIES = 4;
 const LOCK_RETRY_MS = 50;
 
@@ -240,6 +239,12 @@ function memoryTake(limits: Limit[]): Refusal | null {
       return { limit: l, retryAfter: Math.ceil((freeing + l.windowMs - now) / 1000) };
     }
   }
+  memoryRecord(limits, now);
+  return null;
+}
+
+/** Records a hit for each limit in memory (also after a database check, to mirror it). */
+function memoryRecord(limits: Limit[], now = Date.now()) {
   for (const l of limits) {
     const recent = hitsIn(l.counts, l.key, l.windowMs, now);
     recent.push(now);
@@ -258,31 +263,38 @@ function memoryTake(limits: Limit[]): Refusal | null {
       }
     }
   }
-  return null;
 }
 
 /**
- * Checks and records in the database, or in memory while it can't be reached. Any other
- * database error counts only this request in memory (logged), without switching the
- * whole server over: one odd failure mustn't reset everyone's limits.
+ * Checks and records in the database, retrying a busy key a few times between
+ * transactions. After any database error, this server counts in memory for
+ * MEMORY_ONLY_MS (memory mirrors every count the database allowed, so it doesn't start
+ * from nothing) rather than pay a slow failure on every request.
  */
 async function take(limits: Limit[]): Promise<Refusal | null> {
   if (Date.now() >= memoryUntil) {
     try {
-      const refusal = await dbTake(limits);
+      let refusal = await dbTake(limits);
+      for (let attempt = 0; refusal?.busy && attempt < LOCK_TRIES; attempt++) {
+        await new Promise((r) => setTimeout(r, LOCK_RETRY_MS));
+        refusal = await dbTake(limits);
+      }
       warned = false; // the next outage is logged again
       pruneSoon();
+      // Memory keeps the same counts, so a fallback starts from them, not from nothing.
+      if (!refusal) memoryRecord(limits);
       return refusal;
     } catch (err) {
+      // Any database error: memory for a while, rather than a slow failure per request.
+      memoryUntil = Date.now() + MEMORY_ONLY_MS;
       if (isConnectionError(err)) {
-        memoryUntil = Date.now() + MEMORY_ONLY_MS;
         if (!warned) {
           warned = true;
           console.error("[rate-limit] Database unavailable; counting in memory for now.", err);
         }
       } else if (Date.now() - lastQueryErrorLog > HOUR) {
         // A query error or a statement timeout (a missing migration, an overloaded
-        // database) repeats: said what it is, hourly, and counted in memory meanwhile.
+        // database) repeats: said what it is, hourly, and counted in memory for a while.
         lastQueryErrorLog = Date.now();
         const what = isTimeoutError(err) ? "timed out" : "failed";
         console.error(

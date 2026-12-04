@@ -100,6 +100,8 @@ describe("per-visitor hourly limit", () => {
     expect(await rateLimit(req(), "analyze")).toBeNull();
   });
 
+  // PGlite runs one transaction at a time, so this checks the counting, not the lock that
+  // keeps two connections apart on real Postgres (which only a real server can show).
   it("never lets two requests at once both take the last place", async () => {
     const { rateLimit } = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "3" });
     const answers = await Promise.all(Array.from({ length: 6 }, () => rateLimit(req(), "analyze")));
@@ -116,8 +118,12 @@ describe("per-visitor hourly limit", () => {
   });
 
   it("rounds a fractional limit down to a whole number", async () => {
-    const { LIMITS } = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "2.5" });
+    const { LIMITS } = await load({
+      RATE_LIMIT_ANALYZE_PER_HOUR: "2.5",
+      RATE_LIMIT_DESCRIBE_PER_HOUR: "0.5",
+    });
     expect(LIMITS.analyze).toBe(2);
+    expect(LIMITS.describe).toBe(1); // strict stays strict, never the looser default
   });
 });
 
@@ -238,6 +244,7 @@ describe("when the database can't be reached", () => {
     await withoutDatabase(async () => {
       const { rateLimit, countWrongAdminKey, ADMIN_FAILURES_PER_HOUR } = await load({
         DAILY_AI_CALL_LIMIT: "10", // a tenth in memory: 1
+        RATE_LIMIT_ALL_CORRECTIONS_PER_HOUR: "1000000", // so the loop below reaches the cap
       });
       expect(await rateLimit(req("1.1.1.1"), "analyze")).toBeNull();
       expect((await rateLimit(req("2.2.2.2"), "analyze"))?.status).toBe(429);
