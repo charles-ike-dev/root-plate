@@ -1,13 +1,24 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { analyzeFood } from "@/lib/analyze";
+import { analyzeFood, asData } from "@/lib/analyze";
 import { NameFixSchema } from "@/lib/schema";
-import { callContext, errorResponse, missingKeyResponse, readImage } from "@/lib/api-helpers";
+import {
+  callContext,
+  errorResponse,
+  missingKeyResponse,
+  readForm,
+  readImage,
+} from "@/lib/api-helpers";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const maxDuration = 120;
 
 const MAX_TEXT = 2000;
+/** The first MAX_TEXT characters, by code point (never half an emoji). */
+const cutText = (s: string) => Array.from(s).slice(0, MAX_TEXT).join("");
+
+/** A well-formed fix (two strings), whatever its names clean to. */
+const RawFix = z.object({ original: z.string().max(1000), corrected: z.string().max(1000) });
 
 /**
  * Full analysis. `text` is the meal description the user confirmed,
@@ -19,14 +30,13 @@ export async function POST(req: Request) {
   const noKey = missingKeyResponse();
   if (noKey) return noKey;
 
-  let form: FormData;
-  try {
-    form = await req.formData();
-  } catch {
-    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
-  }
+  const body = await readForm(req);
+  if (!body.ok) return body.response;
+  const { form } = body;
 
-  const text = String(form.get("text") ?? "").slice(0, MAX_TEXT);
+  // Cleaned as the prompt will have it, so text that is only block tags counts as empty.
+  // (and capped again, as words for < and > make it longer).
+  const text = cutText(asData(cutText(String(form.get("text") ?? ""))));
   const img = await readImage(form);
   if (!img.ok) return img.response;
 
@@ -46,11 +56,16 @@ export async function POST(req: Request) {
     } catch {
       json = null;
     }
-    const parsed = z.array(NameFixSchema).max(20).safeParse(json);
-    if (!parsed.success) {
+    // At most 20, each well formed; a name that cleans to nothing (only emoji or
+    // symbols) is left out, not refused.
+    const shaped = z.array(RawFix).max(20).safeParse(json);
+    if (!shaped.success) {
       return NextResponse.json({ error: "Invalid corrections." }, { status: 400 });
     }
-    nameFixes = parsed.data;
+    nameFixes = shaped.data.flatMap((f) => {
+      const fix = NameFixSchema.safeParse(f);
+      return fix.success ? [fix.data] : [];
+    });
   }
 
   try {

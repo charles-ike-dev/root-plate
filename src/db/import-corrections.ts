@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { corrections } from "@/db/schema";
 import type { CorrectionStatus } from "@/lib/corrections";
-import { stripControl, stripControlButLines } from "@/lib/schema";
+import { cleanFoodName, stripControlButLines } from "@/lib/schema";
 
 type Entry = {
   id?: unknown;
@@ -39,9 +39,10 @@ export async function importCorrections(database: Db, entries: unknown[]) {
         : e.status === "pending" || e.status === "approved"
           ? e.status
           : null;
-    // Control characters go, as when a correction is sent (Postgres refuses a NUL).
-    const original = typeof e.original === "string" ? stripControl(e.original) : "";
-    const corrected = typeof e.corrected === "string" ? stripControl(e.corrected) : "";
+    // Cleaned as when a correction is sent (ROO-135: food-name characters, cut to length;
+    // Postgres refuses a NUL). A name left empty counts as unreadable.
+    const original = typeof e.original === "string" ? cleanFoodName(e.original, 120) : "";
+    const corrected = typeof e.corrected === "string" ? cleanFoodName(e.corrected) : "";
     if (!original || !corrected || !status || !createdAt || Number.isNaN(createdAt.getTime())) {
       invalid++;
       continue;

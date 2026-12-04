@@ -3,7 +3,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { AnalysisError, type CallContext } from "./analyze";
 import { visitorKey } from "./ai-usage";
 import { clientId } from "./rate-limit";
-import { photoProblem, type ImageType } from "./photo-rules";
+import { sniffImageType, stripImageMetadata } from "./image-bytes";
+import { MAX_IMAGE_BYTES, PHOTO_ERRORS, photoProblem, type ImageType } from "./photo-rules";
 
 /** What visitors see when the server can't reach the AI. Details go to the log only. */
 export const UNAVAILABLE = "Analysis is unavailable right now. Please try again later.";
@@ -19,24 +20,108 @@ export function missingKeyResponse() {
   return NextResponse.json({ error: UNAVAILABLE }, { status: 503 });
 }
 
-/** Reads the optional "image" field of a form and validates it. */
+/** A form's largest size: one photo under the limit, plus its text fields. */
+export const MAX_FORM_BYTES = MAX_IMAGE_BYTES + 256 * 1024;
+/**
+ * A JSON body's largest size: above what the corrections schema accepts (20 pairs of
+ * names up to 1000 characters and a context cut to 2000), even with every character
+ * sent as a 6-byte escape.
+ */
+export const MAX_JSON_BYTES = 256 * 1024;
+
+type Refused = { ok: false; response: NextResponse };
+const tooLarge = (error: string): Refused => ({
+  ok: false,
+  response: NextResponse.json({ error }, { status: 413 }),
+});
+
+/**
+ * A request's body, read only up to `max` bytes (ROO-135): a body declared larger is
+ * refused before any of it is read, and one that turns out larger is cut off as soon as
+ * it passes the limit, so a huge upload never sits in memory. Null when too large.
+ */
+async function readCapped(req: Request, max: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  const declared = Number(req.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > max) {
+    await req.body?.cancel().catch(() => {});
+    return null;
+  }
+  if (!req.body) return new Uint8Array();
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    body.set(c, at);
+    at += c.length;
+  }
+  return body;
+}
+
+/** A form body, refused (413) past MAX_FORM_BYTES or (400) when it isn't a form. */
+export async function readForm(req: Request): Promise<{ ok: true; form: FormData } | Refused> {
+  const body = await readCapped(req, MAX_FORM_BYTES);
+  if (!body) return tooLarge("That request is too large. Photos must be under 5 MB.");
+  try {
+    const type = req.headers.get("content-type") ?? "";
+    const form = await new Response(body, { headers: { "Content-Type": type } }).formData();
+    return { ok: true, form };
+  } catch {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Invalid request." }, { status: 400 }),
+    };
+  }
+}
+
+/** A JSON body (null when it isn't JSON), refused (413) past MAX_JSON_BYTES. */
+export async function readJson(req: Request): Promise<{ ok: true; json: unknown } | Refused> {
+  const body = await readCapped(req, MAX_JSON_BYTES);
+  if (!body) return tooLarge("That request is too large.");
+  try {
+    return { ok: true, json: JSON.parse(new TextDecoder().decode(body)) };
+  } catch {
+    return { ok: true, json: null };
+  }
+}
+
+/**
+ * Reads the optional "image" field of a form and validates it: its size, and its type
+ * from its first bytes (the reported type is only the file's name). Its metadata
+ * (location, camera) is removed before it goes anywhere.
+ */
 export async function readImage(
   form: FormData,
-): Promise<
-  | { ok: true; image: { data: string; mediaType: ImageType } | null }
-  | { ok: false; response: NextResponse }
-> {
+): Promise<{ ok: true; image: { data: string; mediaType: ImageType } | null } | Refused> {
   const file = form.get("image");
   if (!(file instanceof File) || file.size === 0) return { ok: true, image: null };
+  const refuse = (error: string): Refused => ({
+    ok: false,
+    response: NextResponse.json({ error }, { status: 400 }),
+  });
   const problem = photoProblem(file);
-  if (problem) {
-    return { ok: false, response: NextResponse.json({ error: problem }, { status: 400 }) };
-  }
+  if (problem) return refuse(problem);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const type = sniffImageType(bytes);
+  // A photo whose metadata can't be removed is refused, never sent with it.
+  const clean = type && stripImageMetadata(bytes, type);
+  if (!type || !clean) return refuse(PHOTO_ERRORS.unreadable);
   return {
     ok: true,
     image: {
-      data: Buffer.from(await file.arrayBuffer()).toString("base64"),
-      mediaType: file.type as ImageType,
+      data: Buffer.from(clean).toString("base64"),
+      mediaType: type,
     },
   };
 }

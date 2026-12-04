@@ -250,6 +250,10 @@ describe("correctionNoteFor", () => {
     expect(correctionNoteFor([a, b], [fixKey(a), fixKey(b)], [])).toBe("saved");
     expect(correctionNoteFor([a, b], [fixKey(a)], [])).toBe("partly-saved");
     expect(correctionNoteFor([a, b], [], [])).toBe("not-saved");
+    // A rename with no letter or digit (an emoji) is said first: it was kept out (ROO-135).
+    expect(correctionNoteFor([], [], [], 1)).toBe("unusable");
+    expect(correctionNoteFor([a], [fixKey(a)], [], 1)).toBe("unusable+saved");
+    expect(correctionNoteFor([a], [], [], 1)).toBe("unusable+not-saved");
   });
 
   it("ignores fixes that only changed case, and says nothing when no real fix is left", () => {

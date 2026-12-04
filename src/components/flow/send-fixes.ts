@@ -1,6 +1,8 @@
 import { sendCorrections } from "@/lib/api-client";
 import { correctionNoteFor, fixKey } from "@/lib/flow";
 import { dispatchFlow, getFlow } from "@/lib/flow-store";
+// From text-clean, not schema: schema loads Zod, which the browser mustn't (its CSP).
+import { cleanFoodName } from "@/lib/text-clean";
 import type { FixResult, NameFix } from "@/lib/schema";
 
 /**
@@ -22,8 +24,14 @@ const waitAtMost = <T>(promise: Promise<T>, ms: number, fallback: T) =>
  * is never cut off (not by Back, not by the wait), so a save the server made is always
  * recorded when it lands, but only into the meal it was sent from.
  */
-export async function sendFixes(fixes: NameFix[], context: string) {
+export async function sendFixes(allFixes: NameFix[], context: string) {
   const { id: sentFrom, savedFixes, sameFixes } = getFlow();
+  // A name with no letter or digit left once cleaned (only emoji or symbols) can't be a
+  // food's name: it isn't sent, and the note says so (the re-analysis leaves it out too).
+  const fixes = allFixes.filter(
+    (f) => cleanFoodName(f.original, 120) && cleanFoodName(f.corrected),
+  );
+  const unusable = allFixes.length - fixes.length;
   const todo = fixes.filter(
     (f) => !savedFixes.includes(fixKey(f)) && !sameFixes.includes(fixKey(f)),
   );
@@ -67,5 +75,5 @@ export async function sendFixes(fixes: NameFix[], context: string) {
   // The same name twice: nothing to save or resend, and nothing to thank for.
   const saved = [...savedFixes, ...keys("saved")];
   const same = [...sameFixes, ...keys("same")];
-  return correctionNoteFor(fixes, saved, same);
+  return correctionNoteFor(fixes, saved, same, unusable);
 }

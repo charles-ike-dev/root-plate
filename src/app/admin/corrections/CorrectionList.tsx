@@ -70,11 +70,13 @@ export function CorrectionList({
                   <ArrowRightIcon className="size-4 text-muted" label="changed to" />
                   <span className="font-semibold">{c.corrected}</span>
                 </p>
-                <p className="mt-1 truncate text-caption text-muted">
-                  {[formatDate(c.createdAt), c.context && `“${c.context.slice(0, 80)}”`]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
+                <p className="mt-1 text-caption text-muted">{formatDate(c.createdAt)}</p>
+                {/* The whole context (the AI sees its first 200 characters), so nothing is approved unread. */}
+                {c.context && (
+                  <p className="mt-1 whitespace-pre-wrap break-words text-small text-ink">
+                    {c.context}
+                  </p>
+                )}
               </div>
               {c.status === "pending" && (
                 <Button

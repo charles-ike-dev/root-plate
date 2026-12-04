@@ -37,7 +37,21 @@ export function stepFromPath(path: string): Step | null {
 }
 
 /** Shown after a re-analysis with corrected names: only "saved" when the server saved them. */
-export type CorrectionNote = "saved" | "partly-saved" | "not-saved";
+type SaveNote = "saved" | "partly-saved" | "not-saved";
+/**
+ * What the result says about the person's renames: how their saving went, and
+ * ("unusable") whether one had no letter or digit and was kept out (ROO-135).
+ */
+export type CorrectionNote = SaveNote | "unusable" | `unusable+${SaveNote}`;
+export const CORRECTION_NOTES: readonly CorrectionNote[] = [
+  "saved",
+  "partly-saved",
+  "not-saved",
+  "unusable",
+  "unusable+saved",
+  "unusable+partly-saved",
+  "unusable+not-saved",
+];
 
 export type FlowState = {
   step: Step;
@@ -226,9 +240,18 @@ export function correctionNoteFor(
   fixes: NameFix[],
   saved: string[],
   same: string[],
+  unusable = 0,
 ): CorrectionNote | null {
   const real = fixes.filter((f) => !same.includes(fixKey(f)));
-  if (!real.length) return null;
   const done = real.filter((f) => saved.includes(fixKey(f))).length;
-  return done === real.length ? "saved" : done > 0 ? "partly-saved" : "not-saved";
+  const note: SaveNote | null = !real.length
+    ? null
+    : done === real.length
+      ? "saved"
+      : done > 0
+        ? "partly-saved"
+        : "not-saved";
+  // A name with no letter or digit (an emoji) can't be used: said with the rest (ROO-135).
+  if (unusable > 0) return note ? `unusable+${note}` : "unusable";
+  return note;
 }

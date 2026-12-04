@@ -1,4 +1,4 @@
-import { STEPS, initialFlow, type FlowState } from "./flow";
+import { CORRECTION_NOTES, STEPS, initialFlow, type FlowState } from "./flow";
 import { QUESTIONS } from "./questions";
 
 /**
@@ -15,7 +15,7 @@ const FLOW_KEY = "rootplate.flow";
  * Bump too when a question's options are renamed: saved answers keep the old text, which
  * no option would match (no test can see that one).
  */
-export const FLOW_VERSION = 4;
+export const FLOW_VERSION = 5;
 const VERSION = FLOW_VERSION;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -35,7 +35,7 @@ function looksValid(f: FlowState) {
     typeof f.resultAnswers === "string" &&
     (f.photoId === null || typeof f.photoId === "string") &&
     (f.id === null || typeof f.id === "string") &&
-    [null, "saved", "partly-saved", "not-saved"].includes(f.correctionNote) &&
+    (f.correctionNote === null || CORRECTION_NOTES.includes(f.correctionNote)) &&
     (f.detection === null || (isObject(f.detection) && Array.isArray(f.detection.foods))) &&
     (f.analysis === null || (isObject(f.analysis) && Array.isArray(f.analysis.foods)))
   );

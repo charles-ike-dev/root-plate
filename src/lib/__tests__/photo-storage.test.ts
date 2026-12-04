@@ -3,13 +3,22 @@ import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+/** The smallest JPEG the metadata stripper follows: SOI, a scan holding n, EOI. */
+const tinyJpeg = (n: number) => [0xff, 0xd8, 0xff, 0xda, 0, 2, n, 0xff, 0xd9];
+/** The smallest PNG it follows: the signature, an IDAT and an IEND chunk. */
+const tinyPng = [
+  ...[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+  ...[0, 0, 0, 0, 0x49, 0x44, 0x41, 0x54, 0, 0, 0, 0], // an empty IDAT
+  ...[0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0, 0, 0, 0], // IEND
+];
+
 const USER = "11111111-1111-4111-8111-111111111111";
 const MEAL = "22222222-2222-4222-8222-222222222222";
 const jpeg = (n: number) => ({
-  bytes: new Uint8Array([0xff, 0xd8, n]),
+  bytes: new Uint8Array(tinyJpeg(n)),
   type: "image/jpeg" as const,
 });
-const thumb = (n: number) => new Uint8Array([0xff, 0xd8, n]);
+const thumb = (n: number) => new Uint8Array(tinyJpeg(n));
 const VERSION = /^[0-9a-f]{32}$/;
 
 let dir: string;
@@ -46,10 +55,10 @@ describe("meal photos on this machine (development)", () => {
     const res = await serve(await photos.photoUrl(at));
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("image/jpeg");
-    expect(await bytesOf(res)).toEqual([0xff, 0xd8, 1]);
+    expect(await bytesOf(res)).toEqual(tinyJpeg(1));
     expect(photos.thumbPathOf(at)).toBe(`meals/${USER}/${MEAL}/${version}/thumb.jpg`);
     const small = await serve(await photos.photoUrl(photos.thumbPathOf(at)));
-    expect(await bytesOf(small)).toEqual([0xff, 0xd8, 2]);
+    expect(await bytesOf(small)).toEqual(tinyJpeg(2));
   });
 
   it("refuses a link that's forged, changed or expired, and any path but a meal photo", async () => {
@@ -78,7 +87,7 @@ describe("meal photos on this machine (development)", () => {
   it("keeps the current photo until a new one is saved, then deletes the old one", async () => {
     const photos = await load();
     const first = await photos.saveMealPhoto(USER, MEAL, jpeg(1), thumb(2));
-    const png = { bytes: new Uint8Array([0x89, 0x50]), type: "image/png" as const };
+    const png = { bytes: new Uint8Array(tinyPng), type: "image/png" as const };
     const second = await photos.saveMealPhoto(USER, MEAL, png, thumb(3));
     expect(second).not.toBe(first);
     expect(second.endsWith("/photo.png")).toBe(true);
@@ -90,7 +99,7 @@ describe("meal photos on this machine (development)", () => {
     await expect(photos.photoUrl(first)).rejects.toThrow(/404/);
     await expect(photos.photoUrl(photos.thumbPathOf(first))).rejects.toThrow(/404/);
     const small = await serve(await photos.photoUrl(photos.thumbPathOf(second)));
-    expect(await bytesOf(small)).toEqual([0xff, 0xd8, 3]);
+    expect(await bytesOf(small)).toEqual(tinyJpeg(3));
   });
 
   it("deletes a meal's photos, or everything a person has", async () => {
@@ -104,6 +113,12 @@ describe("meal photos on this machine (development)", () => {
     expect((await serve(secondUrl)).status).toBe(200);
     await photos.deleteUserPhotos(USER);
     expect((await serve(secondUrl)).status).toBe(404);
+  });
+
+  it("stores nothing whose metadata can't be removed", async () => {
+    const photos = await load();
+    const odd = { bytes: new Uint8Array([0xff, 0xd8, 0x12]), type: "image/jpeg" as const };
+    await expect(photos.saveMealPhoto(USER, MEAL, odd, thumb(1))).rejects.toThrow(/stored/);
   });
 
   it("keeps guest photos off the server (a setting)", async () => {

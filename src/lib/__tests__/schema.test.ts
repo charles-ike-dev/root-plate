@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AnalysisSchema, DetectionSchema, NameFixSchema } from "@/lib/schema";
+import { AnalysisSchema, DetectionSchema, FOOD_NAME_MAX, NameFixSchema } from "@/lib/schema";
 
 const validAnalysis = () => ({
   notFood: false,
@@ -101,7 +101,7 @@ describe("DetectionSchema", () => {
 });
 
 describe("NameFixSchema", () => {
-  it("accepts 1 to 120 characters on both sides", () => {
+  it("needs a name on both sides, cutting a long one to its limit (ROO-135)", () => {
     expect(NameFixSchema.safeParse({ original: "Soup", corrected: "Harira" }).success).toBe(true);
     expect(NameFixSchema.safeParse({ original: "", corrected: "Harira" }).success).toBe(false);
     expect(NameFixSchema.safeParse({ original: "Soup", corrected: "   " }).success).toBe(false);
@@ -109,7 +109,11 @@ describe("NameFixSchema", () => {
       original: "Soup",
       corrected: "Harira",
     });
-    expect(NameFixSchema.safeParse({ original: "Soup", corrected: "x".repeat(121) }).success).toBe(
+    // Cut, not refused: the person's whole request shouldn't fail over one long name.
+    const long = NameFixSchema.parse({ original: "y".repeat(200), corrected: "x".repeat(121) });
+    expect(long.corrected).toHaveLength(FOOD_NAME_MAX);
+    expect(long.original).toHaveLength(120);
+    expect(NameFixSchema.safeParse({ original: "Soup", corrected: "x".repeat(1001) }).success).toBe(
       false,
     );
   });
