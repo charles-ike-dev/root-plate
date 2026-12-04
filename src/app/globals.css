@@ -13,6 +13,9 @@
   --ink: #1b2420;
   --muted: #5f6863;
   --brand: #12855b;
+  /* Not in Figma yet: the fill behind white text (primary buttons). The same as brand in
+     light mode; darker in dark mode, where brand itself is too light for white text. */
+  --brand-fill: var(--brand);
   --brand-strong: #0c6b48;
   --brand-soft: #e3f3ea;
   --on-brand: #ffffff;
@@ -41,6 +44,10 @@
     --ink: #f1efe8;
     --muted: #a3ada6;
     --brand: #22976a;
+    /* The owner's darker green (ROO-11): white text on it is 4.97:1 (on brand, 3.7:1
+       fails AA). Brand itself keeps Figma's value, so focus rings, progress bars and
+       selected marks stay at least 3:1 on the dark surfaces. */
+    --brand-fill: #1b7f59;
     --brand-strong: #63cfa0;
     --brand-soft: #173b2c;
     --on-brand: #ffffff;
@@ -69,6 +76,7 @@
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-brand: var(--brand);
+  --color-brand-fill: var(--brand-fill);
   --color-brand-strong: var(--brand-strong);
   --color-brand-soft: var(--brand-soft);
   --color-on-brand: var(--on-brand);
