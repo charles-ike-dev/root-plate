@@ -56,7 +56,10 @@ export function checkDatabase() {
  */
 export function checkPhotoStorage() {
   const problem = photoStorageProblem();
-  if (problem) {
+  if (problem && process.env.NODE_ENV !== "production") {
+    // Development: say so and keep going (saving a photo fails with the same reason).
+    console.warn(`[photos] ${problem} (see .env.example).`);
+  } else if (problem) {
     console.error(`[photos] Not starting: ${problem} (see .env.example).`);
     process.exit(1);
   }

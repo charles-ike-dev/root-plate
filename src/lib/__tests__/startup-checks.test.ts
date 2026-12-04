@@ -84,5 +84,21 @@ describe("the photo storage check at startup", () => {
     vi.stubEnv("NODE_ENV", "development");
     checkPhotoStorage();
     expect(exit).not.toHaveBeenCalled();
+    vi.stubEnv("SUPABASE_URL", "https://proj.supabase.co/storage/v1"); // a path: only warned
+    checkPhotoStorage();
+    expect(exit).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("no path"));
+  });
+
+  it("refuses to send the service key over plain http, except on this machine", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
+    vi.stubEnv("SUPABASE_URL", "http://proj.supabase.co");
+    checkPhotoStorage();
+    expect(exit).toHaveBeenCalledWith(1);
+    exit.mockClear();
+    vi.stubEnv("SUPABASE_URL", "http://localhost:54321");
+    checkPhotoStorage();
+    expect(exit).not.toHaveBeenCalled();
   });
 });

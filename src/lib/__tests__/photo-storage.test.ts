@@ -82,10 +82,13 @@ describe("meal photos on this machine (development)", () => {
     const second = await photos.saveMealPhoto(USER, MEAL, png, thumb(3));
     expect(second).not.toBe(first);
     expect(second.endsWith("/photo.png")).toBe(true);
-    expect((await serve(await photos.photoUrl(first))).status).toBe(200);
+    const old = await photos.photoUrl(first);
+    expect((await serve(old)).status).toBe(200);
     await photos.deletePhoto(first); // once the meal points to `second`
-    expect((await serve(await photos.photoUrl(first))).status).toBe(404);
-    expect((await serve(await photos.photoUrl(photos.thumbPathOf(first)))).status).toBe(404);
+    expect((await serve(old)).status).toBe(404);
+    // A photo that isn't there gets no link, as with Supabase.
+    await expect(photos.photoUrl(first)).rejects.toThrow(/404/);
+    await expect(photos.photoUrl(photos.thumbPathOf(first))).rejects.toThrow(/404/);
     const small = await serve(await photos.photoUrl(photos.thumbPathOf(second)));
     expect(await bytesOf(small)).toEqual([0xff, 0xd8, 3]);
   });
@@ -95,11 +98,12 @@ describe("meal photos on this machine (development)", () => {
     const other = "33333333-3333-4333-8333-333333333333";
     const first = await photos.saveMealPhoto(USER, MEAL, jpeg(1), thumb(2));
     const second = await photos.saveMealPhoto(USER, other, jpeg(3), thumb(4));
+    const [firstUrl, secondUrl] = [await photos.photoUrl(first), await photos.photoUrl(second)];
     await photos.deleteMealPhotos(USER, MEAL);
-    expect((await serve(await photos.photoUrl(first))).status).toBe(404);
-    expect((await serve(await photos.photoUrl(second))).status).toBe(200);
+    expect((await serve(firstUrl)).status).toBe(404);
+    expect((await serve(secondUrl)).status).toBe(200);
     await photos.deleteUserPhotos(USER);
-    expect((await serve(await photos.photoUrl(second))).status).toBe(404);
+    expect((await serve(secondUrl)).status).toBe(404);
   });
 
   it("keeps guest photos off the server (a setting)", async () => {

@@ -67,11 +67,16 @@ const PAGE = 1000;
 const AT_ONCE = 8;
 const STORAGE_TIMEOUT_MS = 15_000;
 
-/** SUPABASE_URL as an http(s) origin with no trailing slash, or null if it isn't one. */
+/**
+ * SUPABASE_URL as a bare origin, or null if it isn't one: https, as the service key
+ * travels with every call (http only for a Supabase on this machine), and no path.
+ */
 function storageUrl(raw: string): string | null {
   try {
     const u = new URL(raw);
-    return u.protocol === "https:" || u.protocol === "http:" ? raw.replace(/\/+$/, "") : null;
+    const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
+    const scheme = u.protocol === "https:" || (u.protocol === "http:" && local);
+    return scheme && u.pathname === "/" && !u.search && !u.hash ? u.origin : null;
   } catch {
     return null;
   }
@@ -218,6 +223,10 @@ const local: Store = {
     await fs.writeFile(file, bytes);
   },
   async signedUrl(p, seconds) {
+    // A missing photo fails here too, as Supabase's sign call does.
+    await fs.access(path.join(localRoot(), p)).catch(() => {
+      throw new Error("Photo storage link failed: 404 not found");
+    });
     return `/api/photos/${signLocal(p, Date.now() + seconds * 1000)}`;
   },
   async removeFolders(folders) {
@@ -227,10 +236,12 @@ const local: Store = {
   },
 };
 
-/** Why photos can't be stored as configured, or null. Checked at startup in production. */
+/** Why photos can't be stored as configured, or null. Checked at startup. */
 export function photoStorageProblem(): string | null {
   const raw = process.env.SUPABASE_URL?.trim();
-  if (raw && !storageUrl(raw)) return "SUPABASE_URL isn't an https:// address.";
+  if (raw && !storageUrl(raw)) {
+    return "SUPABASE_URL isn't the project's https:// address (https://<project>.supabase.co, no path).";
+  }
   if (supabaseSettings()) return null;
   if (process.env.NODE_ENV === "production" && process.env.ALLOW_EMBEDDED_DATABASE !== "1") {
     return "Photo storage isn't set up: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.";
@@ -268,8 +279,9 @@ function store(): Store {
 /**
  * Stores a saved meal's photo and its thumbnail (JPEG, THUMBNAIL_SIDE) as a new version,
  * and returns the photo's path for `meals.photo_path`. If an upload fails, only this
- * version's files are removed, and the meal's current photo is untouched. Once the new
- * path is saved, pass the one it replaces to `deletePhoto`.
+ * version's files are removed, and the meal's current photo is untouched (an upload that
+ * timed out may still land after that; it stays, unused, until the meal is deleted).
+ * Once the new path is saved, pass the one it replaces to `deletePhoto`.
  */
 export async function saveMealPhoto(
   userId: string,
@@ -301,7 +313,9 @@ export function thumbPathOf(photoAt: string): string {
 /**
  * A link to a stored photo or thumbnail that works for `seconds`, a whole number (an
  * hour for pages, longer for an email or a shared result, up to its expiry). Supabase's
- * links are absolute; local ones (development) are relative to the app.
+ * links are absolute; local ones (development) are relative to the app, so resolve them
+ * against the site's address for an email. A photo that isn't there (any more) rejects,
+ * in both stores: a page listing many should catch each and show no photo.
  */
 export async function photoUrl(photoAt: string, seconds = 60 * 60): Promise<string> {
   if (!PHOTO_PATH.test(photoAt)) throw new Error("Not a meal photo path.");
