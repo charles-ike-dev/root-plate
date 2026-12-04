@@ -12,7 +12,7 @@ describe("Button", () => {
   });
 
   it.each([
-    ["primary", "bg-brand text-on-brand"],
+    ["primary", "bg-brand-fill text-on-brand"],
     ["secondary", "border border-line-strong bg-surface text-ink"],
     ["ghost", "text-muted"],
     ["soft", "bg-brand-soft text-brand-strong"],

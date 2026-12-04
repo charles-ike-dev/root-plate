@@ -7,8 +7,8 @@ const MEAL_PHOTO = path.join(__dirname, "fixtures", "meal.png");
 
 /**
  * The automated accessibility check (axe, WCAG 2.2 A and AA) on a screen. Serious and
- * critical issues fail the test, with no exceptions: dark mode's brand green was made
- * darker (ROO-11) so white button text on it passes.
+ * critical issues fail the test, with no exceptions: primary buttons sit on brand-fill,
+ * darker than brand in dark mode (ROO-11), so white text on them passes.
  */
 async function check(page: Page, screen: string, scheme: "light" | "dark") {
   // Let entrance animations finish, so colours are measured as people see them.

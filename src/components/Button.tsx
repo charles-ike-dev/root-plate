@@ -34,7 +34,7 @@ const variants: Record<ButtonVariant, { classes: string; pad: string }> = {
   // brand-strong is a light mint meant for text, and white on it would be unreadable.
   primary: {
     classes:
-      "bg-brand text-on-brand shadow-sm hover:brightness-[0.82] active:brightness-[0.88] disabled:hover:brightness-100",
+      "bg-brand-fill text-on-brand shadow-sm hover:brightness-[0.82] active:brightness-[0.88] disabled:hover:brightness-100",
     pad: "px-5",
   },
   secondary: {
