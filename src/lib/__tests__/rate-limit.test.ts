@@ -17,6 +17,9 @@ const req = (ip = "1.2.3.4") =>
 const HOUR = 60 * 60 * 1000;
 
 beforeEach(async () => {
+  // Addresses are hashed with a key from the admin secret, as in production (without
+  // one, each fresh copy would get its own key and the counts wouldn't carry over).
+  vi.stubEnv("ADMIN_TOKEN", "rate-limit-tests-admin-key-0123456789");
   await (await db()).delete(rateLimitHits);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-06-01T12:00:00Z"));
@@ -110,6 +113,11 @@ describe("per-visitor hourly limit", () => {
       RATE_LIMIT_CORRECTIONS_PER_HOUR: "abc",
     });
     expect(LIMITS).toEqual({ describe: 30, analyze: 20, corrections: 20 });
+  });
+
+  it("rounds a fractional limit down to a whole number", async () => {
+    const { LIMITS } = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "2.5" });
+    expect(LIMITS.analyze).toBe(2);
   });
 });
 

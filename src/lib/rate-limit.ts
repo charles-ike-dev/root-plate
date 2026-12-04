@@ -1,7 +1,7 @@
-import { createHash } from "crypto";
+import { createHash, createHmac, randomBytes } from "crypto";
 import { and, asc, count, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { isConnectionError, isTimeoutError, limited } from "@/db/limited";
+import { isConnectionError, isTimeoutError, limited, type Tx } from "@/db/limited";
 import { rateLimitHits } from "@/db/schema";
 
 /**
@@ -24,8 +24,9 @@ import { rateLimitHits } from "@/db/schema";
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
+/** A whole number from the environment (a fraction is rounded down), or the default. */
 const num = (v: string | undefined, fallback: number) => {
-  const n = Number(v);
+  const n = Math.floor(Number(v));
   return Number.isFinite(n) && n > 0 ? n : fallback;
 };
 
@@ -47,7 +48,7 @@ export const ADMIN_FAILURES_PER_HOUR = 10;
  * trusted (ROO-132), made-up ones would otherwise add rows without end. Over them, the
  * request is refused (the right admin key still works).
  */
-const ALL_CORRECTIONS_PER_HOUR = num(process.env.RATE_LIMIT_ALL_CORRECTIONS_PER_HOUR, 1000);
+const ALL_CORRECTIONS_PER_HOUR = num(process.env.RATE_LIMIT_ALL_CORRECTIONS_PER_HOUR, 5000);
 const ALL_ADMIN_FAILURES_PER_HOUR = 300;
 
 /**
@@ -66,9 +67,21 @@ export function clientId(req: Request): string {
  * (a huge one would fail the index), and prefixed, so no header can pass for an account.
  */
 const ipKey = (req: Request) =>
-  `ip:${createHash("sha256").update(clientId(req)).digest("hex").slice(0, 32)}`;
+  `ip:${createHmac("sha256", addressKey()).update(clientId(req)).digest("hex").slice(0, 32)}`;
 
-/** One limit to check: the key, how many hits in how long, and whether to lock the key. */
+/**
+ * The key addresses are hashed with: from the server's admin secret, the same on every
+ * instance (counts must agree), so a copy of the database can't be turned back into
+ * addresses by trying them all. Without one (development), a key for this process only.
+ */
+let processKey: Buffer | undefined;
+function addressKey(): Buffer {
+  const secret = process.env.ADMIN_TOKEN;
+  if (secret) return createHash("sha256").update(`rootplate.rate-limit:${secret}`).digest();
+  processKey ??= randomBytes(32);
+  return processKey;
+}
+
 /** One limit to check: the key, how many hits in how long, its memory counts, and whether
  * it's a visitor's (locked) or the whole app's (not locked; a tenth in memory). */
 type Limit = {
@@ -82,6 +95,24 @@ type Limit = {
 type Refusal = { limit: Limit; retryAfter: number; busy?: true };
 
 // --- in the database ------------------------------------------------------------------
+
+/**
+ * Tries a key's lock a few times, LOCK_RETRY_MS apart: someone sharing the address (a
+ * carrier's or an office's) rarely waits more than a moment, and a burst never holds a
+ * connection for long.
+ */
+async function tryLock(tx: Tx, name: string): Promise<boolean> {
+  for (let attempt = 0; ; attempt++) {
+    const result = await tx.execute(
+      sql`select pg_try_advisory_xact_lock(hashtext(${name})) as got`,
+    );
+    if (firstRow<{ got: boolean }>(result)?.got) return true;
+    if (attempt >= LOCK_TRIES) return false;
+    await new Promise((r) => setTimeout(r, LOCK_RETRY_MS));
+  }
+}
+const LOCK_TRIES = 4;
+const LOCK_RETRY_MS = 50;
 
 /** A raw query's first row: postgres.js gives an array, PGlite `{ rows }`. */
 function firstRow<T>(result: unknown): T | undefined {
@@ -102,19 +133,17 @@ const BUSY_RETRY_SECONDS = 5;
  * one a few over.
  */
 function dbTake(limits: Limit[]): Promise<Refusal | null> {
-  const now = new Date();
   // Never raced against a timer: a raced check could still commit its hit afterwards.
   // Bounded in the database instead (5 s per statement, and no waiting for a lock).
   return limited(async (tx) => {
     for (const l of limits) {
       if (l.appWide) continue;
-      const result = await tx.execute(
-        sql`select pg_try_advisory_xact_lock(hashtext(${`rate:${l.key}`})) as got`,
-      );
-      if (!firstRow<{ got: boolean }>(result)?.got) {
+      if (!(await tryLock(tx, `rate:${l.key}`))) {
         return { limit: l, retryAfter: BUSY_RETRY_SECONDS, busy: true };
       }
     }
+    // Taken now the transaction has its connection (a cold start or a wait for one).
+    const now = new Date();
     for (const l of limits) {
       const since = new Date(now.getTime() - l.windowMs);
       const inWindow = and(eq(rateLimitHits.key, l.key), gt(rateLimitHits.at, since));
@@ -194,6 +223,7 @@ const MEMORY_ONLY_MS = 30_000;
 let memoryUntil = 0;
 let warned = false;
 let lastQueryErrorLog = 0;
+let lastCapLog = 0;
 
 const hitsIn = (counts: Counts, key: string, windowMs: number, now: number) =>
   (counts.get(key) ?? []).filter((t) => now - t < windowMs);
@@ -307,6 +337,12 @@ export async function countWrongAdminKey(req: Request): Promise<NextResponse | n
       refusal.retryAfter,
     );
   }
+  if (refusal.limit.appWide) {
+    return tooMany(
+      "Too many wrong admin keys are being tried right now. Try again later.",
+      refusal.retryAfter,
+    );
+  }
   // The right key still works at once, so the message doesn't tell the admin to wait.
   return tooMany(
     "Too many wrong admin keys from this address. Check the key and try again.",
@@ -357,6 +393,11 @@ export async function rateLimit(
     return tooMany("The app is very busy today. Please try again tomorrow.", refusal.retryAfter);
   }
   if (refusal.limit === allCorrections) {
+    // Far above real use: reaching it means a flood, worth a look (and an alert later).
+    if (Date.now() - lastCapLog > HOUR) {
+      lastCapLog = Date.now();
+      console.error("[rate-limit] The app-wide corrections cap was reached: a flood?");
+    }
     return tooMany(
       "Lots of corrections are arriving right now. Try again later.",
       refusal.retryAfter,
