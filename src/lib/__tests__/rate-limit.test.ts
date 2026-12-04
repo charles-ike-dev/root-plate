@@ -1,6 +1,5 @@
-import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { db } from "@/db";
+import { closeDb, db } from "@/db";
 import { rateLimitHits } from "@/db/schema";
 
 // The counts live in this file's own Postgres in memory (vitest.config.mts), emptied
@@ -140,16 +139,58 @@ describe("clientId", () => {
   });
 });
 
+describe("keys", () => {
+  it("can't be used to spend someone's account limit through a made-up address", async () => {
+    const { rateLimit } = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "1" });
+    expect(await rateLimit(req("account:user-1"), "analyze")).toBeNull();
+    expect(await rateLimit(req("1.1.1.1"), "analyze", "user-1")).toBeNull(); // its own count
+  });
+
+  it("take an address of any length (it's hashed), never failing the database", async () => {
+    const { rateLimit } = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "1" });
+    const huge = "9".repeat(5000);
+    expect(await rateLimit(req(huge), "analyze")).toBeNull();
+    expect((await rateLimit(req(huge), "analyze"))?.status).toBe(429);
+  });
+});
+
+describe("one limit refusing", () => {
+  it("never uses up a place in another (a busy day doesn't eat a visitor's hour)", async () => {
+    const { rateLimit } = await load({
+      DAILY_AI_CALL_LIMIT: "1",
+      RATE_LIMIT_ANALYZE_PER_HOUR: "2",
+    });
+    expect(await rateLimit(req("1.1.1.1"), "analyze")).toBeNull();
+    for (let i = 0; i < 3; i++) {
+      expect((await rateLimit(req("2.2.2.2"), "analyze"))?.status).toBe(429); // busy today
+    }
+    vi.advanceTimersByTime(24 * 60 * 60 * 1000);
+    // 2.2.2.2's three refusals took none of its two places for the hour.
+    expect(await rateLimit(req("2.2.2.2"), "analyze")).toBeNull();
+  });
+});
+
+describe("wrong admin keys", () => {
+  it("are checked and counted in one step, so a burst at once can't slip under the limit", async () => {
+    const { countWrongAdminKey, ADMIN_FAILURES_PER_HOUR } = await load();
+    const answers = await Promise.all(
+      Array.from({ length: ADMIN_FAILURES_PER_HOUR + 5 }, () => countWrongAdminKey(req("6.6.6.6"))),
+    );
+    expect(answers.filter((a) => a === null)).toHaveLength(ADMIN_FAILURES_PER_HOUR);
+  });
+});
+
 describe("when the database can't be reached", () => {
-  // The table gone stands in for an unreachable database: the limits move to memory.
+  // A refused connection stands in for an unreachable database: the limits move to memory.
   async function withoutDatabase(run: () => Promise<void>) {
-    const d = await db();
-    await d.execute(sql`alter table rate_limit_hits rename to rate_limit_hits_away`);
     vi.spyOn(console, "error").mockImplementation(() => {});
+    await closeDb();
+    vi.stubEnv("DATABASE_URL", "postgres://u:p@127.0.0.1:9/nowhere");
     try {
       await run();
     } finally {
-      await d.execute(sql`alter table rate_limit_hits_away rename to rate_limit_hits`);
+      await closeDb();
+      vi.stubEnv("DATABASE_URL", "pglite:memory"); // a fresh, empty one for the next tests
     }
   }
 
@@ -163,20 +204,20 @@ describe("when the database can't be reached", () => {
 
   it("keeps memory bounded without losing the daily AI budget or a lockout", async () => {
     await withoutDatabase(async () => {
-      const { rateLimit, adminLockout, recordAdminFailure, ADMIN_FAILURES_PER_HOUR } = await load({
-        DAILY_AI_CALL_LIMIT: "1",
+      const { rateLimit, countWrongAdminKey, ADMIN_FAILURES_PER_HOUR } = await load({
+        DAILY_AI_CALL_LIMIT: "10", // a tenth in memory: 1
       });
       expect(await rateLimit(req("1.1.1.1"), "analyze")).toBeNull();
       expect((await rateLimit(req("2.2.2.2"), "analyze"))?.status).toBe(429);
-      for (let i = 0; i < ADMIN_FAILURES_PER_HOUR; i++) await recordAdminFailure(req("6.6.6.6"));
-      expect((await adminLockout(req("6.6.6.6")))?.status).toBe(429);
+      for (let i = 0; i < ADMIN_FAILURES_PER_HOUR; i++) await countWrongAdminKey(req("6.6.6.6"));
+      expect((await countWrongAdminKey(req("6.6.6.6")))?.status).toBe(429);
 
       // More visitors than the cap keeps: the oldest visitors are dropped, nothing else.
       for (let i = 0; i < 10_050; i++) {
         await rateLimit(req(`10.0.${i >> 8}.${i & 255}`), "corrections");
       }
       expect((await rateLimit(req("3.3.3.3"), "analyze"))?.status).toBe(429);
-      expect((await adminLockout(req("6.6.6.6")))?.status).toBe(429);
+      expect((await countWrongAdminKey(req("6.6.6.6")))?.status).toBe(429);
     });
   });
 });

@@ -1,20 +1,24 @@
-import { and, asc, count, eq, gt, lt, sql } from "drizzle-orm";
+import { createHash } from "crypto";
+import { and, asc, count, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { limited } from "@/db/limited";
+import { isConnectionError, limited, within } from "@/db/limited";
 import { rateLimitHits } from "@/db/schema";
 
 /**
  * Rate limits, so a public URL can't run up the API bill (ROO-23 · 14.3). They are
- * counted in the database (`rate_limit_hits`), so they hold across restarts and across
- * every server instance. Three kinds:
- * - per visitor and route, per hour (`<route>:<visitor>`);
- * - wrong admin keys per address, per hour (`admin-fail:<address>`);
+ * counted in the database (`rate_limit_hits`, one row per counted request), so they hold
+ * across restarts and across every server instance:
+ * - per visitor and route, per hour (`<route>:ip:<hash>` or `<route>:account:<id>`);
+ * - wrong admin keys per address, per hour (`admin-fail:ip:<hash>`);
  * - the app-wide daily AI budget (`ai-daily`).
  *
- * If the database can't be reached, the same limits are counted in this server's memory
- * instead (for MEMORY_ONLY_MS before the database is tried again), so the AI budget is
- * still guarded. In memory, each kind keeps at most MAX_KEYS keys, the visitors' oldest
- * dropped first; the daily budget is never dropped.
+ * The times are each server's own clock (servers are assumed to agree, as hosts keep
+ * them in sync).
+ *
+ * If the database can't be reached, the limits are counted in this server's memory
+ * (for MEMORY_ONLY_MS, then the database is tried again). Memory starts empty and is per
+ * instance, so there the daily AI budget is a tenth of the real one: an outage can't
+ * multiply the spending by the number of instances.
  */
 
 const HOUR = 60 * 60 * 1000;
@@ -49,49 +53,90 @@ export function clientId(req: Request): string {
   return forwarded || req.headers.get("x-real-ip") || UNKNOWN;
 }
 
-type Result = { ok: boolean; retryAfter: number };
+/**
+ * An address as a key: hashed, so a made-up header of any length is a short, fixed key
+ * (a huge one would fail the index), and prefixed, so no header can pass for an account.
+ */
+const ipKey = (req: Request) =>
+  `ip:${createHash("sha256").update(clientId(req)).digest("hex").slice(0, 32)}`;
+
+/** One limit to check: the key, how many hits in how long, and whether to lock the key. */
+type Limit = { key: string; limit: number; windowMs: number; counts: Counts; lock: boolean };
+/** The first limit that refused, and how long until its oldest hit leaves the window. */
+type Refusal = { limit: Limit; retryAfter: number };
 
 // --- in the database ------------------------------------------------------------------
 
+/** How long a request waits for the limits before counting in memory instead. */
+const CHECK_WAIT_MS = 3000;
+
 /**
- * Counts the hits of `key` in the window and, when it's under `limit` (and `record`),
- * adds this one. One key at a time (an advisory lock), so two requests at once can't
- * both take the last place. `retryAfter` is when the oldest hit leaves the window.
+ * Checks every limit in one transaction and, only when all allow it, records a hit in
+ * each: a request one limit refuses never uses up a place in another. A visitor's key is
+ * locked, so two requests at once can't both take its last place; the app-wide daily
+ * budget isn't (every request would queue on it), so a burst can take it a few over.
  */
-function dbTake(key: string, limit: number, windowMs: number, record: boolean): Promise<Result> {
-  const now = new Date(); // the app's clock, as everything else here
-  const since = new Date(now.getTime() - windowMs);
-  return limited(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`rate:${key}`}))`);
-    const inWindow = and(eq(rateLimitHits.key, key), gt(rateLimitHits.at, since));
-    const [{ hits }] = await tx.select({ hits: count() }).from(rateLimitHits).where(inWindow);
-    if (hits < limit) {
-      if (record) await tx.insert(rateLimitHits).values({ key, at: now });
-      return { ok: true, retryAfter: 0 };
-    }
-    const [oldest] = await tx
-      .select({ at: rateLimitHits.at })
-      .from(rateLimitHits)
-      .where(inWindow)
-      .orderBy(asc(rateLimitHits.at))
-      .limit(1);
-    return {
-      ok: false,
-      retryAfter: Math.ceil((oldest.at.getTime() + windowMs - now.getTime()) / 1000),
-    };
-  });
+function dbTake(limits: Limit[]): Promise<Refusal | null> {
+  const now = new Date();
+  return within(CHECK_WAIT_MS, () =>
+    limited(async (tx) => {
+      for (const l of limits) {
+        if (l.lock)
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`rate:${l.key}`}))`);
+      }
+      for (const l of limits) {
+        const since = new Date(now.getTime() - l.windowMs);
+        const inWindow = and(eq(rateLimitHits.key, l.key), gt(rateLimitHits.at, since));
+        const [{ hits }] = await tx.select({ hits: count() }).from(rateLimitHits).where(inWindow);
+        if (hits < l.limit) continue;
+        const [oldest] = await tx
+          .select({ at: rateLimitHits.at })
+          .from(rateLimitHits)
+          .where(inWindow)
+          .orderBy(asc(rateLimitHits.at))
+          .limit(1);
+        const retryAfter = Math.ceil((oldest.at.getTime() + l.windowMs - now.getTime()) / 1000);
+        return { limit: l, retryAfter };
+      }
+      await tx.insert(rateLimitHits).values(limits.map((l) => ({ key: l.key, at: now })));
+      return null;
+    }),
+  );
 }
 
 let lastPrune = 0;
+/** Rows deleted per statement, so one prune never runs into the statement time limit. */
+const PRUNE_BATCH = 5000;
 
-/** Deletes hits older than a day (no limit looks further back), at most once an hour. */
+/**
+ * Deletes hits older than a day (no limit looks further back), at most once an hour,
+ * in batches. A failure waits for the next hour too: never a new prune per request.
+ */
 function pruneSoon() {
   if (Date.now() - lastPrune < HOUR) return;
   lastPrune = Date.now();
   const before = new Date(Date.now() - DAY);
-  limited((tx) => tx.delete(rateLimitHits).where(lt(rateLimitHits.at, before))).catch(() => {
-    lastPrune = 0; // tried again next time
-  });
+  void (async () => {
+    for (let batch = 0; batch < 20; batch++) {
+      const old = await limited((tx) =>
+        tx
+          .select({ id: rateLimitHits.id })
+          .from(rateLimitHits)
+          .where(lt(rateLimitHits.at, before))
+          .limit(PRUNE_BATCH),
+      );
+      if (!old.length) return;
+      await limited((tx) =>
+        tx.delete(rateLimitHits).where(
+          inArray(
+            rateLimitHits.id,
+            old.map((r) => r.id),
+          ),
+        ),
+      );
+      if (old.length < PRUNE_BATCH) return;
+    }
+  })().catch(() => {});
 }
 
 // --- in memory, when the database can't be reached ------------------------------------
@@ -104,63 +149,67 @@ const dailyAi: Counts = new Map();
 /** Most keys each capped count keeps in memory. */
 const MAX_KEYS = 10_000;
 
-/** After a database error, memory alone is used this long before trying it again. */
+/** After the database couldn't be reached, memory alone is used this long. */
 const MEMORY_ONLY_MS = 30_000;
 let memoryUntil = 0;
 let warned = false;
 
-function memoryTake(
-  counts: Counts,
-  key: string,
-  limit: number,
-  windowMs: number,
-  record: boolean,
-): Result {
+const hitsIn = (counts: Counts, key: string, windowMs: number, now: number) =>
+  (counts.get(key) ?? []).filter((t) => now - t < windowMs);
+
+/** As dbTake, in memory: all limits checked first, then a hit recorded in each. */
+function memoryTake(limits: Limit[]): Refusal | null {
   const now = Date.now();
-  const recent = (counts.get(key) ?? []).filter((t) => now - t < windowMs);
-  const ok = recent.length < limit;
-  if (ok && record) recent.push(now);
-  // Delete then set: the key moves to the end, so the Map's order is least recently
-  // used first, and the cap below drops what hasn't been seen for longest.
-  counts.delete(key);
-  counts.set(key, recent);
-  if (counts !== dailyAi && counts.size > MAX_KEYS) {
-    // Counts whose hits are all over an hour old first (every capped limit is hourly),
-    // then the least recently used, down to 90% of the cap, so the next new addresses
-    // don't each pay for another full sweep.
-    for (const [k, v] of counts) if (!v.some((t) => now - t < HOUR)) counts.delete(k);
-    for (const k of counts.keys()) {
-      if (counts.size <= MAX_KEYS * 0.9) break;
-      counts.delete(k);
+  for (const l of limits) {
+    // Memory is this instance's alone: there the daily budget is a tenth.
+    const limit = l.counts === dailyAi ? Math.max(1, Math.floor(l.limit / 10)) : l.limit;
+    const recent = hitsIn(l.counts, l.key, l.windowMs, now);
+    if (recent.length >= limit) {
+      return { limit: l, retryAfter: Math.ceil((recent[0] + l.windowMs - now) / 1000) };
     }
   }
-  return ok
-    ? { ok, retryAfter: 0 }
-    : { ok, retryAfter: Math.ceil((recent[0] + windowMs - now) / 1000) };
+  for (const l of limits) {
+    const recent = hitsIn(l.counts, l.key, l.windowMs, now);
+    recent.push(now);
+    // Delete then set: the key moves to the end, so the Map's order is least recently
+    // used first, and the cap below drops what hasn't been seen for longest.
+    l.counts.delete(l.key);
+    l.counts.set(l.key, recent);
+    if (l.counts !== dailyAi && l.counts.size > MAX_KEYS) {
+      // Counts whose hits are all over an hour old first (every capped limit is hourly),
+      // then the least recently used, down to 90% of the cap, so the next new addresses
+      // don't each pay for another full sweep.
+      for (const [k, v] of l.counts) if (!v.some((t) => now - t < HOUR)) l.counts.delete(k);
+      for (const k of l.counts.keys()) {
+        if (l.counts.size <= MAX_KEYS * 0.9) break;
+        l.counts.delete(k);
+      }
+    }
+  }
+  return null;
 }
 
-/** Counts in the database, or in memory while it can't be reached. */
-async function take(
-  counts: Counts,
-  key: string,
-  limit: number,
-  windowMs: number,
-  record = true,
-): Promise<Result> {
+/**
+ * Checks and records in the database, or in memory while it can't be reached. Any other
+ * database error counts only this request in memory (logged), without switching the
+ * whole server over: one odd failure mustn't reset everyone's limits.
+ */
+async function take(limits: Limit[]): Promise<Refusal | null> {
   if (Date.now() >= memoryUntil) {
     try {
-      const result = await dbTake(key, limit, windowMs, record);
+      const refusal = await dbTake(limits);
+      warned = false; // the next outage is logged again
       pruneSoon();
-      return result;
+      return refusal;
     } catch (err) {
-      memoryUntil = Date.now() + MEMORY_ONLY_MS;
+      if (isConnectionError(err)) memoryUntil = Date.now() + MEMORY_ONLY_MS;
       if (!warned) {
         warned = true;
         console.error("[rate-limit] Database unavailable; counting in memory for now.", err);
       }
     }
   }
-  return memoryTake(counts, key, limit, windowMs, record);
+  return memoryTake(limits);
 }
 
 // --- answers ---------------------------------------------------------------------------
@@ -177,24 +226,27 @@ function tooMany(message: string, retryAfter: number) {
   );
 }
 
-function adminLocked(retryAfter: number) {
+/**
+ * Counts a wrong admin key from this address, checking and recording in one step (so a
+ * burst of guesses at once can't all slip under the limit). Returns a 429 once the
+ * address has had ADMIN_FAILURES_PER_HOUR in the last hour, or null for a plain 401.
+ */
+export async function countWrongAdminKey(req: Request): Promise<NextResponse | null> {
+  const refusal = await take([
+    {
+      key: `admin-fail:${ipKey(req)}`,
+      limit: ADMIN_FAILURES_PER_HOUR,
+      windowMs: HOUR,
+      counts: adminFails,
+      lock: true,
+    },
+  ]);
+  if (!refusal) return null;
   // The right key still works at once, so the message doesn't tell the admin to wait.
   return tooMany(
     "Too many wrong admin keys from this address. Check the key and try again.",
-    retryAfter,
+    refusal.retryAfter,
   );
-}
-
-/** A 429 when this address has had ADMIN_FAILURES_PER_HOUR wrong keys in the last hour. */
-export async function adminLockout(req: Request): Promise<NextResponse | null> {
-  const id = clientId(req);
-  const result = await take(adminFails, `admin-fail:${id}`, ADMIN_FAILURES_PER_HOUR, HOUR, false);
-  return result.ok ? null : adminLocked(result.retryAfter);
-}
-
-/** Records a wrong admin key (after the hour's allowance, adminLockout refuses). */
-export async function recordAdminFailure(req: Request): Promise<void> {
-  await take(adminFails, `admin-fail:${clientId(req)}`, ADMIN_FAILURES_PER_HOUR, HOUR);
 }
 
 /**
@@ -207,20 +259,29 @@ export async function rateLimit(
   route: keyof typeof LIMITS,
   account?: string,
 ): Promise<NextResponse | null> {
-  const who = account ? `account:${account}` : clientId(req);
-  const visitor = await take(visitors, `${route}:${who}`, LIMITS[route], HOUR);
-  if (!visitor.ok) {
-    const minutes = Math.max(1, Math.ceil(visitor.retryAfter / 60));
-    return tooMany(
-      `You've reached the limit for now. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`,
-      visitor.retryAfter,
-    );
+  const who = account ? `account:${account}` : ipKey(req);
+  const visitor: Limit = {
+    key: `${route}:${who}`,
+    limit: LIMITS[route],
+    windowMs: HOUR,
+    counts: visitors,
+    lock: true,
+  };
+  const daily: Limit = {
+    key: "ai-daily",
+    limit: DAILY_AI_LIMIT,
+    windowMs: DAY,
+    counts: dailyAi,
+    lock: false,
+  };
+  const refusal = await take(route === "corrections" ? [visitor] : [visitor, daily]);
+  if (!refusal) return null;
+  if (refusal.limit === daily) {
+    return tooMany("The app is very busy today. Please try again tomorrow.", refusal.retryAfter);
   }
-  if (route !== "corrections") {
-    const daily = await take(dailyAi, "ai-daily", DAILY_AI_LIMIT, DAY);
-    if (!daily.ok) {
-      return tooMany("The app is very busy today. Please try again tomorrow.", daily.retryAfter);
-    }
-  }
-  return null;
+  const minutes = Math.max(1, Math.ceil(refusal.retryAfter / 60));
+  return tooMany(
+    `You've reached the limit for now. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+    refusal.retryAfter,
+  );
 }

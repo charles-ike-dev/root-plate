@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
-import { adminLockout, recordAdminFailure } from "./rate-limit";
+import { countWrongAdminKey } from "./rate-limit";
 import { isSendableKey, MIN_ADMIN_KEY_LENGTH } from "./admin-key";
 
 /**
@@ -77,8 +77,8 @@ export async function adminOnly(req: Request): Promise<NextResponse | null> {
   if (!req.headers.get("x-admin-token")) {
     return NextResponse.json({ error: "Admin key required." }, { status: 401 });
   }
-  const locked = await adminLockout(req);
+  // Counted and checked in one step: a 429 past the hour's allowance, else a plain 401.
+  const locked = await countWrongAdminKey(req);
   if (locked) return locked;
-  await recordAdminFailure(req);
   return NextResponse.json({ error: "Admin key required." }, { status: 401 });
 }
