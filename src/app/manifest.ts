@@ -4,6 +4,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Rootplate",
+    lang: "en-GB",
+    dir: "ltr",
     short_name: "Rootplate",
     description:
       "Good health starts from your plate. Analyse meals from a photo or a few questions: ingredients, calories, health score and pairings.",

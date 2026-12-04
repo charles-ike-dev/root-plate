@@ -169,11 +169,17 @@ const words = (s: string) =>
 /** A name in lower case with UK spellings, so "Yogurt bowl" and "Yoghurt bowl" are one. */
 const sameName = (s: string) => s.toLowerCase().replace(/\p{L}+/gu, ukWord);
 
-/** This name, or the other spelling of it when only this one uses a US word. */
-const ukName = (name: string, other: string | undefined) => {
-  const us = (s: string) => sameName(s) !== s.toLowerCase();
-  return other !== undefined && us(name) && !us(other) ? other : name;
-};
+/**
+ * A name with each US word in its UK spelling, keeping a capital: "Zucchini and yogurt
+ * dip" → "Courgette and yoghurt dip". Past corrections reach the AI this way, so a
+ * correction saved before ROO-10 (or with a US word) gives a UK name.
+ */
+const ukName = (name: string) =>
+  name.replace(/\p{L}+/gu, (w) => {
+    const uk = UK_WORD.get(w.toLowerCase());
+    if (!uk) return w;
+    return w[0] === w[0].toUpperCase() ? uk[0].toUpperCase() + uk.slice(1) : uk;
+  });
 
 /**
  * Pick the approved corrections most likely to help with this request:
@@ -197,12 +203,11 @@ function rank(stored: Correction[], text: string, limit: number) {
   for (const c of all) {
     const key = `${sameName(c.original)}=>${sameName(c.corrected)}`;
     const prev = seen.get(key);
-    // The newest entry is kept (its date and context), but merged with its other
-    // spelling, the AI gets the UK name for each ("Courgette", not "Zucchini").
+    // The newest entry is kept (its date and context), with UK names for the AI.
     seen.set(key, {
       ...c,
-      original: ukName(c.original, prev?.original),
-      corrected: ukName(c.corrected, prev?.corrected),
+      original: ukName(c.original),
+      corrected: ukName(c.corrected),
       count: (prev?.count ?? 0) + 1,
     });
   }

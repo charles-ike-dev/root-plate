@@ -257,19 +257,26 @@ describe("relevantCorrections", () => {
     expect(ranked.map((c) => c.corrected)).toEqual(["Labneh", "Tagine"]);
   });
 
-  it("counts a correction spelt the US and the UK way as one, giving the UK name", async () => {
-    await approved("Yogurt bowl", "Labneh");
-    await approved("Yoghurt bowl", "Labneh");
-    await approved("Fritters", "Courgette fritters");
-    await approved("Fritters", "Zucchini fritters");
-    await approved("Fritters", "Zucchini fritters");
-    // Each name on its own: the UK original from one, the UK correction from the other.
-    await approved("Yoghurt dip", "Zucchini sticks");
-    await approved("Yogurt dip", "Courgette sticks");
+  it("counts a correction spelt the US and the UK way as one, giving the UK names", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // A day apart, so ties in count are settled by date, never by timing.
+    let day = 1;
+    const on = (original: string, corrected: string) => {
+      vi.setSystemTime(new Date(`2026-01-0${day++}T00:00:00Z`));
+      return approved(original, corrected);
+    };
+    await on("Yogurt bowl", "Labneh");
+    await on("Yoghurt bowl", "Labneh");
+    await on("Fritters", "Courgette fritters");
+    await on("Fritters", "Zucchini fritters");
+    await on("Fritters", "Zucchini fritters");
+    await on("Stew", "Zucchini and yogurt dip"); // a US word in each spelling
+    await on("Stew", "Courgette and yogurt dip");
+    vi.useRealTimers();
     const ranked = await relevantCorrections("");
     expect(ranked.map((c) => `${c.original} → ${c.corrected}`)).toEqual([
       "Fritters → Courgette fritters",
-      "Yoghurt dip → Courgette sticks",
+      "Stew → Courgette and yoghurt dip",
       "Yoghurt bowl → Labneh",
     ]);
   });

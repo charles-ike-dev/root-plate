@@ -2,7 +2,7 @@ import { InfoIcon } from "./icons";
 
 /** The health disclaimer every result needs (Figma Disclaimer and Footer/Desktop). */
 export const DISCLAIMER_TEXT =
-  "Estimates for general information only. Calories from photos can be off by 20 to 40 percent. Not medical or nutritional advice, and not a reliable allergen check. Speak to a doctor or registered dietitian for personal guidance.";
+  "Estimates for general information only. Calories from photos can be off by 20 to 40 per cent. Not medical or nutritional advice, and not a reliable allergen check. Speak to a doctor or registered dietitian for personal guidance.";
 
 /** The page section the header's "About the estimates" link scrolls to. */
 export const DISCLAIMER_SECTION = "about-the-estimates";
