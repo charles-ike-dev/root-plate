@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
+import { stripImageMetadata } from "@/lib/image-bytes";
 import type { ImageType } from "@/lib/photo-rules";
 import { serverKey } from "@/lib/server-key";
 
@@ -293,8 +294,9 @@ export async function saveMealPhoto(
   const folder = `${mealFolder(userId, mealId)}${randomBytes(16).toString("hex")}/`;
   const photoAt = `${folder}photo.${TYPES[photo.type]}`;
   try {
-    await s.put(photoAt, photo.bytes, photo.type);
-    await s.put(thumbPathOf(photoAt), thumb, "image/jpeg");
+    // Location and camera data never reach storage (ROO-135).
+    await s.put(photoAt, stripImageMetadata(photo.bytes, photo.type), photo.type);
+    await s.put(thumbPathOf(photoAt), stripImageMetadata(thumb, "image/jpeg"), "image/jpeg");
   } catch (err) {
     await s.removeFolders([folder]).catch((cleanup: unknown) => {
       console.error("[photos] Couldn't clean up after a failed upload:", cleanup);

@@ -80,10 +80,29 @@ export const stripControlButLines = (s: string) =>
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
     .trim();
 
-/** Names are trimmed first, so a name made only of spaces is refused. */
+/** The longest food name a person can give (ROO-135). */
+export const FOOD_NAME_MAX = 80;
+
+/**
+ * Characters a food name may hold (ROO-135): letters and marks of any script, digits,
+ * spaces, the zero-width joiner and non-joiner some scripts need, and the punctuation
+ * dish names use. Anything else (angle brackets, quotes, braces, slashes in odd places)
+ * is removed, so a name can't close a prompt block or a quotation around it.
+ */
+const NOT_NAME = /[^\p{L}\p{M}\p{N}‌‍ '’&,.()/+-]+/gu;
+
+/** A food name as stored and sent to the AI: hidden characters and others removed. */
+export const cleanFoodName = (s: string) =>
+  stripControl(s).replace(NOT_NAME, "").replace(/\s+/g, " ").trim();
+
+/** Names are cleaned first, so a name made only of spaces or symbols is refused. */
 export const NameFixSchema = z.object({
-  original: z.string().trim().min(1).max(120),
-  corrected: z.string().trim().min(1).max(120),
+  original: z.string().max(500).transform(cleanFoodName).pipe(z.string().min(1).max(120)),
+  corrected: z
+    .string()
+    .max(500)
+    .transform(cleanFoodName)
+    .pipe(z.string().min(1).max(FOOD_NAME_MAX)),
 });
 export type NameFix = z.infer<typeof NameFixSchema>;
 

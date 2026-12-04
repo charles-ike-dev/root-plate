@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import { sniffImageType, stripImageMetadata } from "@/lib/image-bytes";
+
+const bytes = (...parts: (number[] | string)[]) =>
+  new Uint8Array(
+    parts.flatMap((p) => (typeof p === "string" ? [...new TextEncoder().encode(p)] : p)),
+  );
+const be16 = (n: number) => [n >> 8, n & 0xff];
+const be32 = (n: number) => [(n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff];
+const le32 = (n: number) => be32(n).reverse();
+const has = (b: Uint8Array, text: string) => Buffer.from(b).includes(text);
+
+describe("what a photo really is (its first bytes)", () => {
+  it("knows JPEG, PNG and WebP, and nothing else", () => {
+    expect(sniffImageType(bytes([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
+    expect(sniffImageType(bytes([0x89], "PNG", [0x0d, 0x0a, 0x1a, 0x0a]))).toBe("image/png");
+    expect(sniffImageType(bytes("RIFF", [0, 0, 0, 0], "WEBP"))).toBe("image/webp");
+    expect(sniffImageType(bytes("just some text renamed to .jpg"))).toBeNull();
+    expect(sniffImageType(bytes("GIF89a"))).toBeNull();
+    expect(sniffImageType(new Uint8Array())).toBeNull();
+  });
+});
+
+describe("removing location and camera data", () => {
+  it("drops a JPEG's EXIF, XMP, IPTC and comments, and keeps the image", () => {
+    const segment = (marker: number, body: string) => [
+      0xff,
+      marker,
+      ...be16(body.length + 2),
+      ...new TextEncoder().encode(body),
+    ];
+    const jpeg = bytes(
+      [0xff, 0xd8],
+      segment(0xe0, "JFIF\0"),
+      segment(0xe1, "Exif\0\0GPS 51.5N 0.1W Canon EOS"),
+      segment(0xe1, "http://ns.adobe.com/xap/1.0/ xmp"),
+      segment(0xed, "Photoshop IPTC by someone"),
+      segment(0xfe, "a comment"),
+      segment(0xe2, "ICC_PROFILE"),
+      [0xff, 0xda, 0, 2],
+      "image data",
+      [0xff, 0xd9],
+    );
+    const out = stripImageMetadata(jpeg, "image/jpeg");
+    for (const gone of ["GPS", "Canon", "xmp", "IPTC", "comment"])
+      expect(has(out, gone)).toBe(false);
+    for (const kept of ["JFIF", "ICC_PROFILE", "image data"]) expect(has(out, kept)).toBe(true);
+    expect(sniffImageType(out)).toBe("image/jpeg");
+  });
+
+  it("drops a PNG's eXIf and text chunks, and keeps the image", () => {
+    const chunk = (type: string, body: string) =>
+      bytes(be32(body.length), type, body, [0, 0, 0, 0]); // the CRC isn't checked here
+    const png = new Uint8Array(
+      Buffer.concat([
+        bytes([0x89], "PNG", [0x0d, 0x0a, 0x1a, 0x0a]),
+        chunk("IHDR", "header-13-byt"),
+        chunk("eXIf", "GPS 51.5N"),
+        chunk("tEXt", "Author\0someone"),
+        chunk("iTXt", "XML:com.adobe.xmp"),
+        chunk("IDAT", "pixels"),
+        chunk("IEND", ""),
+      ]),
+    );
+    const out = stripImageMetadata(png, "image/png");
+    for (const gone of ["GPS", "someone", "adobe"]) expect(has(out, gone)).toBe(false);
+    for (const kept of ["IHDR", "pixels", "IEND"]) expect(has(out, kept)).toBe(true);
+  });
+
+  it("drops a WebP's EXIF and XMP chunks, clears their flags and fixes the size", () => {
+    const chunk = (type: string, body: number[] | string) => {
+      const b = typeof body === "string" ? [...new TextEncoder().encode(body)] : body;
+      return [
+        ...new TextEncoder().encode(type),
+        ...le32(b.length),
+        ...b,
+        ...(b.length % 2 ? [0] : []),
+      ];
+    };
+    const chunks = [
+      ...chunk("VP8X", [0x08 | 0x04 | 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+      ...chunk("VP8 ", "pixels"),
+      ...chunk("EXIF", "GPS 51.5N"),
+      ...chunk("XMP ", "<x:xmpmeta/>"),
+    ];
+    const webp = bytes("RIFF", le32(chunks.length + 4), "WEBP", chunks);
+    const out = stripImageMetadata(webp, "image/webp");
+    expect(has(out, "GPS")).toBe(false);
+    expect(has(out, "xmpmeta")).toBe(false);
+    expect(has(out, "pixels")).toBe(true);
+    const view = new DataView(out.buffer, out.byteOffset);
+    expect(view.getUint32(4, true)).toBe(out.length - 8);
+    expect(out[20]).toBe(0x10); // the VP8X flags: alpha kept, EXIF and XMP cleared
+  });
+
+  it("returns bytes it can't follow as they are", () => {
+    const odd = bytes([0xff, 0xd8, 0x12, 0x34]);
+    expect(stripImageMetadata(odd, "image/jpeg")).toEqual(odd);
+  });
+});

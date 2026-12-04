@@ -2,7 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { analyzeFood } from "@/lib/analyze";
 import { NameFixSchema } from "@/lib/schema";
-import { callContext, errorResponse, missingKeyResponse, readImage } from "@/lib/api-helpers";
+import {
+  callContext,
+  errorResponse,
+  missingKeyResponse,
+  readForm,
+  readImage,
+} from "@/lib/api-helpers";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const maxDuration = 120;
@@ -19,12 +25,9 @@ export async function POST(req: Request) {
   const noKey = missingKeyResponse();
   if (noKey) return noKey;
 
-  let form: FormData;
-  try {
-    form = await req.formData();
-  } catch {
-    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
-  }
+  const body = await readForm(req);
+  if (!body.ok) return body.response;
+  const { form } = body;
 
   const text = String(form.get("text") ?? "").slice(0, MAX_TEXT);
   const img = await readImage(form);

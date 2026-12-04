@@ -1,4 +1,4 @@
-import type { Food } from "@/lib/schema";
+import { FOOD_NAME_MAX, type Food } from "@/lib/schema";
 import { Button } from "@/components/Button";
 import { CheckIcon, PencilIcon, RefreshIcon } from "@/components/icons";
 
@@ -29,6 +29,7 @@ export function FoodName({
         autoFocus
         className="w-full rounded-lg border border-brand bg-surface px-3 py-1.5 font-semibold focus:outline-none focus:ring-4 focus:ring-brand/15"
         value={edit ?? food.name}
+        maxLength={FOOD_NAME_MAX}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && onDone()}
         aria-label={`Correct name for ${food.name}`}

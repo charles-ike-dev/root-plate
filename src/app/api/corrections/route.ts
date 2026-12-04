@@ -11,7 +11,7 @@ import { isConnectionError, isTimeoutError } from "@/db/limited";
 import { NameFixSchema, stripControl, stripControlButLines, type FixResult } from "@/lib/schema";
 import { adminOnly } from "@/lib/admin";
 import { rateLimit } from "@/lib/rate-limit";
-import { errorResponse } from "@/lib/api-helpers";
+import { errorResponse, readJson } from "@/lib/api-helpers";
 
 /** Admin: list every correction, newest first. */
 export async function GET(req: Request) {
@@ -34,7 +34,9 @@ const PostBody = z.object({
 export async function POST(req: Request) {
   const limited = await rateLimit(req, "corrections");
   if (limited) return limited;
-  const parsed = PostBody.safeParse(await req.json().catch(() => null));
+  const body = await readJson(req);
+  if (!body.ok) return body.response;
+  const parsed = PostBody.safeParse(body.json);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid correction." }, { status: 400 });
   }
@@ -94,7 +96,9 @@ export async function PATCH(req: Request) {
   const denied = await adminOnly(req);
   if (denied) return denied;
   const id = new URL(req.url).searchParams.get("id");
-  const parsed = PatchBody.safeParse(await req.json().catch(() => null));
+  const body = await readJson(req);
+  if (!body.ok) return body.response;
+  const parsed = PatchBody.safeParse(body.json);
   if (!id || !parsed.success) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
