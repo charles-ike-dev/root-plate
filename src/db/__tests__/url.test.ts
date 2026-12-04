@@ -18,6 +18,8 @@ describe("database URLs", () => {
     expect(isLocalDatabase("postgres://postgres:pa#ss@localhost:5432/rootplate")).toBe(true);
     expect(isLocalDatabase("postgres://p@localhost:5432,localhost:5433/db")).toBe(true);
     expect(isLocalDatabase("postgres://p@127.0.0.2:5432/db")).toBe(true);
+    expect(isLocalDatabase("postgres://p@0.0.0.0:5432/db")).toBe(true);
+    expect(isLocalDatabase("postgres://p@[::ffff:127.0.0.1]:5432/db")).toBe(true);
     expect(isLocalDatabase("postgres://postgres:pa#ss@db.abc.supabase.co:5432/postgres")).toBe(
       false,
     );

@@ -219,7 +219,7 @@ export const creditLedger = pgTable(
     // Only rows that draw from a grant or give back to one name it.
     check(
       "credit_ledger_grant_only_on_draws",
-      sql`${t.grantId} is null or ${t.reason} in ('analysis', 'refund', 'expiry')`,
+      sql`${t.grantId} is null or ${t.reason} in ('analysis', 'refund', 'expiry', 'adjustment')`,
     ),
   ],
 ).enableRLS();

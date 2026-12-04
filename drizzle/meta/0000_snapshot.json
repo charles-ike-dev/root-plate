@@ -1,5 +1,5 @@
 {
-  "id": "714bdc8a-ddf8-4622-bae6-c9abdbeba130",
+  "id": "c3951adf-8157-46cb-867a-acd9043099ae",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -299,7 +299,7 @@
       "checkConstraints": {
         "credit_ledger_grant_only_on_draws": {
           "name": "credit_ledger_grant_only_on_draws",
-          "value": "\"credit_ledger\".\"grant_id\" is null or \"credit_ledger\".\"reason\" in ('analysis', 'refund', 'expiry')"
+          "value": "\"credit_ledger\".\"grant_id\" is null or \"credit_ledger\".\"reason\" in ('analysis', 'refund', 'expiry', 'adjustment')"
         }
       },
       "isRLSEnabled": true

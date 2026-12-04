@@ -1,6 +1,6 @@
 import { defineConfig } from "drizzle-kit";
-import { loadEnvFiles } from "./src/db/env";
-import { isTransactionPooler, migrationUrl, withTls } from "./src/db/url";
+import { loadEnvFiles } from "@/db/env";
+import { isTransactionPooler, migrationUrl, withTls } from "@/db/url";
 
 // drizzle-kit doesn't read Next's env files.
 loadEnvFiles();

@@ -29,7 +29,7 @@ CREATE TABLE "credit_ledger" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "credit_ledger_key_unique" UNIQUE("key"),
 	CONSTRAINT "credit_ledger_user_row" UNIQUE("user_id","id"),
-	CONSTRAINT "credit_ledger_grant_only_on_draws" CHECK ("credit_ledger"."grant_id" is null or "credit_ledger"."reason" in ('analysis', 'refund', 'expiry'))
+	CONSTRAINT "credit_ledger_grant_only_on_draws" CHECK ("credit_ledger"."grant_id" is null or "credit_ledger"."reason" in ('analysis', 'refund', 'expiry', 'adjustment'))
 );
 --> statement-breakpoint
 ALTER TABLE "credit_ledger" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint

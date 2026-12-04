@@ -28,7 +28,7 @@ if (process.env.NODE_ENV === "production") {
 if (!isLocalDatabase(url) && !process.argv.includes("--force")) {
   console.error(
     "Not seeding: the database isn't on this machine. Sample data is for a local " +
-      "database only (on Supabase, run npm run db:migrate alone); pass --force if you " +
+      "database only (on Supabase, run npm run db:migrate alone); run npm run db:seed -- --force if you " +
       "really mean it.",
   );
   process.exit(1);

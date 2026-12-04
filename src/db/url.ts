@@ -3,9 +3,13 @@
  * seed.
  */
 
-/** This machine: localhost, all of 127.0.0.0/8, and ::1. */
+/**
+ * This machine: localhost, all of 127.0.0.0/8 (also as ::ffff:127.x), ::1 and 0.0.0.0.
+ * A database reached from inside a container (the compose service `db`,
+ * host.docker.internal) isn't recognised: add `sslmode=disable` to that URL yourself.
+ */
 const isLoopback = (host: string) =>
-  host === "localhost" || host === "::1" || /^127(\.\d{1,3}){3}$/.test(host);
+  ["localhost", "::1", "0.0.0.0"].includes(host) || /^(?:::ffff:)?127(\.\d{1,3}){3}$/.test(host);
 
 /** Percent-decoding that never throws (postgres.js keeps a malformed value as it is). */
 function decode(value: string) {
