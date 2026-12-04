@@ -6,6 +6,7 @@ import {
   addCorrection,
   deleteCorrection,
   listCorrections,
+  isConnectionError,
   MAX_PENDING,
   relevantCorrections,
   setCorrectionStatus,
@@ -93,6 +94,20 @@ describe("corrections store", () => {
   it(`still accepts corrections when ${MAX_PENDING} exist but some are approved`, async () => {
     await pending(MAX_PENDING, 1);
     expect(await addCorrection({ original: "x", corrected: "y", context: "" })).not.toBeNull();
+  });
+});
+
+describe("isConnectionError", () => {
+  it("tells a database that can't be reached from one statement failing", () => {
+    const wrapped = (code: string) => Object.assign(new Error("query failed"), { cause: { code } });
+    for (const code of ["08006", "CONNECT_TIMEOUT", "CONNECTION_DESTROYED", "ECONNREFUSED"]) {
+      expect(isConnectionError(wrapped(code)), code).toBe(true);
+    }
+    expect(isConnectionError(new Error("The database didn't answer in 5 s."))).toBe(true);
+    // A lock or statement timeout, a constraint, a raised exception: that statement only.
+    for (const code of ["55P03", "57014", "23505", "P0001", "42P01"]) {
+      expect(isConnectionError(wrapped(code)), code).toBe(false);
+    }
   });
 });
 

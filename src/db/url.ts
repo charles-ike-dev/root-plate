@@ -103,7 +103,12 @@ export function describeDatabase(url: string): string {
   const afterAt = rest.slice(at + 1);
   const host = afterAt.split(/[/?]/)[0];
   const name = afterAt.includes("/") ? afterAt.slice(afterAt.indexOf("/") + 1).split("?")[0] : "";
-  return `the database ${user ? `${decode(user)}@` : ""}${host}/${decode(name)}`;
+  // Supabase's older form names the project in the query instead: options=project=<ref>.
+  const options = afterAt.match(/[?&]options=([^&#]*)/)?.[1];
+  return (
+    `the database ${user ? `${decode(user)}@` : ""}${host}/${decode(name)}` +
+    (options ? ` (${decode(options)})` : "")
+  );
 }
 
 /** The URL migrations and the seed use: DIRECT_URL (not the pooler) when set. */

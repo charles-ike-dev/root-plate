@@ -76,6 +76,9 @@ describe("database URLs", () => {
     );
     expect(describeDatabase(a)).not.toContain("cret");
     expect(describeDatabase(a)).not.toBe(describeDatabase(b)); // two projects, one pooler
+    // Supabase's older form, the project in the query.
+    const older = "postgres://postgres:pw@pooler.supabase.com:6543/postgres?options=project%3DA";
+    expect(describeDatabase(older)).not.toBe(describeDatabase(older.replace("%3DA", "%3DB")));
     // One folder, however it's written.
     expect(describeDatabase("pglite:data/pglite")).toBe(describeDatabase("pglite:./data/pglite/"));
   });

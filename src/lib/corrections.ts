@@ -34,16 +34,20 @@ const toCorrection = (row: typeof corrections.$inferSelect): Correction => ({
 // nothing, rather than making Postgres refuse the query.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Every correction, oldest first. */
-export async function listCorrections(): Promise<Correction[]> {
-  const rows = await (
-    await db()
-  )
-    .select()
-    .from(corrections)
-    .orderBy(asc(corrections.createdAt), asc(corrections.id));
-  return rows.map(toCorrection);
+/** Every correction, oldest first (a read: given up after LIST_WAIT_MS, not left hanging). */
+export function listCorrections(): Promise<Correction[]> {
+  return within(LIST_WAIT_MS, async () => {
+    const database = await db();
+    const rows = await database
+      .select()
+      .from(corrections)
+      .orderBy(asc(corrections.createdAt), asc(corrections.id));
+    return rows.map(toCorrection);
+  });
 }
+
+/** How long the admin list waits for the database. */
+const LIST_WAIT_MS = 8000;
 
 /**
  * A database call that gives up after `ms`: the caller moves on (the call itself may
@@ -62,17 +66,36 @@ async function within<T>(ms: number, work: () => Promise<T>): Promise<T> {
   }
 }
 
-/** How long saving one correction may take, connecting and the lock included. */
-const SAVE_WAIT_MS = 8000;
-
-/** Saves a correction for review. Returns null when the review queue is full. */
-export function addCorrection(
-  c: Pick<Correction, "original" | "corrected" | "context">,
-): Promise<Correction | null> {
-  return within(SAVE_WAIT_MS, () => save(c));
+/**
+ * Whether an error means the database can't be reached (rather than one statement
+ * failing): connection errors (SQLSTATE class 08, postgres.js's connection codes, a
+ * network error) and our own "didn't answer" limit. A lock or statement timeout is that
+ * one statement's trouble, not the database's.
+ */
+export function isConnectionError(err: unknown): boolean {
+  const codes = [err, (err as { cause?: unknown } | null)?.cause].map(
+    (e) => (e as { code?: unknown } | null)?.code,
+  );
+  if (
+    codes.some(
+      (c) =>
+        typeof c === "string" &&
+        /^(08|CONNECT|CONNECTION_|ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN)/.test(c),
+    )
+  ) {
+    return true;
+  }
+  return /didn't answer/.test(String((err as Error | null)?.message ?? ""));
 }
 
-async function save(c: Pick<Correction, "original" | "corrected" | "context">) {
+/**
+ * Saves a correction for review. Returns null when the review queue is full. Bounded in
+ * the database (5 s to connect, 5 s per statement or lock), never by racing a timer: a
+ * raced save could still commit after being reported as failed.
+ */
+export async function addCorrection(
+  c: Pick<Correction, "original" | "corrected" | "context">,
+): Promise<Correction | null> {
   return (await db()).transaction(async (tx) => {
     // A stalled database or a held lock fails in seconds, not whenever the host gives up.
     await tx.execute(sql`set local statement_timeout = '5s'`);

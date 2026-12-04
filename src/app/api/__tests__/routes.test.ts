@@ -545,7 +545,7 @@ describe("/api/corrections", () => {
     expect(await res.json()).toEqual({ saved: 1, refused: 1, results: ["saved", "failed"] });
   });
 
-  it("goes on after an error about one row, and stops when the database itself fails", async () => {
+  it("goes on after one statement fails, and answers 500 when none could be saved", async () => {
     await refuseCorrectionsTo("Harira"); // an exception a rule raised: that row only
     const one = await submit([
       { original: "Soup", corrected: "Harira" },
@@ -553,7 +553,8 @@ describe("/api/corrections", () => {
     ]);
     expect(await one.json()).toEqual({ saved: 1, refused: 1, results: ["failed", "saved"] });
 
-    // The table gone (as an unreachable database): the second isn't even tried.
+    // The table gone: every fix fails, so the request answers 500. (Stopping early when
+    // the database can't be reached at all is isConnectionError's, tested on its own.)
     const d = await db();
     await d.execute(sql`alter table corrections rename to corrections_away`);
     try {

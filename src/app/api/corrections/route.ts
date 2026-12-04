@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   addCorrection,
   deleteCorrection,
+  isConnectionError,
   listCorrections,
   sameFood,
   setCorrectionStatus,
@@ -22,17 +23,6 @@ export async function GET(req: Request) {
   } catch (err) {
     return errorResponse(err);
   }
-}
-
-/**
- * Whether a database error is about the row being saved (bad data, a constraint, an
- * exception a rule raised: SQLSTATE classes 22, 23 and P0) rather than the database
- * itself (unreachable, timed out, missing table), after which nothing else would save.
- */
-function aboutOneRow(err: unknown) {
-  const e = err as { code?: unknown; cause?: { code?: unknown } };
-  const code = typeof e.cause?.code === "string" ? e.cause.code : e.code;
-  return typeof code === "string" && /^(22|23|P0)[0-9A-Z]{3}$/.test(code);
 }
 
 const PostBody = z.object({
@@ -67,8 +57,8 @@ export async function POST(req: Request) {
       results.push("same");
       continue;
     }
-    // After the database itself failed (not one row) the rest fail at once: an unreachable
-    // database would otherwise cost every remaining fix its own timeout.
+    // Once the database can't be reached (not one statement failing) the rest fail at once: an
+    // unreachable database would otherwise cost every remaining fix its own timeout.
     if (databaseDown) {
       results.push("failed");
       continue;
@@ -78,7 +68,7 @@ export async function POST(req: Request) {
       results.push(entry ? "saved" : "refused");
     } catch (err) {
       firstError ??= err;
-      databaseDown = !aboutOneRow(err);
+      databaseDown = isConnectionError(err);
       results.push("failed");
     }
   }
