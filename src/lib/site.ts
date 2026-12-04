@@ -41,7 +41,7 @@ export const LEGAL_LINKS = [
 
 /*
  * The design's placeholders, settled in ROO-113 (06) for the owner to confirm. The legal
- * texts and the FAQ read these, so a change is made here and in src/content/legal.
+ * texts get these filled in by lib/legal.ts, so they can't drift from the code.
  */
 
 /**
@@ -49,9 +49,6 @@ export const LEGAL_LINKS = [
  * owner sets NEXT_PUBLIC_SUPPORT_EMAIL; nothing shows it before the legal pages ship.
  */
 export const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? "";
-
-/** A guest's photo is never stored on the server: it lives only in their browser. */
-export const GUEST_PHOTOS_STORED = false;
 
 /** Shared result links stop working after this many days (ROO-62 · 45.1). */
 export const SHARE_LINK_DAYS = 30;

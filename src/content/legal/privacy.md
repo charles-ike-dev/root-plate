@@ -6,10 +6,11 @@ lastUpdated: DRAFT
 <!--
 DRAFT for the owner to complete and have checked by a legal professional (ROO-113 · 06).
 Not shown anywhere until the legal pages ship (ROO-112 · 57) and LEGAL_PAGES_READY is on.
-Fill in every {{…}} value before launch:
+Fill in these values before launch:
   {{COMPANY}}         the legal name of the business that runs Rootplate
   {{COMPANY_DETAILS}} its registered address and company number
-  {{SUPPORT_EMAIL}}   the support address (also NEXT_PUBLIC_SUPPORT_EMAIL)
+The app fills in {{SUPPORT_EMAIL}} (NEXT_PUBLIC_SUPPORT_EMAIL) and {{SHARE_LINK_DAYS}}
+from src/lib/site.ts: leave those as they are.
 Check every provider named below against the ones actually in use at launch.
 -->
 
@@ -27,19 +28,19 @@ Rootplate is run by {{COMPANY}} ({{COMPANY_DETAILS}}). We are the controller of 
 ## How we use your photos
 
 - Your photo is sent to our AI provider, Anthropic, to recognise the foods and estimate their nutrition. Anthropic processes it under its commercial terms, which don't allow it to use your photos to train its models.
-- **Without an account,** we don't keep your photo after the analysis. It stays only in your browser, until you start another meal or close the tab.
+- **Without an account,** we don't keep your photo after the analysis. Your browser keeps a copy on your device, so a refresh doesn't lose it, until you start another meal. Otherwise the app deletes it the next time you open Rootplate a day or more later. Clearing your browser's site data deletes it at once.
 - **With an account,** we keep the photo with the saved meal, so you can see it in My meals. It is deleted when you delete that meal or your account, or when the Free plan's history limit removes the meal.
 - We never sell your photos, use them for advertising, or show them to anyone else unless you share a link to a result.
 
 ## Accounts and payments
 
 - We use your account details to sign you in, keep your meals and credits, and send emails you need, such as confirming your address or resetting your password.
-- Payments are handled by Stripe (cards and PayPal) and CoinGate (crypto). They process your payment details under their own privacy policies. We keep a record of each purchase for as long as tax law requires (currently six years).
+- Payments are handled by Stripe (cards, and PayPal where we offer it) and CoinGate (crypto). They process your payment details under their own privacy policies. We keep a record of each purchase for as long as tax law requires (currently six years).
 
 ## Emails and shared links
 
 - We only send emails about your account, your purchases, or results you ask us to email to you. We don't send marketing emails unless you choose to receive them, and every one has a way to stop them.
-- When you share a result, anyone with the link can see that result (the meal, its photo and its analysis) until the link expires after 30 days or you turn it off. Shared results don't show your name or email address.
+- When you share a result, anyone with the link can see that result (the meal, its photo and its analysis) until the link expires after {{SHARE_LINK_DAYS}} days or you turn it off. Shared results don't show your name or email address.
 
 ## Who processes data for us
 
@@ -54,6 +55,7 @@ Some of them process data outside the UK, for example in the United States. When
 - Account data and saved meals: until you delete them or your account.
 - Purchase records: six years, for tax.
 - Server logs and abuse-prevention counts: up to 30 days.
+- AI cost records (each analysis's meal id and scrambled visitor key, with what it cost): up to 90 days.
 - Food name corrections: kept, without anything that identifies you, for as long as they improve the app.
 
 ## Your rights

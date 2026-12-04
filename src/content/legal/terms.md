@@ -28,14 +28,14 @@ Rootplate looks at a photo of a meal, or your answers about it, and estimates it
 
 - Each analysis uses one credit. Correcting a food name is free, and so is re-analysing a result with corrected names, within reasonable limits.
 - The Free plan gives a set number of credits each month and keeps a limited number of saved meals. The Plus plan gives more credits each month and keeps all your meals. Current amounts and prices are on the Plans page.
-- Plus credits you don't use carry over for one month, then expire. Credits from packs never expire.
+- Monthly plan credits you don't use carry over for one month, then expire. Credits from packs never expire.
 - Credits have no cash value and can't be transferred or exchanged for money.
 - Without an account, you can try one free analysis on each device.
 
 ## Payments and renewals
 
 - Prices are in US dollars and include any tax we must charge, unless the checkout says otherwise.
-- **Plus by card or PayPal renews automatically** each month or year until you cancel. You can cancel at any time in Account settings, and you keep Plus until the end of the period you paid for.
+- **Plus paid by card (or by PayPal, where checkout offers it for Plus) renews automatically** each month or year until you cancel. You can cancel at any time in Account settings, and you keep Plus until the end of the period you paid for.
 - Plus paid in crypto covers one month and doesn't renew. We'll remind you before it ends.
 - If we change a price, we'll tell you at least 30 days before it applies to your next renewal, so you can cancel first.
 - Refunds follow our Refund policy, and nothing in these terms affects your legal rights as a consumer.

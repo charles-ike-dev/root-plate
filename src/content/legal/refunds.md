@@ -9,7 +9,7 @@ Not shown anywhere until the legal pages ship (ROO-112 · 57) and LEGAL_PAGES_RE
 Fill in every {{…}} value before launch (see privacy.md).
 -->
 
-We want you to be happy with Rootplate. This policy explains when you can get your money back. It doesn't affect your legal rights as a consumer.
+We want you to be happy with Rootplate. This policy explains when you can get your money back. It doesn't affect your legal rights as a consumer. Payments made in crypto follow the crypto section below instead.
 
 ## Plus plan
 
@@ -23,13 +23,13 @@ We want you to be happy with Rootplate. This policy explains when you can get yo
 
 ## Crypto payments
 
-- Crypto payments can't be refunded once they are confirmed, because the network doesn't allow it.
-- If you pay twice by mistake, or pay the wrong amount, contact us and we'll refund the difference in USDC to a wallet address you give us.
+- A confirmed crypto payment can't be reversed, so the 14-day refunds above don't apply to it.
+- If you pay twice by mistake, or pay too much, contact us and we'll send back the extra amount in USDC to a wallet address you give us.
 
 ## Something went wrong
 
-If an analysis failed and still used a credit, or you were charged and didn't get your credits or plan, contact us and we'll put it right: we'll return the credit, or refund the payment.
+If an analysis failed and still used a credit, or you were charged and didn't get your credits or plan, contact us and we'll put it right: we'll return the credit, or refund the payment (in USDC to your wallet, for a crypto payment).
 
 ## How to ask
 
-Email {{SUPPORT_EMAIL}} from the address on your account, with the date of the payment. We'll reply within 5 working days. Refunds go back to the way you paid. Card and PayPal refunds usually arrive within 5 to 10 working days.
+Email {{SUPPORT_EMAIL}} from the address on your account, with the date of the payment. We'll reply within 5 working days. Card and PayPal refunds go back to the way you paid and usually arrive within 5 to 10 working days.
