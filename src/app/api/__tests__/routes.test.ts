@@ -164,6 +164,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // AI cost records are saved in the background: none may land in the next test.
+  await (await import("@/lib/ai-usage")).usageSaved();
   await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 

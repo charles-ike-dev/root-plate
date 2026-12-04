@@ -3,7 +3,7 @@ import path from "path";
 import { databaseUrl } from "@/db";
 import { describeDatabase } from "@/db/url";
 import { adminKeyProblem } from "./admin";
-import { USAGE_KEEP_DAYS } from "./ai-usage";
+import { OLD_DAY_FILE, USAGE_KEEP_DAYS } from "./ai-usage";
 import { photoLinkProblem, photoStorageProblem } from "./photo-storage";
 
 /**
@@ -31,7 +31,7 @@ export function warnOldUsageFiles() {
   const data = path.join(process.cwd(), "data");
   let days: string[] = [];
   try {
-    days = readdirSync(path.join(data, "ai-usage")).filter((n) => n.endsWith(".jsonl"));
+    days = readdirSync(path.join(data, "ai-usage")).filter((n) => OLD_DAY_FILE.test(n));
   } catch {
     // No folder: nothing left.
   }

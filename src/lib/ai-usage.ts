@@ -3,7 +3,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { after } from "next/server";
-import { isConnectionError, limited } from "@/db/limited";
+import { isConnectionError, isTimeoutError, limited } from "@/db/limited";
 import { aiUsage } from "@/db/schema";
 import type { AiStep } from "./ai-models";
 
@@ -203,13 +203,14 @@ const PRUNE_BATCH = 5000;
  */
 export async function pruneUsage() {
   const since = keptSince();
-  // The old files never depend on the database: pruned even when it can't be reached.
-  const files = pruneOldFiles(since.toISOString().slice(0, 10));
-  try {
-    await pruneRows(since);
-  } finally {
-    await files;
-  }
+  // Side by side: the old files never depend on the database, and each failure is kept.
+  const results = await Promise.allSettled([
+    pruneRows(since),
+    pruneOldFiles(since.toISOString().slice(0, 10)),
+  ]);
+  const errors = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
+  if (errors.length === 1) throw errors[0];
+  if (errors.length) throw new AggregateError(errors, "Pruning failed twice");
 }
 
 async function pruneRows(since: Date) {
@@ -235,18 +236,23 @@ async function pruneRows(since: Date) {
   }
 }
 
-const OLD_DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
+/** A day file from before the database (data/ai-usage/2026-11-01.jsonl). */
+export const OLD_DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
 async function pruneOldFiles(firstKeptDay: string) {
   const data = path.join(process.cwd(), "data");
   const days = path.join(data, "ai-usage");
   const names = await fs.readdir(days).catch(() => [] as string[]);
   const old = names.filter((n) => (n.match(OLD_DAY_FILE)?.[1] ?? firstKeptDay) < firstKeptDay);
-  for (const file of [...old.map((n) => path.join(days, n)), path.join(data, "ai-usage.jsonl")]) {
-    await fs.unlink(file).catch((err: NodeJS.ErrnoException) => {
-      if (err.code !== "ENOENT") throw err;
-    });
-  }
+  const files = [...old.map((n) => path.join(days, n)), path.join(data, "ai-usage.jsonl")];
+  // Every file is tried (one held open by an editor mustn't keep the others).
+  const results = await Promise.allSettled(files.map((f) => fs.unlink(f)));
+  const errors = results.flatMap((r) =>
+    r.status === "rejected" && (r.reason as NodeJS.ErrnoException).code !== "ENOENT"
+      ? [r.reason]
+      : [],
+  );
+  if (errors.length) throw new AggregateError(errors, "Could not delete old usage files");
 }
 
 /** How soon a failed prune is tried again. */
@@ -282,7 +288,11 @@ export function pruneSoon() {
 // After a connection error, records aren't saved for a while (only logged): an
 // unreachable database would otherwise hold a stuck insert per analysis.
 const SAVE_PAUSE_MS = 30_000;
+const SLOW_SAVE_MS = 3_000;
 let savePausedUntil = 0;
+const pauseSaving = () => {
+  savePausedUntil = Date.now() + SAVE_PAUSE_MS;
+};
 
 /** Records one call. Never throws: a database problem mustn't fail the person's analysis. */
 export async function recordUsage(entry: {
@@ -352,7 +362,9 @@ export async function recordUsage(entry: {
     // Saving works again: the next failure is logged again.
     () => void warned.delete("save"),
     (err: unknown) => {
-      if (isConnectionError(err)) savePausedUntil = Date.now() + SAVE_PAUSE_MS;
+      // Unreachable or overloaded: pause, so inserts don't take the connections every
+      // request's rate-limit check needs.
+      if (isConnectionError(err) || isTimeoutError(err)) pauseSaving();
       warnOnce(
         "save",
         "[ai] Could not save usage records (the [ai] log lines still have them):",
@@ -360,6 +372,11 @@ export async function recordUsage(entry: {
       );
     },
   );
+  // A database that answers nothing raises no error: an insert still going after a few
+  // seconds pauses the next ones too. The insert itself is left alone (never raced).
+  const slow = setTimeout(pauseSaving, SLOW_SAVE_MS);
+  slow.unref?.();
+  void saving.finally(() => clearTimeout(slow));
   inBackground(saving);
   pruneSoon();
   return record;
