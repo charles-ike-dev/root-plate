@@ -164,12 +164,32 @@ export function attemptsOf(response: Billed, requested = response.model) {
 
 // Visitor keys are hashed with a salt that lives only as long as the server, so the
 // log never holds an address, nor anything that leads back to one later.
-const SALT = randomBytes(16).toString("hex");
+// On globalThis, with the rest of this file's state below: every route's bundle has its
+// own copy of this module, and they must share one salt, queue, pause and prune clock.
+type UsageState = {
+  salt: string;
+  warned: Set<string>;
+  lastPruned: number;
+  savesUnderWay: number;
+  waitingSaves: (() => void)[];
+  savePausedUntil: number;
+  inFlight: Set<Promise<void>>;
+};
+const g = globalThis as { __rootplateAiUsage?: UsageState };
+const S = (g.__rootplateAiUsage ??= {
+  salt: randomBytes(16).toString("hex"),
+  warned: new Set(),
+  lastPruned: 0,
+  savesUnderWay: 0,
+  waitingSaves: [],
+  savePausedUntil: 0,
+  inFlight: new Set(),
+});
 
 /** A short key that groups one visitor's calls while the server runs. */
 export const visitorKey = (address: string) =>
   createHash("sha256")
-    .update(SALT + address)
+    .update(S.salt + address)
     .digest("hex")
     .slice(0, 16);
 
@@ -177,17 +197,15 @@ const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 // Each warning once per server: a database that's down, or a model with no price,
 // would otherwise repeat it on every call.
-const warned = new Set<string>();
 function warnOnce(key: string, ...message: unknown[]) {
-  if (warned.has(key)) return;
-  warned.add(key);
+  if (S.warned.has(key)) return;
+  S.warned.add(key);
   console.error(...message);
 }
 
 /** How long a call's record is kept (the privacy policy promises this: src/content/legal). */
 export const USAGE_KEEP_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
-let lastPruned = 0;
 
 /** When the records kept start: anything older is deleted, and never reported. */
 const keptSince = () => new Date(Date.now() - USAGE_KEEP_DAYS * DAY_MS);
@@ -256,7 +274,11 @@ async function pruneOldFiles(firstKeptDay: string) {
   const results = await Promise.allSettled(
     files.map(async (f) => {
       await fs.unlink(f);
-      console.info(`[ai] Deleted ${f}: older than ${USAGE_KEEP_DAYS} days.`);
+      console.info(
+        f.endsWith("ai-usage.jsonl")
+          ? `[ai] Deleted ${f}, the usage log from before one file per day.`
+          : `[ai] Deleted ${f}: older than ${USAGE_KEEP_DAYS} days.`,
+      );
     }),
   );
   const errors = results.flatMap((r) =>
@@ -277,21 +299,26 @@ const RETRY_MS = 60 * 60 * 1000;
  * itself is never raced, so nothing is reported failed that might still commit.
  */
 function inBackground(work: Promise<void>, waitMs: number, started = Promise.resolve()) {
-  inFlight.add(work);
-  void work.finally(() => inFlight.delete(work));
+  S.inFlight.add(work);
+  void work.finally(() => S.inFlight.delete(work));
   const timers: ReturnType<typeof setTimeout>[] = [];
   const sleep = (ms: number) => new Promise<void>((done) => timers.push(setTimeout(done, ms)));
   let begun = false;
   void started.then(() => (begun = true));
   // `waitMs` from when the work starts (a queued save waits its turn first), and never
   // more than MAX_WAIT_MS in all.
+  let over = false;
   const waited = Promise.race([
-    started.then(() => Promise.race([work, sleep(waitMs)])),
+    // No new timer once the wait is over (it would be left running).
+    started.then(() => (over ? undefined : Promise.race([work, sleep(waitMs)]))),
     sleep(MAX_WAIT_MS).then(() => {
       if (!begun)
         console.warn("[ai] A usage record never got its turn to be saved; it may be lost.");
     }),
-  ]).finally(() => timers.forEach(clearTimeout));
+  ]).finally(() => {
+    over = true;
+    timers.forEach(clearTimeout);
+  });
   try {
     after(waited);
   } catch {
@@ -306,11 +333,11 @@ function inBackground(work: Promise<void>, waitMs: number, started = Promise.res
  */
 export function pruneSoon() {
   // Not while saving is paused: the database is down or overloaded.
-  if (Date.now() - lastPruned < DAY_MS || Date.now() < savePausedUntil) return;
-  lastPruned = Date.now();
+  if (Date.now() - S.lastPruned < DAY_MS || Date.now() < S.savePausedUntil) return;
+  S.lastPruned = Date.now();
   inBackground(
     pruneUsage().catch((err) => {
-      lastPruned = Date.now() - DAY_MS + RETRY_MS;
+      S.lastPruned = Date.now() - DAY_MS + RETRY_MS;
       console.error("[ai] Could not delete old usage records:", err);
     }),
     PRUNE_WAIT_MS,
@@ -332,30 +359,28 @@ const MAX_WAIT_MS = 60_000;
  */
 const MAX_SAVES_AT_ONCE = 2;
 const MAX_WAITING_SAVES = 100;
-let savesUnderWay = 0;
-const waitingSaves: (() => void)[] = [];
 
 /** Runs `save` when a place is free (`done`: whether it ran); false if too many wait. */
 function queueSave(
   save: () => Promise<void>,
 ): { started: Promise<void>; done: Promise<boolean> } | false {
-  if (savesUnderWay >= MAX_SAVES_AT_ONCE && waitingSaves.length >= MAX_WAITING_SAVES) {
+  if (S.savesUnderWay >= MAX_SAVES_AT_ONCE && S.waitingSaves.length >= MAX_WAITING_SAVES) {
     return false;
   }
   const turn =
-    savesUnderWay < MAX_SAVES_AT_ONCE
+    S.savesUnderWay < MAX_SAVES_AT_ONCE
       ? Promise.resolve()
-      : new Promise<void>((go) => waitingSaves.push(go));
-  if (savesUnderWay < MAX_SAVES_AT_ONCE) savesUnderWay++;
+      : new Promise<void>((go) => S.waitingSaves.push(go));
+  if (S.savesUnderWay < MAX_SAVES_AT_ONCE) S.savesUnderWay++;
   // A save whose turn comes while saving is paused is dropped (its [ai] log line stays).
-  const done = turn.then(() => (Date.now() < savePausedUntil ? false : save().then(() => true)));
+  const done = turn.then(() => (Date.now() < S.savePausedUntil ? false : save().then(() => true)));
   return {
     started: turn,
     done: done.finally(() => {
-      const next = waitingSaves.shift();
+      const next = S.waitingSaves.shift();
       if (next)
         next(); // the place passes straight to the next save
-      else savesUnderWay--;
+      else S.savesUnderWay--;
     }),
   };
 }
@@ -364,9 +389,8 @@ function queueSave(
 // in its [ai] log line): an unreachable or overloaded database would otherwise hold an
 // insert per analysis, and the connections every request's rate-limit check needs.
 const SAVE_PAUSE_MS = 30_000;
-let savePausedUntil = 0;
 const pauseSaving = () => {
-  savePausedUntil = Date.now() + SAVE_PAUSE_MS;
+  S.savePausedUntil = Date.now() + SAVE_PAUSE_MS;
   warnOnce(
     "pause",
     `[ai] Usage records aren't saved for ${SAVE_PAUSE_MS / 1000} s after a database error; ` +
@@ -417,7 +441,7 @@ export async function recordUsage(entry: {
   // Saved in the background: the person's answer never waits for the database (a slow or
   // unreachable one would hold every analysis). `after` keeps a serverless function
   // running until the row is written.
-  if (Date.now() < savePausedUntil) {
+  if (Date.now() < S.savePausedUntil) {
     pruneSoon();
     return record; // the [ai] log line above is this record's copy
   }
@@ -454,9 +478,9 @@ export async function recordUsage(entry: {
     // Saving works again: the next failure or pause is logged again.
     (saved) => {
       if (!saved) return; // dropped while paused
-      warned.delete("save");
-      warned.delete("pause");
-      warned.delete("queue");
+      S.warned.delete("save");
+      S.warned.delete("pause");
+      S.warned.delete("queue");
     },
     (err: unknown) => {
       // Unreachable or overloaded: pause, so inserts don't take the connections every
@@ -474,11 +498,9 @@ export async function recordUsage(entry: {
   return record;
 }
 
-const inFlight = new Set<Promise<void>>();
-
 /** Resolves once every save and prune started so far is done (or has failed and been logged). */
 export async function usageSaved(): Promise<void> {
-  await Promise.all(inFlight);
+  await Promise.all(S.inFlight);
 }
 
 /** Every recorded call of the last USAGE_KEEP_DAYS, oldest first (`meal`: one meal's). */

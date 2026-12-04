@@ -166,6 +166,8 @@ beforeEach(async () => {
 afterEach(async () => {
   // AI cost records are saved in the background: none may land in the next test.
   await (await import("@/lib/ai-usage")).usageSaved();
+  // Its queue, pause and prune clock are shared by every copy of the module: start afresh.
+  delete (globalThis as { __rootplateAiUsage?: unknown }).__rootplateAiUsage;
   await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
