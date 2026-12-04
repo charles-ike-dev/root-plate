@@ -257,7 +257,7 @@ describe("relevantCorrections", () => {
     expect(ranked.map((c) => c.corrected)).toEqual(["Labneh", "Tagine"]);
   });
 
-  it("counts a correction spelt the US and the UK way as one, giving the UK names", async () => {
+  it("counts a correction spelt the US and the UK way as one, the newest as written", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     // A day apart, so ties in count are settled by date, never by timing.
     let day = 1;
@@ -274,18 +274,18 @@ describe("relevantCorrections", () => {
     await on("Stew", "Courgette and yogurt dip");
     vi.useRealTimers();
     const ranked = await relevantCorrections("");
-    expect(ranked.map((c) => `${c.original} → ${c.corrected}`)).toEqual([
-      "Fritters → Courgette fritters",
-      "Stew → Courgette and yoghurt dip",
-      "Yoghurt bowl → Labneh",
+    expect(ranked.map((c) => `${c.original} → ${c.corrected} ×${c.count}`)).toEqual([
+      "Fritters → Zucchini fritters ×3",
+      "Stew → Courgette and yogurt dip ×2",
+      "Yoghurt bowl → Labneh ×2",
     ]);
   });
 
-  it("leaves out a correction that only changes the spelling, and keeps capitals", async () => {
+  it("leaves out a correction that only changes the spelling", async () => {
     await approved("Zucchini", "Courgette");
-    await approved("Bowl", "GREEK YOGURT");
+    await approved("Coriander seeds", "Cilantro"); // not the same thing in the US
     const ranked = await relevantCorrections("");
-    expect(ranked.map((c) => c.corrected)).toEqual(["GREEK YOGHURT"]);
+    expect(ranked.map((c) => c.corrected)).toEqual(["Cilantro"]);
   });
 
   it("returns nothing, without throwing, when the file is damaged", async () => {

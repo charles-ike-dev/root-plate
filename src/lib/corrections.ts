@@ -135,20 +135,23 @@ export function deleteCorrection(id: string): Promise<boolean> {
 }
 
 /**
- * US words as their UK ones (singular and plural), so a correction saved before the app
- * spoke UK English (ROO-10) still matches a meal described the UK way ("yogurt" and
- * "yoghurt"). Only words that mean one thing: not "soda" (soda bread) or "chips"/"fries"
- * (US chips are UK crisps).
+ * US words as their UK ones (singular and plural), for matching only: a correction saved
+ * before the app spoke UK English (ROO-10) still matches a meal described the UK way
+ * ("yogurt" and "yoghurt"), and both spellings of one correction count together. Names
+ * still reach the AI as people wrote them ("Cilantro lime rice" is a dish's own name).
+ * Only words that mean the same thing in both: not "soda" (soda bread), "chips"/"fries"
+ * (US chips are UK crisps) or "cilantro" (in the US, the leaf; coriander is the seed).
  */
 const UK_WORD = new Map(
   [
     ["yogurt", "yoghurt"],
     ["zucchini", "courgette"],
     ["eggplant", "aubergine"],
-    ["cilantro", "coriander"],
     ["fiber", "fibre"],
     ["flavor", "flavour"],
     ["flavored", "flavoured"],
+    ["flavoring", "flavouring"],
+    ["flavorful", "flavourful"],
   ].flatMap(([us, uk]) => [
     [us, uk],
     [`${us}s`, `${uk}s`],
@@ -168,19 +171,6 @@ const words = (s: string) =>
 
 /** A name in lower case with UK spellings, so "Yogurt bowl" and "Yoghurt bowl" are one. */
 const sameName = (s: string) => s.toLowerCase().replace(/\p{L}+/gu, ukWord);
-
-/**
- * A name with each US word in its UK spelling, keeping a capital: "Zucchini and yogurt
- * dip" → "Courgette and yoghurt dip". Past corrections reach the AI this way, so a
- * correction saved before ROO-10 (or with a US word) gives a UK name.
- */
-const ukName = (name: string) =>
-  name.replace(/\p{L}+/gu, (w) => {
-    const uk = UK_WORD.get(w.toLowerCase());
-    if (!uk) return w;
-    if (w.length > 1 && w === w.toUpperCase()) return uk.toUpperCase(); // GREEK YOGURT
-    return w[0] === w[0].toUpperCase() ? uk[0].toUpperCase() + uk.slice(1) : uk;
-  });
 
 /**
  * Whether two names are the same food, ignoring case and US/UK spelling: "Zucchini" →
@@ -210,13 +200,8 @@ function rank(stored: Correction[], text: string, limit: number) {
   for (const c of all) {
     const key = `${sameName(c.original)}=>${sameName(c.corrected)}`;
     const prev = seen.get(key);
-    // The newest entry is kept (its date and context), with UK names for the AI.
-    seen.set(key, {
-      ...c,
-      original: ukName(c.original),
-      corrected: ukName(c.corrected),
-      count: (prev?.count ?? 0) + 1,
-    });
+    // The newest entry is kept, names as written (US and UK spellings counted together).
+    seen.set(key, { ...c, count: (prev?.count ?? 0) + 1 });
   }
   const q = words(text);
   const score = (c: Correction) => {
