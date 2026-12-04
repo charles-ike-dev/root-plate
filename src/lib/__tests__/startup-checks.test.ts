@@ -72,6 +72,14 @@ describe("the photo storage check at startup", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("Content Security Policy"));
   });
 
+  it("stops on a SUPABASE_URL that isn't an address", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
+    vi.stubEnv("SUPABASE_URL", "proj.supabase.co");
+    checkPhotoStorage();
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
   it("lets development store photos on this machine", () => {
     vi.stubEnv("NODE_ENV", "development");
     checkPhotoStorage();

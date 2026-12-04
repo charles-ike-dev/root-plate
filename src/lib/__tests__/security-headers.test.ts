@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { API_HEADERS, contentSecurityPolicy, securityHeaders } from "@/lib/security-headers";
 
 const directive = (csp: string, name: string) =>
@@ -32,6 +32,15 @@ describe("the Content Security Policy", () => {
     expect(directive(csp, "img-src")).toContain("https://*.supabase.co");
     expect(directive(csp, "connect-src")).not.toContain("supabase");
     expect(directive(csp, "script-src")).not.toContain("supabase");
+  });
+
+  it("allows only the app's own Supabase project when built with its address", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://abc.supabase.co/");
+    vi.resetModules();
+    const fresh = await import("@/lib/security-headers");
+    const img = directive(fresh.contentSecurityPolicy(false), "img-src");
+    expect(img).toContain("https://abc.supabase.co");
+    expect(img).not.toContain("*");
   });
 });
 

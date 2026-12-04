@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
+import type { ImageType } from "@/lib/photo-rules";
 import { serverKey } from "@/lib/server-key";
 
 /**
@@ -20,9 +21,13 @@ export const GUEST_PHOTO_RETENTION_HOURS = 0;
 /** A thumbnail's longest side, for lists (made in the browser by resizeImage, as JPEG). */
 export const THUMBNAIL_SIDE = 320;
 
-/** The photo types stored (the browser converts anything else to JPEG first). */
-const TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
-export type PhotoType = keyof typeof TYPES;
+/** The photo types stored: the app's own (photo-rules.ts), each with its file extension. */
+const TYPES: Record<ImageType, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+export type PhotoType = ImageType;
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const ID = new RegExp(`^${UUID}$`);
@@ -33,7 +38,7 @@ const ID = new RegExp(`^${UUID}$`);
  * files a meal already points to. Nothing else is a photo path.
  */
 const PHOTO_PATH = new RegExp(
-  `^meals/${UUID}/${UUID}/[0-9a-f]{32}/(photo\\.(jpg|png|webp)|thumb\\.jpg)$`,
+  `^meals/${UUID}/${UUID}/[0-9a-f]{32}/(photo\\.(${Object.values(TYPES).join("|")})|thumb\\.jpg)$`,
 );
 
 /** A person's folder (meals/<user>/), or one meal's (meals/<user>/<meal>/). */
@@ -57,13 +62,25 @@ interface Store {
 
 // --- Supabase Storage ----------------------------------------------------------------
 
-/** Files listed or deleted per Storage call, and folders worked on at once. */
+/** Files listed or deleted per Storage call, folders worked on at once, and how long a call may take. */
 const PAGE = 1000;
 const AT_ONCE = 8;
+const STORAGE_TIMEOUT_MS = 15_000;
+
+/** SUPABASE_URL as an http(s) origin with no trailing slash, or null if it isn't one. */
+function storageUrl(raw: string): string | null {
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" || u.protocol === "http:" ? raw.replace(/\/+$/, "") : null;
+  } catch {
+    return null;
+  }
+}
 
 const supabaseSettings = () => {
-  const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, "");
+  const raw = process.env.SUPABASE_URL?.trim();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const url = raw && storageUrl(raw);
   return url && key ? { url, key } : null;
 };
 
@@ -73,10 +90,18 @@ function supabase(): Store | null {
   const { url, key } = settings;
   const bucket = process.env.SUPABASE_PHOTO_BUCKET?.trim() || "meal-photos";
   const auth = { Authorization: `Bearer ${key}`, apikey: key };
-  const call = async (what: string, res: Response) => {
-    // The detail goes to the server log only; the response never names the storage.
+  /** A Storage call, bounded in time; a failure's detail goes to the server log only. */
+  const call = async (what: string, path: string, init: RequestInit) => {
+    const res = await fetch(`${url}/storage/v1/object/${path}`, {
+      ...init,
+      signal: AbortSignal.timeout(STORAGE_TIMEOUT_MS),
+    });
     if (!res.ok) throw new Error(`Photo storage ${what} failed: ${res.status} ${await res.text()}`);
     return res;
+  };
+  /** A call whose answer isn't needed: its body is let go, so the connection is reused. */
+  const send = async (what: string, path: string, init: RequestInit) => {
+    await (await call(what, path, init)).body?.cancel();
   };
   const json = (body: unknown) => ({
     method: "POST",
@@ -86,61 +111,50 @@ function supabase(): Store | null {
   const remove = async (names: string[]) => {
     // Deleting a name that isn't there is no error.
     for (let i = 0; i < names.length; i += PAGE) {
-      await call(
-        "delete",
-        await fetch(`${url}/storage/v1/object/${bucket}`, {
-          ...json({ prefixes: names.slice(i, i + PAGE) }),
-          method: "DELETE",
-        }),
-      );
+      await send("delete", bucket, {
+        ...json({ prefixes: names.slice(i, i + PAGE) }),
+        method: "DELETE",
+      });
     }
   };
-  /** Empties one folder: its files a page at a time, its sub-folders a few at once. */
+  /**
+   * Empties one folder. Listing always starts from the top and repeats until the folder
+   * is empty, so files or meals added or removed meanwhile can't shift a page past an
+   * entry. Each pass deletes its files and empties its sub-folders (a few at once), which
+   * then drop out of the listing.
+   */
   const removeFolder = async (folder: string): Promise<void> => {
-    const subfolders: string[] = [];
-    // Listed by name, so the sub-folders already found come before anything not yet
-    // seen; deleting a page's files shifts what's left, so each page starts just past
-    // those sub-folders (they stay listed until emptied).
+    let before = "";
     for (;;) {
       const listed = await call(
         "list",
-        await fetch(
-          `${url}/storage/v1/object/list/${bucket}`,
-          json({
-            prefix: folder,
-            limit: PAGE,
-            offset: subfolders.length,
-            sortBy: { column: "name", order: "asc" },
-          }),
-        ),
+        `list/${bucket}`,
+        json({ prefix: folder, limit: PAGE, offset: 0 }),
       );
       const entries = (await listed.json()) as { name: string; id: string | null }[];
+      if (!entries.length) return;
+      // A pass that finds exactly what the last one left means deleting isn't working.
+      const seen = JSON.stringify(entries.map((e) => e.name));
+      if (seen === before) throw new Error(`Photo storage delete failed: ${folder} won't empty`);
+      before = seen;
       // A file has an id; a sub-folder has none.
-      const files = entries.filter((e) => e.id).map((e) => `${folder}${e.name}`);
-      subfolders.push(...entries.filter((e) => !e.id).map((e) => `${folder}${e.name}/`));
-      await remove(files);
-      if (entries.length < PAGE) break;
-    }
-    for (let i = 0; i < subfolders.length; i += AT_ONCE) {
-      await Promise.all(subfolders.slice(i, i + AT_ONCE).map(removeFolder));
+      await remove(entries.filter((e) => e.id).map((e) => `${folder}${e.name}`));
+      const subfolders = entries.filter((e) => !e.id).map((e) => `${folder}${e.name}/`);
+      for (let i = 0; i < subfolders.length; i += AT_ONCE) {
+        await Promise.all(subfolders.slice(i, i + AT_ONCE).map(removeFolder));
+      }
     }
   };
   return {
     async put(p, bytes, type) {
-      await call(
-        "upload",
-        await fetch(`${url}/storage/v1/object/${bucket}/${p}`, {
-          method: "POST",
-          headers: { ...auth, "Content-Type": type },
-          body: new Uint8Array(bytes), // a plain ArrayBuffer-backed copy, as fetch wants
-        }),
-      );
+      await send("upload", `${bucket}/${p}`, {
+        method: "POST",
+        headers: { ...auth, "Content-Type": type },
+        body: new Uint8Array(bytes), // a plain ArrayBuffer-backed copy, as fetch wants
+      });
     },
     async signedUrl(p, seconds) {
-      const res = await call(
-        "link",
-        await fetch(`${url}/storage/v1/object/sign/${bucket}/${p}`, json({ expiresIn: seconds })),
-      );
+      const res = await call("link", `sign/${bucket}/${p}`, json({ expiresIn: seconds }));
       const { signedURL } = (await res.json()) as { signedURL: string };
       return `${url}/storage/v1${signedURL}`;
     },
@@ -215,6 +229,8 @@ const local: Store = {
 
 /** Why photos can't be stored as configured, or null. Checked at startup in production. */
 export function photoStorageProblem(): string | null {
+  const raw = process.env.SUPABASE_URL?.trim();
+  if (raw && !storageUrl(raw)) return "SUPABASE_URL isn't an https:// address.";
   if (supabaseSettings()) return null;
   if (process.env.NODE_ENV === "production" && process.env.ALLOW_EMBEDDED_DATABASE !== "1") {
     return "Photo storage isn't set up: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.";
@@ -223,21 +239,18 @@ export function photoStorageProblem(): string | null {
 }
 
 /**
- * Why signed links won't show on the pages, or null: the CSP allows images from
- * *.supabase.co only (security-headers.ts), as it's fixed before SUPABASE_URL is known.
+ * Why signed links might not show on the pages, or null. The CSP's img-src allows the
+ * SUPABASE_URL the app was built with, or any *.supabase.co project if it had none
+ * (security-headers.ts), so another address must also be set when building.
  */
 export function photoLinkProblem(): string | null {
   const settings = supabaseSettings();
   if (!settings) return null;
-  try {
-    const { protocol, hostname } = new URL(settings.url);
-    if (protocol === "https:" && hostname.endsWith(".supabase.co")) return null;
-  } catch {
-    return "SUPABASE_URL isn't a URL.";
-  }
+  const { protocol, hostname } = new URL(settings.url);
+  if (protocol === "https:" && hostname.endsWith(".supabase.co")) return null;
   return (
-    "SUPABASE_URL isn't an https://<project>.supabase.co address, so the Content Security " +
-    "Policy will block its photo links (add its origin to img-src in security-headers.ts)."
+    "SUPABASE_URL isn't an https://<project>.supabase.co address: set it when building " +
+    "too, or the Content Security Policy will block its photo links."
   );
 }
 
@@ -286,11 +299,13 @@ export function thumbPathOf(photoAt: string): string {
 }
 
 /**
- * A link to a stored photo or thumbnail that works for `seconds` (an hour for pages,
- * longer for an email or a shared result, up to its expiry).
+ * A link to a stored photo or thumbnail that works for `seconds`, a whole number (an
+ * hour for pages, longer for an email or a shared result, up to its expiry). Supabase's
+ * links are absolute; local ones (development) are relative to the app.
  */
 export async function photoUrl(photoAt: string, seconds = 60 * 60): Promise<string> {
   if (!PHOTO_PATH.test(photoAt)) throw new Error("Not a meal photo path.");
+  if (!Number.isInteger(seconds) || seconds < 1) throw new Error("Not a link lifetime.");
   return store().signedUrl(photoAt, seconds);
 }
 

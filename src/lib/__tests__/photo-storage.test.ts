@@ -71,6 +71,8 @@ describe("meal photos on this machine (development)", () => {
     await expect(photos.deleteMealPhotos(USER, "")).rejects.toThrow();
     await expect(photos.saveMealPhoto(USER, "../x", jpeg(1), thumb(2))).rejects.toThrow();
     expect((await serve(await photos.photoUrl(at))).status).toBe(200);
+    for (const seconds of [0, -1, 1.5])
+      await expect(photos.photoUrl(at, seconds)).rejects.toThrow();
   });
 
   it("keeps the current photo until a new one is saved, then deletes the old one", async () => {
@@ -196,6 +198,16 @@ describe("meal photos in Supabase Storage", () => {
     );
     expect([...files].sort()).toEqual([current, photos.thumbPathOf(current)].sort());
     expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("stops, rather than loop, when Storage says it deleted but didn't", async () => {
+    const files = new Set([`meals/${USER}/${MEAL}/${"a".repeat(32)}/photo.jpg`]);
+    fakeStorage(files);
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+      init.method === "DELETE" ? Promise.resolve(Response.json([])) : real(url, init),
+    );
+    await expect((await load()).deleteMealPhotos(USER, MEAL)).rejects.toThrow(/won't empty/);
   });
 
   it("is required in production", async () => {
