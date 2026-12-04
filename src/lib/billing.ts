@@ -13,8 +13,9 @@ export const CURRENCY = "usd";
 
 /**
  * Who takes the payments: Stripe for cards and PayPal (subscriptions and packs), and
- * Coinbase Commerce for crypto, which has no recurring payments, so a crypto plan is
- * paid one month at a time with a reminder. Their keys come from the environment
+ * CoinGate for crypto, which has no recurring payments, so a crypto plan is paid one
+ * month at a time with a reminder. (Coinbase Commerce closed in March 2026, and Coinbase
+ * Business takes only US and Singapore companies.) Their keys come from the environment
  * (.env.example), never from here.
  *
  * PayPal through Stripe depends on where the business is registered and on Stripe
@@ -24,7 +25,7 @@ export const CURRENCY = "usd";
 export const PROVIDERS = {
   card: "stripe",
   paypal: "stripe",
-  crypto: "coinbase-commerce",
+  crypto: "coingate",
 } as const;
 
 /** The cryptocurrencies a crypto payment can use. */
@@ -47,9 +48,9 @@ export type Plan = {
 
 /** Freezes a value and everything in it, so no request can change prices for the next. */
 function frozen<T>(value: T): T {
-  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+  if (value && typeof value === "object") {
     for (const v of Object.values(value)) frozen(v);
-    Object.freeze(value);
+    if (!Object.isFrozen(value)) Object.freeze(value);
   }
   return value;
 }
@@ -110,10 +111,10 @@ export const CREDIT_RULES = frozen({
 const priceFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: CURRENCY });
 
 /**
- * A price in whole cents as people read it: 499 → "$4.99". A fraction of a cent throws
- * rather than being rounded silently, so the page never shows a price Stripe won't charge.
+ * A price in whole cents as people read it: 499 → "$4.99". A fraction of a cent or a
+ * negative amount throws rather than showing a price no one will be charged.
  */
 export function formatPrice(cents: number): string {
-  if (!Number.isInteger(cents)) throw new RangeError(`Not whole cents: ${cents}`);
+  if (!Number.isInteger(cents) || cents < 0) throw new RangeError(`Not a price: ${cents}`);
   return priceFormat.format(cents / 100);
 }

@@ -42,7 +42,18 @@ describe("billing configuration", () => {
       expect(Number.isInteger(cents), `${name}: ${cents} is not whole cents`).toBe(true);
       expect(cents, name).toBeGreaterThan(0);
     }
-    expect(CREDIT_RULES.perAnalysis).toBeGreaterThan(0);
+  });
+
+  it("counts credits in whole, positive numbers", () => {
+    const counts: [string, number][] = [
+      ...plans.map((p): [string, number] => [`${p.id} credits`, p.monthlyCredits]),
+      ...CREDIT_PACKS.map((p): [string, number] => [`${p.id} credits`, p.credits]),
+      ["perAnalysis", CREDIT_RULES.perAnalysis],
+      ["guestFreeAnalyses", CREDIT_RULES.guestFreeAnalyses],
+    ];
+    for (const [name, n] of counts) {
+      expect(Number.isInteger(n) && n > 0, `${name}: ${n}`).toBe(true);
+    }
   });
 
   it("can't be changed at run time", () => {
@@ -56,5 +67,6 @@ describe("billing configuration", () => {
     expect(formatPrice(499)).toBe("$4.99");
     expect(formatPrice(4990)).toBe("$49.90");
     expect(() => formatPrice(499 * 0.85)).toThrow(RangeError);
+    expect(() => formatPrice(-499)).toThrow(RangeError);
   });
 });
