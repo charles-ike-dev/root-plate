@@ -21,8 +21,13 @@ if (!url) {
   process.exit(1);
 }
 
-// Sample data only ever goes into a database on this machine: a fake person and an
-// approved correction in the live database would reach real prompts.
+// Sample data only ever goes into a database on this machine, and never in production: a
+// fake person and an approved correction in the live database would reach real prompts.
+// (A tunnel to the live database looks local: don't seed through one.)
+if (process.env.NODE_ENV === "production") {
+  console.error("Not seeding: NODE_ENV is production. Sample data is for development only.");
+  process.exit(1);
+}
 if (!isLocalDatabase(url) && !process.argv.includes("--force")) {
   console.error(
     "Not seeding: the database isn't on this machine. Sample data is for a local " +

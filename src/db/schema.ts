@@ -161,9 +161,10 @@ export const payments = pgTable(
 
 /**
  * Credits in and out, one row per change, never edited: the balance is the sum of every
- * row (ROO-97 · 46.1). A grant is positive, spending negative. When a grant's unused
- * credits lapse (its expires_at), the ledger writes an `expiry` row taking off only what
- * is left of it, so spent credits are never counted twice.
+ * row (ROO-97 · 46.1). A grant is positive, spending negative. Spending draws from the
+ * grant that lapses soonest, then from packs (which never lapse), so what is left of a
+ * grant is always known: when it lapses (its expires_at), the ledger writes an `expiry`
+ * row taking off only that, and spent credits are never counted twice.
  */
 export const creditLedger = pgTable(
   "credit_ledger",
@@ -172,6 +173,12 @@ export const creditLedger = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    /**
+     * What this change is, unique, so it is written once however often a webhook or job
+     * is retried: `pack:<payment id>`, `charge:<meal id>`, `expiry:<grant id>`,
+     * `grant:<subscription id>:<period start>`, `refund:<payment id>`, `adjust:<uuid>`.
+     */
+    key: text("key").notNull().unique(),
     delta: integer("delta").notNull(),
     reason: creditReason("reason").notNull(),
     /** The analysis that spent it, if any. */
@@ -192,17 +199,6 @@ export const creditLedger = pgTable(
     // Deleting a meal or payment sets these to null: indexed, or each delete scans the ledger.
     index("credit_ledger_meal").on(t.mealId),
     index("credit_ledger_payment").on(t.paymentId),
-    // Once each, however often a webhook or job is retried: one pack grant per payment,
-    // one charge per analysis, one expiry per grant.
-    uniqueIndex("credit_ledger_one_pack_grant")
-      .on(t.paymentId)
-      .where(sql`${t.reason} = 'pack_purchase'`),
-    uniqueIndex("credit_ledger_one_charge")
-      .on(t.mealId)
-      .where(sql`${t.reason} = 'analysis'`),
-    uniqueIndex("credit_ledger_one_expiry")
-      .on(t.grantId)
-      .where(sql`${t.reason} = 'expiry'`),
   ],
 ).enableRLS();
 

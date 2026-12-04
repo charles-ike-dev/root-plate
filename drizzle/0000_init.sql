@@ -19,13 +19,15 @@ ALTER TABLE "corrections" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "credit_ledger" (
 	"id" bigserial PRIMARY KEY NOT NULL,
 	"user_id" uuid NOT NULL,
+	"key" text NOT NULL,
 	"delta" integer NOT NULL,
 	"reason" "credit_reason" NOT NULL,
 	"meal_id" uuid,
 	"payment_id" uuid,
 	"grant_id" bigint,
 	"expires_at" timestamp with time zone,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "credit_ledger_key_unique" UNIQUE("key")
 );
 --> statement-breakpoint
 ALTER TABLE "credit_ledger" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -102,9 +104,6 @@ CREATE INDEX "corrections_status_created" ON "corrections" USING btree ("status"
 CREATE INDEX "credit_ledger_user_created" ON "credit_ledger" USING btree ("user_id","created_at");--> statement-breakpoint
 CREATE INDEX "credit_ledger_meal" ON "credit_ledger" USING btree ("meal_id");--> statement-breakpoint
 CREATE INDEX "credit_ledger_payment" ON "credit_ledger" USING btree ("payment_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "credit_ledger_one_pack_grant" ON "credit_ledger" USING btree ("payment_id") WHERE "credit_ledger"."reason" = 'pack_purchase';--> statement-breakpoint
-CREATE UNIQUE INDEX "credit_ledger_one_charge" ON "credit_ledger" USING btree ("meal_id") WHERE "credit_ledger"."reason" = 'analysis';--> statement-breakpoint
-CREATE UNIQUE INDEX "credit_ledger_one_expiry" ON "credit_ledger" USING btree ("grant_id") WHERE "credit_ledger"."reason" = 'expiry';--> statement-breakpoint
 CREATE INDEX "meals_user_created" ON "meals" USING btree ("user_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE UNIQUE INDEX "payments_provider_id" ON "payments" USING btree ("provider","provider_payment_id");--> statement-breakpoint
 CREATE INDEX "payments_user" ON "payments" USING btree ("user_id");--> statement-breakpoint

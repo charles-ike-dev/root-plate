@@ -1,5 +1,5 @@
 {
-  "id": "2989732b-953e-4555-b9f5-ccadd28f1962",
+  "id": "015f2531-112e-44e2-9c20-e2b7902c4ce6",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -93,6 +93,12 @@
         "user_id": {
           "name": "user_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
@@ -192,54 +198,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "credit_ledger_one_pack_grant": {
-          "name": "credit_ledger_one_pack_grant",
-          "columns": [
-            {
-              "expression": "payment_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"credit_ledger\".\"reason\" = 'pack_purchase'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "credit_ledger_one_charge": {
-          "name": "credit_ledger_one_charge",
-          "columns": [
-            {
-              "expression": "meal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"credit_ledger\".\"reason\" = 'analysis'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "credit_ledger_one_expiry": {
-          "name": "credit_ledger_one_expiry",
-          "columns": [
-            {
-              "expression": "grant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"credit_ledger\".\"reason\" = 'expiry'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -297,7 +255,15 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "credit_ledger_key_unique": {
+          "name": "credit_ledger_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "key"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": true

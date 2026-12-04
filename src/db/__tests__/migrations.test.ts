@@ -106,7 +106,7 @@ describe("database migrations", () => {
     expect(await db.select().from(schema.corrections)).toHaveLength(2);
   });
 
-  it("never grants a pack or expires a grant twice, however often it's retried", async () => {
+  it("writes each credit change once, however often it's retried", async () => {
     const [user] = await db
       .insert(schema.users)
       .values({ email: "ledger@example.com" })
@@ -122,6 +122,7 @@ describe("database migrations", () => {
       })
       .returning();
     const pack = {
+      key: `pack:${payment.id}`,
       userId: user.id,
       delta: 20,
       reason: "pack_purchase" as const,
@@ -130,13 +131,27 @@ describe("database migrations", () => {
     await db.insert(schema.creditLedger).values(pack);
     await expect(db.insert(schema.creditLedger).values(pack)).rejects.toThrow();
 
-    const [grant] = await db
-      .insert(schema.creditLedger)
-      .values({ userId: user.id, delta: 5, reason: "monthly_grant", expiresAt: new Date() })
-      .returning();
-    const expiry = { userId: user.id, delta: -2, reason: "expiry" as const, grantId: grant.id };
+    // A monthly grant (a renewal webhook delivered twice) and its expiry (a job retried).
+    const monthly = {
+      key: "grant:sub_1:2026-12-01",
+      userId: user.id,
+      delta: 5,
+      reason: "monthly_grant" as const,
+      expiresAt: new Date(),
+    };
+    const [grant] = await db.insert(schema.creditLedger).values(monthly).returning();
+    await expect(db.insert(schema.creditLedger).values(monthly)).rejects.toThrow();
+    const expiry = {
+      key: `expiry:${grant.id}`,
+      userId: user.id,
+      delta: -2,
+      reason: "expiry" as const,
+      grantId: grant.id,
+    };
     await db.insert(schema.creditLedger).values(expiry);
     await expect(db.insert(schema.creditLedger).values(expiry)).rejects.toThrow();
+    const rows = await db.select().from(schema.creditLedger);
+    expect(rows.reduce((sum, r) => sum + r.delta, 0)).toBe(23); // 20 + 5 - 2, once each
   });
 
   it("stores the AI's numbers as they come, fractions too", async () => {
