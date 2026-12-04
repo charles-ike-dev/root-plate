@@ -227,9 +227,18 @@ export async function pruneUsage() {
   const kept = firstKeptDay();
   const old = (await dayFiles(dir)).filter((d) => d.day < kept);
   await Promise.all([
-    rm(path.join(dir, "..", "ai-usage.jsonl"), { force: true }),
+    deleteSingleLog(path.join(dir, "..", "ai-usage.jsonl")),
     ...old.map((d) => rm(d.file, { force: true })),
   ]);
+}
+
+async function deleteSingleLog(file: string) {
+  try {
+    await rm(file);
+    console.info(`[ai] Deleted ${file}, the usage log from before one file per day.`);
+  } catch (err) {
+    if (!missing(err)) throw err;
+  }
 }
 
 /**

@@ -1,4 +1,6 @@
-import { readFileSync } from "fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import path from "path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LEGAL_LINKS, SHARE_LINK_DAYS } from "@/lib/site";
 import { isDraft, parseLegal, type LegalPage } from "@/lib/legal";
@@ -33,14 +35,32 @@ describe("legal texts", () => {
       if (draft) expect(() => legal.legalText(page(href))).toThrow(/isn't ready/);
       else expect(legal.legalText(page(href)).body).not.toBe("");
     }
-    // A mistyped address says so, rather than blaming the text.
+  });
+
+  it("names a mistyped address, and everything else left, in one error", async () => {
+    vi.doMock("@/lib/site", async (real) => ({
+      ...(await real<typeof import("@/lib/site")>()),
+      LEGAL_PAGES_READY: true,
+    }));
+    // A made-up draft in a folder of its own, so finishing the real texts changes nothing.
+    const dir = mkdtempSync(path.join(tmpdir(), "rootplate-legal-"));
+    mkdirSync(path.join(dir, "src", "content", "legal"), { recursive: true });
+    writeFileSync(
+      path.join(dir, "src", "content", "legal", "privacy.md"),
+      "---\ntitle: Privacy policy\nlastUpdated: DRAFT\n---\n{{COMPANY}}, {{SUPPORT_EMAIL}}",
+    );
+    vi.spyOn(process, "cwd").mockReturnValue(dir);
     vi.stubEnv("NEXT_PUBLIC_SUPPORT_EMAIL", "support@rootplate");
     vi.resetModules();
-    const mistyped = await import("@/lib/legal");
-    // …and lists everything else left, so one rebuild fixes it all.
-    expect(() => mistyped.legalText("privacy")).toThrow(
-      /isn't an email address; lastUpdated "DRAFT" isn't a date.*\{\{COMPANY\}\}/,
-    );
+    const legal = await import("@/lib/legal");
+    try {
+      expect(() => legal.legalText("privacy")).toThrow(
+        /isn't an email address; lastUpdated "DRAFT" isn't a date.*\{\{COMPANY\}\}/,
+      );
+    } finally {
+      vi.restoreAllMocks();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("drops editor's notes, a byte-order mark and CRLF line ends", () => {
