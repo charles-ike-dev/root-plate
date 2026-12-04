@@ -48,7 +48,13 @@ export const LEGAL_LINKS = [
  * The support address for "Contact us" and payment problems. A placeholder until the
  * owner sets NEXT_PUBLIC_SUPPORT_EMAIL; nothing shows it before the legal pages ship.
  */
-export const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? "";
+export const SUPPORT_EMAIL = supportEmail(process.env.NEXT_PUBLIC_SUPPORT_EMAIL);
+
+/** The address, trimmed, if it looks like one; otherwise "" (not set). */
+function supportEmail(value: string | undefined) {
+  const address = value?.trim() ?? "";
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ? address : "";
+}
 
 /** Shared result links stop working after this many days (ROO-62 · 45.1). */
 export const SHARE_LINK_DAYS = 30;

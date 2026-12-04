@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile } from "fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "fs/promises";
 import { createHash, randomBytes } from "crypto";
 import path from "path";
 import type { AiStep } from "./ai-models";
@@ -182,6 +182,35 @@ function warnOnce(key: string, ...message: unknown[]) {
   console.error(...message);
 }
 
+/** How long a call's record is kept (the privacy policy promises this: src/content/legal). */
+export const USAGE_KEEP_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
+let lastPruned = 0;
+
+// One file change at a time, so a prune never drops a record appended while it runs.
+let queue: Promise<unknown> = Promise.resolve();
+function inTurn<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task, task);
+  queue = run.catch(() => {});
+  return run;
+}
+
+/** Drops records older than USAGE_KEEP_DAYS (and lines that can't be read). */
+async function pruneUsage() {
+  const cutoff = Date.now() - USAGE_KEEP_DAYS * DAY_MS;
+  const lines = (await readFile(usageFile(), "utf8")).split("\n").filter((l) => l.trim());
+  const kept = lines.filter((line) => {
+    try {
+      return Date.parse((JSON.parse(line) as { at?: string }).at ?? "") >= cutoff;
+    } catch {
+      return false;
+    }
+  });
+  if (kept.length < lines.length) {
+    await writeFile(usageFile(), kept.map((l) => l + "\n").join(""));
+  }
+}
+
 /** Records one call. Never throws: a full disk mustn't fail the person's analysis. */
 export async function recordUsage(entry: {
   step: AiStep;
@@ -223,8 +252,14 @@ export async function recordUsage(entry: {
       ` meal=${record.mealId ?? "-"} visitor=${record.visitor}`,
   );
   try {
-    await mkdir(path.dirname(usageFile()), { recursive: true });
-    await appendFile(usageFile(), JSON.stringify(record) + "\n");
+    await inTurn(async () => {
+      await mkdir(path.dirname(usageFile()), { recursive: true });
+      await appendFile(usageFile(), JSON.stringify(record) + "\n");
+      if (Date.now() - lastPruned >= DAY_MS) {
+        lastPruned = Date.now();
+        await pruneUsage();
+      }
+    });
   } catch (err) {
     warnOnce(
       "save",

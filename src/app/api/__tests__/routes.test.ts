@@ -665,6 +665,21 @@ describe("AI cost", () => {
     expect((await records())[0].mealId).toBeNull();
   });
 
+  it("keeps records for 90 days, as the privacy policy says", async () => {
+    const at = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+    await fs.mkdir(path.join(dir, "data"), { recursive: true });
+    await fs.writeFile(
+      path.join(dir, "data", "ai-usage.jsonl"),
+      [91, 89]
+        .map((d) => JSON.stringify({ at: at(d), step: "detect", mealId: `m${d}` }))
+        .join("\n") + "\nnot json\n",
+    );
+    aiReturns(analysis);
+    const { analyze } = await routes();
+    await analyze(formRequest("/api/analyze", { text: "soup", mealId: "meal-new" }));
+    expect((await records()).map((r) => r.mealId)).toEqual(["m89", "meal-new"]);
+  });
+
   it("records an answer cut off at the token limit, the costliest kind", async () => {
     create.mockResolvedValue({
       content: [{ type: "text", text: '{"notFood": false, "foods": [{"na' }],

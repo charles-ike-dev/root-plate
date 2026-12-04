@@ -1,11 +1,13 @@
+import { readFileSync } from "fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LEGAL_LINKS, LEGAL_PAGES_READY, SHARE_LINK_DAYS } from "@/lib/site";
+import { LEGAL_LINKS, SHARE_LINK_DAYS } from "@/lib/site";
 import { isDraft, legalText, parseLegal, type LegalPage } from "@/lib/legal";
 
 const page = (href: string) => href.slice(1) as LegalPage;
 
 describe("legal texts", () => {
   afterEach(() => {
+    vi.doUnmock("@/lib/site");
     vi.unstubAllEnvs();
     vi.resetModules();
   });
@@ -14,10 +16,19 @@ describe("legal texts", () => {
     for (const { href, label } of LEGAL_LINKS) expect(legalText(page(href)).title).toBe(label);
   });
 
-  // ROO-112: no draft or placeholder text may go live.
-  it("can't be published while any text is still a draft", () => {
-    for (const { href, label } of LEGAL_LINKS) {
-      expect(LEGAL_PAGES_READY && isDraft(legalText(page(href))), label).toBe(false);
+  // ROO-112: no draft or placeholder text may go live. legalText refuses one once the
+  // pages are on, which fails the static build.
+  it("refuses a draft once the legal pages are live", async () => {
+    vi.doMock("@/lib/site", async (real) => ({
+      ...(await real<typeof import("@/lib/site")>()),
+      LEGAL_PAGES_READY: true,
+    }));
+    vi.resetModules();
+    const legal = await import("@/lib/legal");
+    for (const { href } of LEGAL_LINKS) {
+      const draft = isDraft(parseLegal(readFileSync(`src/content/legal/${page(href)}.md`, "utf8")));
+      if (draft) expect(() => legal.legalText(page(href))).toThrow(/values to fill in/);
+      else expect(legal.legalText(page(href)).body).not.toBe("");
     }
   });
 
@@ -26,6 +37,12 @@ describe("legal texts", () => {
       "\uFEFF---\r\ntitle: Terms\r\nlastUpdated: 1 May 2027\r\n---\r\n<!-- note -->\r\nHi",
     );
     expect(text).toEqual({ title: "Terms", lastUpdated: "1 May 2027", body: "Hi" });
+  });
+
+  it("reads front matter in any order and spacing", () => {
+    const text = parseLegal("---\nlastUpdated:1 May 2027 \n  title :  Terms\n---\nHi");
+    expect(text).toEqual({ title: "Terms", lastUpdated: "1 May 2027", body: "Hi" });
+    expect(() => parseLegal("---\ntitle: Terms\n---\nHi")).toThrow(/front matter/);
   });
 
   it("fills in the app's own values, and leaves the owner's for them", () => {
@@ -46,7 +63,9 @@ describe("legal texts", () => {
       return { body: text.body, draft: legal.isDraft(text) };
     };
     expect(await withAddress("")).toEqual({ body: "Email {{SUPPORT_EMAIL}}.", draft: true });
-    expect(await withAddress("help@example.com")).toEqual({
+    expect(await withAddress("  ")).toEqual({ body: "Email {{SUPPORT_EMAIL}}.", draft: true });
+    expect(await withAddress("not an address")).toMatchObject({ draft: true });
+    expect(await withAddress(" help@example.com ")).toEqual({
       body: "Email help@example.com.",
       draft: false,
     });
@@ -55,7 +74,19 @@ describe("legal texts", () => {
   it("knows a draft date, bracketed text and a Markdown link apart", () => {
     const at = (lastUpdated: string, body: string) => isDraft({ title: "T", lastUpdated, body });
     expect(at("DRAFT", "Done.")).toBe(true);
+    expect(at("Draft", "Done.")).toBe(true);
     expect(at("1 May 2027", "Last updated: [date]")).toBe(true);
-    expect(at("1 May 2027", "See [the ICO](https://ico.org.uk).")).toBe(false);
+    expect(at("1 May 2027", "A note <!-- left open")).toBe(true);
+    const inherited = parseLegal("---\ntitle: T\nlastUpdated: 1 May 2027\n---\n{{toString}}");
+    expect(inherited.body).toBe("{{toString}}");
+    expect(isDraft(inherited)).toBe(true);
+    for (const done of [
+      "See [the ICO](https://ico.org.uk).",
+      "See [the ICO][ico].\n\n[ico]: https://ico.org.uk",
+      "A footnote[^1].",
+      "- [ ] a checkbox",
+    ]) {
+      expect(at("1 May 2027", done), done).toBe(false);
+    }
   });
 });
