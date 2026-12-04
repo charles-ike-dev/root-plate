@@ -15,7 +15,7 @@
   --brand: #12855b;
   /* Not in Figma yet: the fill behind white text (primary buttons). The same as brand in
      light mode; darker in dark mode, where brand itself is too light for white text. */
-  --brand-fill: #12855b;
+  --brand-fill: var(--brand);
   --brand-strong: #0c6b48;
   --brand-soft: #e3f3ea;
   --on-brand: #ffffff;
