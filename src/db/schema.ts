@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
+  bigint,
   bigserial,
   boolean,
   index,
@@ -7,7 +9,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
-  smallint,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -88,9 +90,10 @@ export const meals = pgTable(
     photoPath: text("photo_path"),
     /** The meal's name for the list, from the analysis. */
     name: text("name").notNull(),
-    caloriesLow: integer("calories_low").notNull(),
-    caloriesHigh: integer("calories_high").notNull(),
-    healthScore: smallint("health_score").notNull(),
+    // Real numbers, as the AI gives them (it may say 312.5 kcal or a 7.5 score).
+    caloriesLow: real("calories_low").notNull(),
+    caloriesHigh: real("calories_high").notNull(),
+    healthScore: real("health_score").notNull(),
     createdAt: createdAt(),
   },
   (t) => [index("meals_user_created").on(t.userId, t.createdAt.desc())],
@@ -175,6 +178,8 @@ export const creditLedger = pgTable(
     mealId: uuid("meal_id").references(() => meals.id, { onDelete: "set null" }),
     /** The payment that bought it, if any. */
     paymentId: uuid("payment_id").references(() => payments.id, { onDelete: "set null" }),
+    /** For an `expiry` row: the grant whose unused credits it takes off. */
+    grantId: bigint("grant_id", { mode: "number" }).references((): AnyPgColumn => creditLedger.id),
     /**
      * For a grant: when its unused credits lapse (plan credits roll over a month), and an
      * `expiry` row is written. Null: never (pack credits, and every non-grant row).
@@ -187,6 +192,17 @@ export const creditLedger = pgTable(
     // Deleting a meal or payment sets these to null: indexed, or each delete scans the ledger.
     index("credit_ledger_meal").on(t.mealId),
     index("credit_ledger_payment").on(t.paymentId),
+    // Once each, however often a webhook or job is retried: one pack grant per payment,
+    // one charge per analysis, one expiry per grant.
+    uniqueIndex("credit_ledger_one_pack_grant")
+      .on(t.paymentId)
+      .where(sql`${t.reason} = 'pack_purchase'`),
+    uniqueIndex("credit_ledger_one_charge")
+      .on(t.mealId)
+      .where(sql`${t.reason} = 'analysis'`),
+    uniqueIndex("credit_ledger_one_expiry")
+      .on(t.grantId)
+      .where(sql`${t.reason} = 'expiry'`),
   ],
 ).enableRLS();
 

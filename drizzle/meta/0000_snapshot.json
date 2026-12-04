@@ -1,5 +1,5 @@
 {
-  "id": "6ff6dd8d-fc0a-4ade-9fee-90242b4c79ca",
+  "id": "2989732b-953e-4555-b9f5-ccadd28f1962",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -121,6 +121,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "expires_at": {
           "name": "expires_at",
           "type": "timestamp with time zone",
@@ -186,6 +192,54 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "credit_ledger_one_pack_grant": {
+          "name": "credit_ledger_one_pack_grant",
+          "columns": [
+            {
+              "expression": "payment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"credit_ledger\".\"reason\" = 'pack_purchase'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "credit_ledger_one_charge": {
+          "name": "credit_ledger_one_charge",
+          "columns": [
+            {
+              "expression": "meal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"credit_ledger\".\"reason\" = 'analysis'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "credit_ledger_one_expiry": {
+          "name": "credit_ledger_one_expiry",
+          "columns": [
+            {
+              "expression": "grant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"credit_ledger\".\"reason\" = 'expiry'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -226,6 +280,19 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "credit_ledger_grant_id_credit_ledger_id_fk": {
+          "name": "credit_ledger_grant_id_credit_ledger_id_fk",
+          "tableFrom": "credit_ledger",
+          "tableTo": "credit_ledger",
+          "columnsFrom": [
+            "grant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -272,19 +339,19 @@
         },
         "calories_low": {
           "name": "calories_low",
-          "type": "integer",
+          "type": "real",
           "primaryKey": false,
           "notNull": true
         },
         "calories_high": {
           "name": "calories_high",
-          "type": "integer",
+          "type": "real",
           "primaryKey": false,
           "notNull": true
         },
         "health_score": {
           "name": "health_score",
-          "type": "smallint",
+          "type": "real",
           "primaryKey": false,
           "notNull": true
         },

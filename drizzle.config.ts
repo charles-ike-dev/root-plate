@@ -1,4 +1,5 @@
 import { defineConfig } from "drizzle-kit";
+import { migrationUrl, withTls } from "./src/db/url";
 
 // drizzle-kit doesn't read Next's env files: take the settings from .env.local if it's there.
 try {
@@ -12,7 +13,7 @@ try {
  * them). They run over DIRECT_URL when set: Supabase's direct or Session-mode connection,
  * as the Transaction-mode pooler in DATABASE_URL can't run them.
  */
-const url = process.env.DIRECT_URL || process.env.DATABASE_URL || "";
+const url = withTls(migrationUrl());
 // Only `generate` works without a database; say what's missing rather than fail vaguely.
 if (!url && !process.argv.includes("generate")) {
   console.error("DATABASE_URL is not set: see .env.example and the README (Database).");

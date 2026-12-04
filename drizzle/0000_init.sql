@@ -23,6 +23,7 @@ CREATE TABLE "credit_ledger" (
 	"reason" "credit_reason" NOT NULL,
 	"meal_id" uuid,
 	"payment_id" uuid,
+	"grant_id" bigint,
 	"expires_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -34,9 +35,9 @@ CREATE TABLE "meals" (
 	"analysis" jsonb NOT NULL,
 	"photo_path" text,
 	"name" text NOT NULL,
-	"calories_low" integer NOT NULL,
-	"calories_high" integer NOT NULL,
-	"health_score" smallint NOT NULL,
+	"calories_low" real NOT NULL,
+	"calories_high" real NOT NULL,
+	"health_score" real NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -92,6 +93,7 @@ ALTER TABLE "users" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "credit_ledger" ADD CONSTRAINT "credit_ledger_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "credit_ledger" ADD CONSTRAINT "credit_ledger_meal_id_meals_id_fk" FOREIGN KEY ("meal_id") REFERENCES "public"."meals"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "credit_ledger" ADD CONSTRAINT "credit_ledger_payment_id_payments_id_fk" FOREIGN KEY ("payment_id") REFERENCES "public"."payments"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "credit_ledger" ADD CONSTRAINT "credit_ledger_grant_id_credit_ledger_id_fk" FOREIGN KEY ("grant_id") REFERENCES "public"."credit_ledger"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "meals" ADD CONSTRAINT "meals_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "payments" ADD CONSTRAINT "payments_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "share_links" ADD CONSTRAINT "share_links_meal_id_meals_id_fk" FOREIGN KEY ("meal_id") REFERENCES "public"."meals"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -100,6 +102,9 @@ CREATE INDEX "corrections_status_created" ON "corrections" USING btree ("status"
 CREATE INDEX "credit_ledger_user_created" ON "credit_ledger" USING btree ("user_id","created_at");--> statement-breakpoint
 CREATE INDEX "credit_ledger_meal" ON "credit_ledger" USING btree ("meal_id");--> statement-breakpoint
 CREATE INDEX "credit_ledger_payment" ON "credit_ledger" USING btree ("payment_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "credit_ledger_one_pack_grant" ON "credit_ledger" USING btree ("payment_id") WHERE "credit_ledger"."reason" = 'pack_purchase';--> statement-breakpoint
+CREATE UNIQUE INDEX "credit_ledger_one_charge" ON "credit_ledger" USING btree ("meal_id") WHERE "credit_ledger"."reason" = 'analysis';--> statement-breakpoint
+CREATE UNIQUE INDEX "credit_ledger_one_expiry" ON "credit_ledger" USING btree ("grant_id") WHERE "credit_ledger"."reason" = 'expiry';--> statement-breakpoint
 CREATE INDEX "meals_user_created" ON "meals" USING btree ("user_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE UNIQUE INDEX "payments_provider_id" ON "payments" USING btree ("provider","provider_payment_id");--> statement-breakpoint
 CREATE INDEX "payments_user" ON "payments" USING btree ("user_id");--> statement-breakpoint

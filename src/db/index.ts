@@ -1,6 +1,7 @@
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
+import { withTls } from "./url";
 
 export type Db = PostgresJsDatabase<typeof schema>;
 
@@ -20,7 +21,7 @@ export function db(): Db {
     // The detail goes to the server log; routes answer with their own generic message.
     throw new Error("DATABASE_URL is not set: see .env.example and the README (Database).");
   }
-  const client = postgres(url, { prepare: false, max: 5 });
+  const client = postgres(withTls(url), { prepare: false, max: 5 });
   cache.rootplateDb = drizzle(client, { schema });
   return cache.rootplateDb;
 }

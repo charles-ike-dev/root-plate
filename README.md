@@ -47,7 +47,7 @@ docker compose up -d db      # Postgres 17 on localhost:5432 (docker-compose.yml
 npm run db:setup             # builds every table, then adds sample data
 ```
 
-Or use a Supabase project: put its two connection strings in `.env.local` (`.env.example` says which is which).
+Or use a Supabase project: put its two connection strings in `.env.local` (`.env.example` says which is which) and run `npm run db:migrate` alone (the seed only works on a database on this machine). Any database that isn't on this machine is reached over TLS (`sslmode=require` is added unless the URL sets its own).
 
 | Command               | What it does                                                                                                                                                                                       |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -6,7 +6,7 @@ import { generateDrizzleJson, generateMigration } from "drizzle-kit/api";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PLANS, PROVIDERS } from "@/lib/billing";
+import { PLANS, PROVIDERS, PURCHASES } from "@/lib/billing";
 import * as schema from "@/db/schema";
 import { SAMPLE_EMAIL, seed } from "@/db/seed";
 
@@ -106,7 +106,59 @@ describe("database migrations", () => {
     expect(await db.select().from(schema.corrections)).toHaveLength(2);
   });
 
-  it("uses billing.ts's plans and providers", () => {
+  it("never grants a pack or expires a grant twice, however often it's retried", async () => {
+    const [user] = await db
+      .insert(schema.users)
+      .values({ email: "ledger@example.com" })
+      .returning();
+    const [payment] = await db
+      .insert(schema.payments)
+      .values({
+        userId: user.id,
+        provider: "stripe",
+        providerPaymentId: "pi_2",
+        kind: "pack",
+        amount: 299,
+      })
+      .returning();
+    const pack = {
+      userId: user.id,
+      delta: 20,
+      reason: "pack_purchase" as const,
+      paymentId: payment.id,
+    };
+    await db.insert(schema.creditLedger).values(pack);
+    await expect(db.insert(schema.creditLedger).values(pack)).rejects.toThrow();
+
+    const [grant] = await db
+      .insert(schema.creditLedger)
+      .values({ userId: user.id, delta: 5, reason: "monthly_grant", expiresAt: new Date() })
+      .returning();
+    const expiry = { userId: user.id, delta: -2, reason: "expiry" as const, grantId: grant.id };
+    await db.insert(schema.creditLedger).values(expiry);
+    await expect(db.insert(schema.creditLedger).values(expiry)).rejects.toThrow();
+  });
+
+  it("stores the AI's numbers as they come, fractions too", async () => {
+    const [user] = await db.insert(schema.users).values({ email: "real@example.com" }).returning();
+    const [meal] = await db
+      .insert(schema.meals)
+      .values({
+        userId: user.id,
+        analysis: { notFood: false } as schema.Meal["analysis"],
+        name: "Soup",
+        caloriesLow: 312.5,
+        caloriesHigh: 410,
+        healthScore: 7.5,
+      })
+      .returning();
+    expect([meal.caloriesLow, meal.healthScore]).toEqual([312.5, 7.5]);
+  });
+
+  it("uses billing.ts's plans, periods and providers", () => {
+    const periods = new Set(Object.values(PURCHASES).flat());
+    periods.delete("pack");
+    expect([...schema.billingPeriod.enumValues].sort()).toEqual([...periods].sort());
     expect([...schema.planId.enumValues].sort()).toEqual(Object.keys(PLANS).sort());
     expect([...schema.paymentProvider.enumValues].sort()).toEqual(
       [...new Set(Object.values(PROVIDERS))].sort(),
