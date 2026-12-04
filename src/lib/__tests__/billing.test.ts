@@ -5,6 +5,7 @@ import {
   CRYPTO_CURRENCIES,
   PAYMENT_METHODS,
   PAYPAL_READY,
+  PAYPAL_RECURRING_READY,
   PLANS,
   PROVIDERS,
   PURCHASES,
@@ -87,6 +88,8 @@ describe("billing configuration", () => {
   it("offers PayPal only once it's ready", () => {
     expect(PAYMENT_METHODS).toContain("card");
     expect(PAYMENT_METHODS.includes("paypal")).toBe(PAYPAL_READY);
+    // Recurring PayPal does nothing without PayPal itself: switch both on together.
+    if (PAYPAL_RECURRING_READY) expect(PAYPAL_READY).toBe(true);
     for (const m of PAYMENT_METHODS) expect(PROVIDERS[m]).toBeTruthy();
   });
 

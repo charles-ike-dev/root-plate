@@ -57,7 +57,7 @@ export const PURCHASES: Readonly<Record<PaymentMethod, readonly Purchase[]>> = f
 /** Whether a plan paid this way renews by itself (crypto doesn't: see PURCHASES). */
 export const RENEWS: Readonly<Record<PaymentMethod, boolean>> = frozen({
   card: true,
-  paypal: true,
+  paypal: PAYPAL_RECURRING_READY,
   crypto: false,
 });
 
