@@ -1,7 +1,9 @@
 import { sendCorrections } from "@/lib/api-client";
 import { correctionNoteFor, fixKey } from "@/lib/flow";
 import { dispatchFlow, getFlow } from "@/lib/flow-store";
-import { cleanFoodName, type FixResult, type NameFix } from "@/lib/schema";
+// From text-clean, not schema: schema loads Zod, which the browser mustn't (its CSP).
+import { cleanFoodName } from "@/lib/text-clean";
+import type { FixResult, NameFix } from "@/lib/schema";
 
 /**
  * Fixes being saved now, by meal and fix, so a retry for the same meal waits for the
