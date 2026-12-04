@@ -25,7 +25,8 @@ export async function photoForUpload(file: File): Promise<File | string> {
  * browser can't open it.
  */
 export async function resizeImage(file: File, maxSide = 1568): Promise<File> {
-  const bitmap = await createImageBitmap(file);
+  // Upright as shot (the EXIF orientation applied), whatever the browser's default.
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
@@ -36,7 +37,8 @@ export async function resizeImage(file: File, maxSide = 1568): Promise<File> {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.85));
-  if (!blob) return file;
+  // Never the original instead: it would go up with its metadata, maybe sideways.
+  if (!blob) throw new Error("The photo couldn't be redrawn.");
   return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", {
     type: "image/jpeg",
   });

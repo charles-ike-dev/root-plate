@@ -95,11 +95,11 @@ const DATA_RULE =
 // The tag name and a > right after it; any other < or > is turned into words below.
 const BLOCK_TAG = /<\s*\/?\s*(meal_description|user_confirmed_names|past_corrections)\b(?:\s*>)?/gi;
 
-// Angle brackets and their lookalikes: < ＜ ﹤ ‹ « 〈 〈 《 ⟨ ⟪ ❬ ❮, the same closing, and HTML entities.
-const OPENING =
-  /[<\uff1c\ufe64\u2039\u00ab\u2329\u3008\u300a\u27e8\u27ea\u276c\u276e]|&lt;?|&#0*60;?|&#x0*3c;?/gi;
-const CLOSING =
-  /[>\uff1e\ufe65\u203a\u00bb\u232a\u3009\u300b\u27e9\u27eb\u276d\u276f]|&gt;?|&#0*62;?|&#x0*3e;?/gi;
+// Brackets of every kind, by Unicode class (opening and closing punctuation, Ps and Pe:
+// ( [ { « 〈 《 ⟨ ⦉ ...), plus the arrowhead letters and signs that look like < and >
+// (˂ ˃ ᐸ ᐳ ‹ › ⧼ ⧽) and HTML entities. Each becomes a plain parenthesis.
+const OPENING = /(?!\()[\p{Ps}\u02c2\u1438\u2039\u00ab\u29fc]|&lt;?|&#0*60;?|&#x0*3c;?/giu;
+const CLOSING = /(?!\))[\p{Pe}\u02c3\u1433\u203a\u00bb\u29fd]|&gt;?|&#0*62;?|&#x0*3e;?/giu;
 
 /**
  * People's text for a prompt block: hidden characters removed first (so none can split a
@@ -114,8 +114,8 @@ export function asData(s: string): string {
   // parenthesis), so no near-spelling can read as a tag.
   // A plain < or > (and their entities) said in words, so "< 1 tbsp oil" keeps its meaning.
   return s
-    .replace(/<|\uff1c|&lt;?|&#0*60;?|&#x0*3c;?/gi, " less than ")
-    .replace(/>|\uff1e|&gt;?|&#0*62;?|&#x0*3e;?/gi, " more than ")
+    .replace(/[<\uff1c\ufe64]|&lt;?|&#0*60;?|&#x0*3c;?/gi, " less than ")
+    .replace(/[>\uff1e\ufe65]|&gt;?|&#0*62;?|&#x0*3e;?/gi, " more than ")
     .replace(OPENING, "(")
     .replace(CLOSING, ")")
     .replace(/ {2,}/g, " ");

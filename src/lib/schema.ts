@@ -121,12 +121,12 @@ const cutTo = (max: number, s: string) => Array.from(s).slice(0, max).join("");
 export const NameFixSchema = z.object({
   original: z
     .string()
-    .max(500)
+    .max(5000)
     .transform((s) => cleanFoodName(s, 120))
     .pipe(z.string().min(1)),
   corrected: z
     .string()
-    .max(500)
+    .max(5000)
     .transform((s) => cleanFoodName(s))
     .pipe(z.string().min(1)),
 });

@@ -18,7 +18,7 @@ const MAX_TEXT = 2000;
 const cutText = (s: string) => Array.from(s).slice(0, MAX_TEXT).join("");
 
 /** A well-formed fix (two strings), whatever its names clean to. */
-const RawFix = z.object({ original: z.string().max(500), corrected: z.string().max(500) });
+const RawFix = z.object({ original: z.string().max(5000), corrected: z.string().max(5000) });
 
 /**
  * Full analysis. `text` is the meal description the user confirmed,

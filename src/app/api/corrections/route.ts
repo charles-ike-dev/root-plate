@@ -26,7 +26,7 @@ export async function GET(req: Request) {
 }
 
 /** A fix as sent; its names are cleaned one by one (NameFixSchema), so one bad name never costs the others. */
-const RawFix = z.object({ original: z.string().max(500), corrected: z.string().max(500) });
+const RawFix = z.object({ original: z.string().max(5000), corrected: z.string().max(5000) });
 
 const PostBody = z.object({
   fixes: z.array(RawFix).min(1).max(20),
