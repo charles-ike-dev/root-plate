@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isLocalDatabase, withTls } from "@/db/url";
+import { describeDatabase, isLocalDatabase, withTls } from "@/db/url";
 
 describe("database URLs", () => {
   const supabase = "postgres://user:pw@aws-0-eu-west-2.pooler.supabase.com:6543/postgres";
@@ -66,6 +66,18 @@ describe("database URLs", () => {
     expect(withTls("postgres://u:p@h1:5432,h2:5432/db?x=1")).toBe(
       "postgres://u:p@h1:5432,h2:5432/db?x=1&sslmode=require",
     );
+  });
+
+  it("names a database by user, host and name, never the password", () => {
+    const a = "postgres://postgres.projA:se@cret@aws-0-eu-west-2.pooler.supabase.com:6543/postgres";
+    const b = "postgres://postgres.projB:other@aws-0-eu-west-2.pooler.supabase.com:6543/postgres";
+    expect(describeDatabase(a)).toBe(
+      "the database postgres.projA@aws-0-eu-west-2.pooler.supabase.com:6543/postgres",
+    );
+    expect(describeDatabase(a)).not.toContain("cret");
+    expect(describeDatabase(a)).not.toBe(describeDatabase(b)); // two projects, one pooler
+    // One folder, however it's written.
+    expect(describeDatabase("pglite:data/pglite")).toBe(describeDatabase("pglite:./data/pglite/"));
   });
 
   it("requires TLS for any database elsewhere, unless the URL says otherwise", () => {

@@ -1,3 +1,5 @@
+import path from "path";
+
 /**
  * Database URL rules shared by the app (index.ts), migrations (drizzle.config.ts) and the
  * seed.
@@ -81,6 +83,27 @@ export function withTls(url: string): string {
     process.env.PGSSL;
   if (!url || chosen || isLocalDatabase(url)) return url;
   return `${url}${url.includes("?") ? "&" : "?"}sslmode=require`;
+}
+
+/**
+ * Which database a URL names, safe to print or keep (never the password): user, host and
+ * database name (Supabase's pooler host is shared by every project in a region, and the
+ * user names the project), or an embedded one by its full folder.
+ */
+export function describeDatabase(url: string): string {
+  if (url.startsWith("pglite:")) {
+    const where = url.slice("pglite:".length);
+    return where === "memory"
+      ? "the embedded database in memory"
+      : `the embedded database at ${path.resolve(where)}`;
+  }
+  const rest = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
+  const at = rest.lastIndexOf("@");
+  const user = at === -1 ? "" : rest.slice(0, at).split(":")[0];
+  const afterAt = rest.slice(at + 1);
+  const host = afterAt.split(/[/?]/)[0];
+  const name = afterAt.includes("/") ? afterAt.slice(afterAt.indexOf("/") + 1).split("?")[0] : "";
+  return `the database ${user ? `${decode(user)}@` : ""}${host}/${decode(name)}`;
 }
 
 /** The URL migrations and the seed use: DIRECT_URL (not the pooler) when set. */

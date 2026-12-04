@@ -45,10 +45,34 @@ export async function listCorrections(): Promise<Correction[]> {
   return rows.map(toCorrection);
 }
 
+/**
+ * A database call that gives up after `ms`: the caller moves on (the call itself may
+ * still finish later). Covers waiting for a free connection, which no timeout inside the
+ * database can.
+ */
+async function within<T>(ms: number, work: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`The database didn't answer in ${ms} ms.`)), ms);
+  });
+  try {
+    return await Promise.race([work(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** How long saving one correction may take, connecting and the lock included. */
+const SAVE_WAIT_MS = 8000;
+
 /** Saves a correction for review. Returns null when the review queue is full. */
-export async function addCorrection(
+export function addCorrection(
   c: Pick<Correction, "original" | "corrected" | "context">,
 ): Promise<Correction | null> {
+  return within(SAVE_WAIT_MS, () => save(c));
+}
+
+async function save(c: Pick<Correction, "original" | "corrected" | "context">) {
   return (await db()).transaction(async (tx) => {
     // A stalled database or a held lock fails in seconds, not whenever the host gives up.
     await tx.execute(sql`set local statement_timeout = '5s'`);
@@ -158,18 +182,7 @@ export async function relevantCorrections(text: string, limit = 25) {
     // Never holds up an analysis for long: past CORRECTIONS_WAIT_MS, connecting included,
     // it goes on without (the server opens the connection at startup, so it's usually
     // ready).
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(new Error(`no answer in ${CORRECTIONS_WAIT_MS} ms`)),
-        CORRECTIONS_WAIT_MS,
-      );
-    });
-    try {
-      return rank(await Promise.race([approvedCorrections(), late]), text, limit);
-    } finally {
-      clearTimeout(timer);
-    }
+    return rank(await within(CORRECTIONS_WAIT_MS, approvedCorrections), text, limit);
   } catch (err) {
     // Read-only use: an unreachable database must not break every analysis.
     // Log it and go on without corrections.

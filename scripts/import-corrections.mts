@@ -10,6 +10,7 @@ import { appendFileSync, existsSync, readFileSync } from "fs";
 import { closeDb, db } from "@/db";
 import { loadEnvFiles } from "@/db/env";
 import { importCorrections } from "@/db/import-corrections";
+import { describeDatabase } from "@/db/url";
 
 loadEnvFiles();
 
@@ -22,12 +23,8 @@ if (!url) {
   );
   process.exit(1);
 }
-// Only the host is ever printed or noted: everything up to the last "@" (as postgres.js
-// reads it) is the user and password, which may contain "@" too.
-const rest = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
-const target = url.startsWith("pglite:")
-  ? `the embedded database (${url})`
-  : `the database at ${rest.slice(rest.lastIndexOf("@") + 1).split(/[/?]/)[0]}`;
+// Named by user, host and database (never the password); embedded ones by full folder.
+const target = describeDatabase(url);
 
 const file = process.argv.find((a, i) => i >= 2 && !a.startsWith("--")) ?? "data/corrections.json";
 // The note lists each database the file went into: once into each (a trial run into the

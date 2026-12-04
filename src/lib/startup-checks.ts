@@ -1,6 +1,8 @@
-import { existsSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import path from "path";
 import { databaseUrl } from "@/db";
+import { describeDatabase } from "@/db/url";
+import { adminKeyProblem } from "./admin";
 
 /**
  * Corrections used to live in data/corrections.json (before ROO-22). One that was never
@@ -8,13 +10,15 @@ import { databaseUrl } from "@/db";
  */
 export function warnUnimportedCorrections() {
   const file = path.join(process.cwd(), "data", "corrections.json");
-  if (!existsSync(file) || existsSync(`${file}.imported`)) return;
+  const note = `${file}.imported`;
+  // Imported into this database (the script notes each one), not only somewhere else.
+  const into = `into ${describeDatabase(databaseUrl())} on `;
+  if (!existsSync(file) || (existsSync(note) && readFileSync(note, "utf8").includes(into))) return;
   console.warn(
-    "[db] data/corrections.json isn't read any more: move its corrections into the " +
-      "database with npm run db:import-corrections (README: Database).",
+    "[db] data/corrections.json isn't read any more, and hasn't been moved into this " +
+      "database: run npm run db:import-corrections (README: Database).",
   );
 }
-import { adminKeyProblem } from "./admin";
 
 /**
  * In production the server refuses to start without a database (corrections live there
