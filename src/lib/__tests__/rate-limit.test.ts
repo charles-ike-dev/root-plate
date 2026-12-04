@@ -1,7 +1,11 @@
+import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { db } from "@/db";
+import { rateLimitHits } from "@/db/schema";
 
-// rate-limit.ts reads its limits from the environment and keeps its counts in a
-// module-level Map, so each test loads a fresh copy after setting the environment.
+// The counts live in this file's own Postgres in memory (vitest.config.mts), emptied
+// before each test. rate-limit.ts reads its limits from the environment, so each test
+// loads a fresh copy after setting it; a fresh copy is also a "restart".
 async function load(env: Record<string, string> = {}) {
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   vi.resetModules();
@@ -13,7 +17,8 @@ const req = (ip = "1.2.3.4") =>
 
 const HOUR = 60 * 60 * 1000;
 
-beforeEach(() => {
+beforeEach(async () => {
+  await (await db()).delete(rateLimitHits);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-06-01T12:00:00Z"));
 });
@@ -23,20 +28,35 @@ afterEach(() => {
 });
 
 describe("per-visitor hourly limit", () => {
-  it("allows up to the limit, then answers 429 with a message", async () => {
+  it("allows up to the limit, then answers 429 with a message and the time it lifts", async () => {
     const { rateLimit } = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "2" });
-    expect(rateLimit(req(), "analyze")).toBeNull();
-    expect(rateLimit(req(), "analyze")).toBeNull();
-    const res = rateLimit(req(), "analyze")!;
+    expect(await rateLimit(req(), "analyze")).toBeNull();
+    expect(await rateLimit(req(), "analyze")).toBeNull();
+    const res = (await rateLimit(req(), "analyze"))!;
     expect(res.status).toBe(429);
-    expect((await res.json()).error).toMatch(/limit/i);
+    const body = await res.json();
+    expect(body.error).toMatch(/limit/i);
+    expect(body.retryAt).toBe("2026-06-01T13:00:00.000Z"); // the oldest hit, an hour on
+  });
+
+  it("holds across a restart and across servers: the counts are in the database", async () => {
+    const first = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "1" });
+    expect(await first.rateLimit(req(), "analyze")).toBeNull();
+    const second = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "1" }); // a fresh server
+    expect((await second.rateLimit(req(), "analyze"))?.status).toBe(429);
   });
 
   it("counts each visitor separately", async () => {
     const { rateLimit } = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "1" });
-    expect(rateLimit(req("1.1.1.1"), "analyze")).toBeNull();
-    expect(rateLimit(req("2.2.2.2"), "analyze")).toBeNull();
-    expect(rateLimit(req("1.1.1.1"), "analyze")?.status).toBe(429);
+    expect(await rateLimit(req("1.1.1.1"), "analyze")).toBeNull();
+    expect(await rateLimit(req("2.2.2.2"), "analyze")).toBeNull();
+    expect((await rateLimit(req("1.1.1.1"), "analyze"))?.status).toBe(429);
+  });
+
+  it("counts a signed-in person by account, wherever they are", async () => {
+    const { rateLimit } = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "1" });
+    expect(await rateLimit(req("1.1.1.1"), "analyze", "user-1")).toBeNull();
+    expect((await rateLimit(req("2.2.2.2"), "analyze", "user-1"))?.status).toBe(429);
   });
 
   it("counts each route separately", async () => {
@@ -44,25 +64,31 @@ describe("per-visitor hourly limit", () => {
       RATE_LIMIT_ANALYZE_PER_HOUR: "1",
       RATE_LIMIT_DESCRIBE_PER_HOUR: "1",
     });
-    expect(rateLimit(req(), "analyze")).toBeNull();
-    expect(rateLimit(req(), "describe")).toBeNull();
+    expect(await rateLimit(req(), "analyze")).toBeNull();
+    expect(await rateLimit(req(), "describe")).toBeNull();
   });
 
   it("sets Retry-After to the seconds until the oldest hit leaves the window", async () => {
     const { rateLimit } = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "1" });
-    rateLimit(req(), "analyze");
+    await rateLimit(req(), "analyze");
     vi.advanceTimersByTime(20 * 60 * 1000);
-    const res = rateLimit(req(), "analyze")!;
+    const res = (await rateLimit(req(), "analyze"))!;
     expect(res.headers.get("Retry-After")).toBe(String(40 * 60));
     expect((await res.json()).error).toContain("40 minutes");
   });
 
   it("allows the visitor again once the hour has passed", async () => {
     const { rateLimit } = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "1" });
-    expect(rateLimit(req(), "analyze")).toBeNull();
-    expect(rateLimit(req(), "analyze")?.status).toBe(429);
+    expect(await rateLimit(req(), "analyze")).toBeNull();
+    expect((await rateLimit(req(), "analyze"))?.status).toBe(429);
     vi.advanceTimersByTime(HOUR);
-    expect(rateLimit(req(), "analyze")).toBeNull();
+    expect(await rateLimit(req(), "analyze")).toBeNull();
+  });
+
+  it("never lets two requests at once both take the last place", async () => {
+    const { rateLimit } = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "3" });
+    const answers = await Promise.all(Array.from({ length: 6 }, () => rateLimit(req(), "analyze")));
+    expect(answers.filter((a) => a === null)).toHaveLength(3);
   });
 
   it("uses the defaults when the environment value is missing or invalid", async () => {
@@ -78,27 +104,27 @@ describe("per-visitor hourly limit", () => {
 describe("daily limit for all AI calls", () => {
   it("blocks every visitor once all AI calls together reach the daily limit", async () => {
     const { rateLimit } = await load({ DAILY_AI_CALL_LIMIT: "3" });
-    expect(rateLimit(req("1.1.1.1"), "describe")).toBeNull();
-    expect(rateLimit(req("2.2.2.2"), "analyze")).toBeNull();
-    expect(rateLimit(req("3.3.3.3"), "describe")).toBeNull();
-    const res = rateLimit(req("4.4.4.4"), "analyze")!;
+    expect(await rateLimit(req("1.1.1.1"), "describe")).toBeNull();
+    expect(await rateLimit(req("2.2.2.2"), "analyze")).toBeNull();
+    expect(await rateLimit(req("3.3.3.3"), "describe")).toBeNull();
+    const res = (await rateLimit(req("4.4.4.4"), "analyze"))!;
     expect(res.status).toBe(429);
     expect((await res.json()).error).toMatch(/busy today/i);
   });
 
   it("does not count corrections, which make no AI call", async () => {
     const { rateLimit } = await load({ DAILY_AI_CALL_LIMIT: "1" });
-    expect(rateLimit(req("1.1.1.1"), "corrections")).toBeNull();
-    expect(rateLimit(req("2.2.2.2"), "corrections")).toBeNull();
-    expect(rateLimit(req("3.3.3.3"), "analyze")).toBeNull();
+    expect(await rateLimit(req("1.1.1.1"), "corrections")).toBeNull();
+    expect(await rateLimit(req("2.2.2.2"), "corrections")).toBeNull();
+    expect(await rateLimit(req("3.3.3.3"), "analyze")).toBeNull();
   });
 
   it("resets after 24 hours", async () => {
     const { rateLimit } = await load({ DAILY_AI_CALL_LIMIT: "1" });
-    expect(rateLimit(req("1.1.1.1"), "analyze")).toBeNull();
-    expect(rateLimit(req("2.2.2.2"), "analyze")?.status).toBe(429);
+    expect(await rateLimit(req("1.1.1.1"), "analyze")).toBeNull();
+    expect((await rateLimit(req("2.2.2.2"), "analyze"))?.status).toBe(429);
     vi.advanceTimersByTime(24 * HOUR);
-    expect(rateLimit(req("3.3.3.3"), "analyze")).toBeNull();
+    expect(await rateLimit(req("3.3.3.3"), "analyze")).toBeNull();
   });
 });
 
@@ -114,19 +140,43 @@ describe("clientId", () => {
   });
 });
 
-describe("memory stays bounded without losing the counts that matter", () => {
-  it("a flood of made-up addresses can't reset the daily AI budget or a lockout", async () => {
-    const { rateLimit, adminLockout, recordAdminFailure, ADMIN_FAILURES_PER_HOUR } = await load({
-      DAILY_AI_CALL_LIMIT: "1",
-    });
-    expect(rateLimit(req("1.1.1.1"), "analyze")).toBeNull();
-    expect(rateLimit(req("2.2.2.2"), "analyze")?.status).toBe(429);
-    for (let i = 0; i < ADMIN_FAILURES_PER_HOUR; i++) recordAdminFailure(req("6.6.6.6"));
-    expect(adminLockout(req("6.6.6.6"))?.status).toBe(429);
+describe("when the database can't be reached", () => {
+  // The table gone stands in for an unreachable database: the limits move to memory.
+  async function withoutDatabase(run: () => Promise<void>) {
+    const d = await db();
+    await d.execute(sql`alter table rate_limit_hits rename to rate_limit_hits_away`);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await run();
+    } finally {
+      await d.execute(sql`alter table rate_limit_hits_away rename to rate_limit_hits`);
+    }
+  }
 
-    // More visitors than the cap keeps: the oldest visitors are dropped, nothing else.
-    for (let i = 0; i < 10_050; i++) rateLimit(req(`10.0.${i >> 8}.${i & 255}`), "corrections");
-    expect(rateLimit(req("3.3.3.3"), "analyze")?.status).toBe(429);
-    expect(adminLockout(req("6.6.6.6"))?.status).toBe(429);
+  it("still holds the limits, in memory", async () => {
+    await withoutDatabase(async () => {
+      const { rateLimit } = await load({ RATE_LIMIT_ANALYZE_PER_HOUR: "1" });
+      expect(await rateLimit(req(), "analyze")).toBeNull();
+      expect((await rateLimit(req(), "analyze"))?.status).toBe(429);
+    });
+  });
+
+  it("keeps memory bounded without losing the daily AI budget or a lockout", async () => {
+    await withoutDatabase(async () => {
+      const { rateLimit, adminLockout, recordAdminFailure, ADMIN_FAILURES_PER_HOUR } = await load({
+        DAILY_AI_CALL_LIMIT: "1",
+      });
+      expect(await rateLimit(req("1.1.1.1"), "analyze")).toBeNull();
+      expect((await rateLimit(req("2.2.2.2"), "analyze"))?.status).toBe(429);
+      for (let i = 0; i < ADMIN_FAILURES_PER_HOUR; i++) await recordAdminFailure(req("6.6.6.6"));
+      expect((await adminLockout(req("6.6.6.6")))?.status).toBe(429);
+
+      // More visitors than the cap keeps: the oldest visitors are dropped, nothing else.
+      for (let i = 0; i < 10_050; i++) {
+        await rateLimit(req(`10.0.${i >> 8}.${i & 255}`), "corrections");
+      }
+      expect((await rateLimit(req("3.3.3.3"), "analyze"))?.status).toBe(429);
+      expect((await adminLockout(req("6.6.6.6")))?.status).toBe(429);
+    });
   });
 });

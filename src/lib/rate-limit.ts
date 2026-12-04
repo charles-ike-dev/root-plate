@@ -1,26 +1,23 @@
+import { and, asc, count, eq, gt, lt, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { limited } from "@/db/limited";
+import { rateLimitHits } from "@/db/schema";
 
 /**
- * In-memory rate limits, so a public URL can't run up the API bill.
- * They live in server memory: they reset on restart, and on serverless hosts each
- * instance counts separately. Phase 2 can move them to the database or Redis.
+ * Rate limits, so a public URL can't run up the API bill (ROO-23 · 14.3). They are
+ * counted in the database (`rate_limit_hits`), so they hold across restarts and across
+ * every server instance. Three kinds:
+ * - per visitor and route, per hour (`<route>:<visitor>`);
+ * - wrong admin keys per address, per hour (`admin-fail:<address>`);
+ * - the app-wide daily AI budget (`ai-daily`).
  *
- * Three separate counts, so a flood in one can't push another out of memory:
- * - visitors: per address and route, capped at MAX_KEYS (expired counts dropped first,
- *   then the least recently used; until addresses can be trusted, ROO-132, a flood of
- *   made-up ones can push out a visitor's count early);
- * - adminFails: wrong admin keys per address, capped the same way (until addresses
- *   can be trusted, ROO-132, a flood of made-up ones can push a lockout out);
- * - dailyAi: the app-wide daily AI budget, never dropped.
+ * If the database can't be reached, the same limits are counted in this server's memory
+ * instead (for MEMORY_ONLY_MS before the database is tried again), so the AI budget is
+ * still guarded. In memory, each kind keeps at most MAX_KEYS keys, the visitors' oldest
+ * dropped first; the daily budget is never dropped.
  */
-type Counts = Map<string, number[]>;
-const visitors: Counts = new Map();
-const adminFails: Counts = new Map();
-const dailyAi: Counts = new Map();
 
 const HOUR = 60 * 60 * 1000;
-/** Most keys each capped count keeps in memory. */
-const MAX_KEYS = 10_000;
 const DAY = 24 * HOUR;
 
 const num = (v: string | undefined, fallback: number) => {
@@ -38,6 +35,9 @@ export const LIMITS = {
 /** All Claude calls from all visitors in 24 hours. */
 const DAILY_AI_LIMIT = num(process.env.DAILY_AI_CALL_LIMIT, 500);
 
+/** Wrong admin keys allowed per address per hour before admin access is refused. */
+export const ADMIN_FAILURES_PER_HOUR = 10;
+
 /**
  * The count for a request with no address. `next start` fills x-forwarded-for from the
  * connection when it's missing, so only a request that sent an empty one lands here.
@@ -49,22 +49,77 @@ export function clientId(req: Request): string {
   return forwarded || req.headers.get("x-real-ip") || UNKNOWN;
 }
 
-/** The hits of `key` still inside the window. */
-function recentHits(counts: Counts, key: string, windowMs: number, now = Date.now()) {
-  return (counts.get(key) ?? []).filter((t) => now - t < windowMs);
+type Result = { ok: boolean; retryAfter: number };
+
+// --- in the database ------------------------------------------------------------------
+
+/**
+ * Counts the hits of `key` in the window and, when it's under `limit` (and `record`),
+ * adds this one. One key at a time (an advisory lock), so two requests at once can't
+ * both take the last place. `retryAfter` is when the oldest hit leaves the window.
+ */
+function dbTake(key: string, limit: number, windowMs: number, record: boolean): Promise<Result> {
+  const now = new Date(); // the app's clock, as everything else here
+  const since = new Date(now.getTime() - windowMs);
+  return limited(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`rate:${key}`}))`);
+    const inWindow = and(eq(rateLimitHits.key, key), gt(rateLimitHits.at, since));
+    const [{ hits }] = await tx.select({ hits: count() }).from(rateLimitHits).where(inWindow);
+    if (hits < limit) {
+      if (record) await tx.insert(rateLimitHits).values({ key, at: now });
+      return { ok: true, retryAfter: 0 };
+    }
+    const [oldest] = await tx
+      .select({ at: rateLimitHits.at })
+      .from(rateLimitHits)
+      .where(inWindow)
+      .orderBy(asc(rateLimitHits.at))
+      .limit(1);
+    return {
+      ok: false,
+      retryAfter: Math.ceil((oldest.at.getTime() + windowMs - now.getTime()) / 1000),
+    };
+  });
 }
 
-/** Records a hit and returns whether it is within `limit` hits per `windowMs`. */
-function take(
+let lastPrune = 0;
+
+/** Deletes hits older than a day (no limit looks further back), at most once an hour. */
+function pruneSoon() {
+  if (Date.now() - lastPrune < HOUR) return;
+  lastPrune = Date.now();
+  const before = new Date(Date.now() - DAY);
+  limited((tx) => tx.delete(rateLimitHits).where(lt(rateLimitHits.at, before))).catch(() => {
+    lastPrune = 0; // tried again next time
+  });
+}
+
+// --- in memory, when the database can't be reached ------------------------------------
+
+type Counts = Map<string, number[]>;
+const visitors: Counts = new Map();
+const adminFails: Counts = new Map();
+const dailyAi: Counts = new Map();
+
+/** Most keys each capped count keeps in memory. */
+const MAX_KEYS = 10_000;
+
+/** After a database error, memory alone is used this long before trying it again. */
+const MEMORY_ONLY_MS = 30_000;
+let memoryUntil = 0;
+let warned = false;
+
+function memoryTake(
   counts: Counts,
   key: string,
   limit: number,
   windowMs: number,
-): { ok: boolean; retryAfter: number } {
+  record: boolean,
+): Result {
   const now = Date.now();
-  const recent = recentHits(counts, key, windowMs, now);
+  const recent = (counts.get(key) ?? []).filter((t) => now - t < windowMs);
   const ok = recent.length < limit;
-  if (ok) recent.push(now);
+  if (ok && record) recent.push(now);
   // Delete then set: the key moves to the end, so the Map's order is least recently
   // used first, and the cap below drops what hasn't been seen for longest.
   counts.delete(key);
@@ -84,15 +139,43 @@ function take(
     : { ok, retryAfter: Math.ceil((recent[0] + windowMs - now) / 1000) };
 }
 
+/** Counts in the database, or in memory while it can't be reached. */
+async function take(
+  counts: Counts,
+  key: string,
+  limit: number,
+  windowMs: number,
+  record = true,
+): Promise<Result> {
+  if (Date.now() >= memoryUntil) {
+    try {
+      const result = await dbTake(key, limit, windowMs, record);
+      pruneSoon();
+      return result;
+    } catch (err) {
+      memoryUntil = Date.now() + MEMORY_ONLY_MS;
+      if (!warned) {
+        warned = true;
+        console.error("[rate-limit] Database unavailable; counting in memory for now.", err);
+      }
+    }
+  }
+  return memoryTake(counts, key, limit, windowMs, record);
+}
+
+// --- answers ---------------------------------------------------------------------------
+
+/**
+ * A 429 with the wait in seconds (Retry-After) and the time the limit lifts (`retryAt`),
+ * so a screen can say "Ready again at 6:02 pm".
+ */
 function tooMany(message: string, retryAfter: number) {
+  const retryAt = new Date(Date.now() + retryAfter * 1000).toISOString();
   return NextResponse.json(
-    { error: message },
+    { error: message, retryAt },
     { status: 429, headers: { "Retry-After": String(retryAfter) } },
   );
 }
-
-/** Wrong admin keys allowed per address per hour before admin access is refused. */
-export const ADMIN_FAILURES_PER_HOUR = 10;
 
 function adminLocked(retryAfter: number) {
   // The right key still works at once, so the message doesn't tell the admin to wait.
@@ -103,25 +186,29 @@ function adminLocked(retryAfter: number) {
 }
 
 /** A 429 when this address has had ADMIN_FAILURES_PER_HOUR wrong keys in the last hour. */
-export function adminLockout(req: Request): NextResponse | null {
+export async function adminLockout(req: Request): Promise<NextResponse | null> {
   const id = clientId(req);
-  const now = Date.now();
-  const recent = recentHits(adminFails, id, HOUR, now);
-  if (recent.length < ADMIN_FAILURES_PER_HOUR) return null;
-  return adminLocked(Math.ceil((recent[0] + HOUR - now) / 1000));
+  const result = await take(adminFails, `admin-fail:${id}`, ADMIN_FAILURES_PER_HOUR, HOUR, false);
+  return result.ok ? null : adminLocked(result.retryAfter);
 }
 
 /** Records a wrong admin key (after the hour's allowance, adminLockout refuses). */
-export function recordAdminFailure(req: Request) {
-  take(adminFails, clientId(req), ADMIN_FAILURES_PER_HOUR, HOUR);
+export async function recordAdminFailure(req: Request): Promise<void> {
+  await take(adminFails, `admin-fail:${clientId(req)}`, ADMIN_FAILURES_PER_HOUR, HOUR);
 }
 
 /**
  * Returns a 429 response when the visitor (or the whole app, for AI calls) is over
- * its limit, or null when the request may go ahead.
+ * its limit, or null when the request may go ahead. `account` counts a signed-in person
+ * by their account instead of their address (sign-in, ROO-65, passes it).
  */
-export function rateLimit(req: Request, route: keyof typeof LIMITS): NextResponse | null {
-  const visitor = take(visitors, `${route}:${clientId(req)}`, LIMITS[route], HOUR);
+export async function rateLimit(
+  req: Request,
+  route: keyof typeof LIMITS,
+  account?: string,
+): Promise<NextResponse | null> {
+  const who = account ? `account:${account}` : clientId(req);
+  const visitor = await take(visitors, `${route}:${who}`, LIMITS[route], HOUR);
   if (!visitor.ok) {
     const minutes = Math.max(1, Math.ceil(visitor.retryAfter / 60));
     return tooMany(
@@ -130,7 +217,7 @@ export function rateLimit(req: Request, route: keyof typeof LIMITS): NextRespons
     );
   }
   if (route !== "corrections") {
-    const daily = take(dailyAi, "ai", DAILY_AI_LIMIT, DAY);
+    const daily = await take(dailyAi, "ai-daily", DAILY_AI_LIMIT, DAY);
     if (!daily.ok) {
       return tooMany("The app is very busy today. Please try again tomorrow.", daily.retryAfter);
     }

@@ -1,5 +1,12 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { db } from "@/db";
+import { rateLimitHits } from "@/db/schema";
 import { adminOnly, isAdmin } from "@/lib/admin";
+
+// Wrong-key counts live in this file's database (vitest.config.mts): empty for each test.
+beforeEach(async () => {
+  await (await db()).delete(rateLimitHits);
+});
 
 const req = (token?: string) =>
   new Request("http://test/api/corrections", {
@@ -44,10 +51,10 @@ describe("isAdmin without ADMIN_TOKEN", () => {
 describe("adminOnly", () => {
   it("returns a 401 for non-admins and null for admins", async () => {
     vi.stubEnv("ADMIN_TOKEN", "secret-key-long-enough-for-the-rule!");
-    const denied = adminOnly(req("nope"))!;
+    const denied = (await adminOnly(req("nope")))!;
     expect(denied.status).toBe(401);
     expect((await denied.json()).error).toBe("Admin key required.");
-    expect(adminOnly(req("secret-key-long-enough-for-the-rule!"))).toBeNull();
+    expect(await adminOnly(req("secret-key-long-enough-for-the-rule!"))).toBeNull();
   });
 });
 
@@ -86,30 +93,31 @@ describe("wrong admin keys", () => {
     vi.resetModules();
     vi.stubEnv("ADMIN_TOKEN", KEY);
     const { adminOnly } = await import("@/lib/admin");
-    for (let i = 0; i < 10; i++) expect(adminOnly(from("9.9.9.9", "guess"))!.status).toBe(401);
-    const blocked = adminOnly(from("9.9.9.9", "guess"))!;
+    for (let i = 0; i < 10; i++)
+      expect((await adminOnly(from("9.9.9.9", "guess")))!.status).toBe(401);
+    const blocked = (await adminOnly(from("9.9.9.9", "guess")))!;
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("Retry-After")).toMatch(/^[0-9]+$/);
     // Nobody can lock the admin out (the address can be faked until ROO-132).
-    expect(adminOnly(from("9.9.9.9", KEY))).toBeNull();
+    expect(await adminOnly(from("9.9.9.9", KEY))).toBeNull();
     // Another address isn't affected.
-    expect(adminOnly(from("8.8.8.8", "guess"))!.status).toBe(401);
+    expect((await adminOnly(from("8.8.8.8", "guess")))!.status).toBe(401);
   });
 
   it("don't count a missing key (the page asking for one), and unlock after the hour", async () => {
     vi.resetModules();
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["Date"] });
     vi.stubEnv("ADMIN_TOKEN", KEY);
     const { adminOnly } = await import("@/lib/admin");
     const noKey = new Request("http://test/api/corrections", {
       headers: { "x-forwarded-for": "7.7.7.7" },
     });
-    for (let i = 0; i < 20; i++) expect(adminOnly(noKey)!.status).toBe(401);
-    expect(adminOnly(from("7.7.7.7", KEY))).toBeNull();
-    for (let i = 0; i < 10; i++) adminOnly(from("7.7.7.7", "guess"));
-    expect(adminOnly(from("7.7.7.7", "guess"))!.status).toBe(429);
+    for (let i = 0; i < 20; i++) expect((await adminOnly(noKey))!.status).toBe(401);
+    expect(await adminOnly(from("7.7.7.7", KEY))).toBeNull();
+    for (let i = 0; i < 10; i++) await adminOnly(from("7.7.7.7", "guess"));
+    expect((await adminOnly(from("7.7.7.7", "guess")))!.status).toBe(429);
     vi.advanceTimersByTime(60 * 60 * 1000 + 1000);
-    expect(adminOnly(from("7.7.7.7", "guess"))!.status).toBe(401);
+    expect((await adminOnly(from("7.7.7.7", "guess")))!.status).toBe(401);
   });
 });
 
@@ -120,7 +128,7 @@ describe("a server key that is too short", () => {
     const { adminOnly } = await import("@/lib/admin");
     vi.spyOn(console, "error").mockImplementation(() => {});
     const req = new Request("http://test", { headers: { "x-admin-token": "too-short" } });
-    for (let i = 0; i < 12; i++) expect(adminOnly(req)!.status).toBe(503);
+    for (let i = 0; i < 12; i++) expect((await adminOnly(req))!.status).toBe(503);
   });
 });
 
@@ -134,8 +142,8 @@ describe("a request with no address", () => {
       new Request("http://test/api/corrections", {
         headers: { "x-admin-token": token, "x-forwarded-for": "" },
       });
-    for (let i = 0; i < 10; i++) expect(adminOnly(noAddress("guess"))!.status).toBe(401);
-    expect(adminOnly(noAddress("guess"))!.status).toBe(429);
+    for (let i = 0; i < 10; i++) expect((await adminOnly(noAddress("guess")))!.status).toBe(401);
+    expect((await adminOnly(noAddress("guess")))!.status).toBe(429);
   });
 });
 

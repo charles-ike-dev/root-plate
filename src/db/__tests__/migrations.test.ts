@@ -33,6 +33,7 @@ describe("database migrations", () => {
       "credit_ledger",
       "meals",
       "payments",
+      "rate_limit_hits",
       "share_links",
       "subscriptions",
       "users",
@@ -60,7 +61,7 @@ describe("database migrations", () => {
     const snapshot = JSON.parse(readFileSync(`drizzle/meta/${last}_snapshot.json`, "utf8"));
     const pending = await generateMigration(snapshot, generateDrizzleJson({ ...schema }));
     expect(pending, "Run npm run db:generate and commit drizzle/").toEqual([]);
-    expect(Object.values(schema).filter((v) => is(v, PgTable))).toHaveLength(7);
+    expect(Object.values(schema).filter((v) => is(v, PgTable))).toHaveLength(8);
   });
 
   it("deletes a person's meals with the account, and keeps their payments", async () => {

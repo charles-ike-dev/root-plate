@@ -8,7 +8,7 @@ import { mealUsage, readUsage, summarizeUsage } from "@/lib/ai-usage";
  * step. `?meal=<id>` returns one meal's calls and total instead.
  */
 export async function GET(req: Request) {
-  const denied = adminOnly(req);
+  const denied = await adminOnly(req);
   if (denied) return denied;
   try {
     const records = await readUsage();

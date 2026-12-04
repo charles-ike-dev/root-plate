@@ -158,7 +158,7 @@ Every AI call is recorded with its tokens and cost: one line in `data/ai-usage/<
 
 ## Abuse protection
 
-Each visitor is limited per hour, and all visitors together are limited per day (see the environment variables above). The counts are kept in server memory, so they reset on restart and are counted per instance on serverless hosts.
+Each visitor is limited per hour, and all visitors together are limited per day (see the environment variables above). The counts are kept in the database, so they hold across restarts and across every server instance; if the database can't be reached, they're counted in the server's memory until it's back. A refused request gets a 429 with `Retry-After` and `retryAt`, the time the limit lifts.
 
 ## Deploying
 

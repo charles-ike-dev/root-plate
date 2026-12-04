@@ -1,13 +1,12 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/db";
+import { isConnectionError, isTimeoutError } from "@/db/limited";
 import { corrections } from "@/db/schema";
 import {
   addCorrection,
   deleteCorrection,
   listCorrections,
-  isConnectionError,
-  isTimeoutError,
   MAX_PENDING,
   relevantCorrections,
   setCorrectionStatus,

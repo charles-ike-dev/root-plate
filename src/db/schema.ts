@@ -257,3 +257,19 @@ export const subscriptions = pgTable(
     index("subscriptions_user").on(t.userId),
   ],
 ).enableRLS();
+
+/**
+ * Rate limits (ROO-23 · 14.3): one row per counted request, so a limit is a count over
+ * the last hour or day, the same on every server and across restarts. `key` is the limit
+ * and who it counts ("analyze:<address>", "admin-fail:<address>", "ai-daily"). Rows a
+ * day old are deleted (lib/rate-limit.ts).
+ */
+export const rateLimitHits = pgTable(
+  "rate_limit_hits",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    key: text("key").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("rate_limit_hits_key_at").on(t.key, t.at), index("rate_limit_hits_at").on(t.at)],
+).enableRLS();
