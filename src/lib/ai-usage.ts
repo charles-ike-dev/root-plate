@@ -1,16 +1,19 @@
-import { appendFile, mkdir, readdir, readFile, rm } from "fs/promises";
 import { createHash, randomBytes } from "crypto";
+import { promises as fs } from "fs";
 import path from "path";
+import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
+import { after } from "next/server";
+import { isConnectionError, isTimeoutError, limited } from "@/db/limited";
+import { aiUsage } from "@/db/schema";
 import type { AiStep } from "./ai-models";
 
 /**
  * Token usage and cost of every AI call (ROO-124 · 31), so the cost of one analysis
  * (a meal: its photo look and its analyses) can be looked up and averaged.
  *
- * Each call is one line in data/ai-usage/<UTC date>.jsonl (kept USAGE_KEEP_DAYS) and one
- * "[ai]" line in the server log.
- * Like the corrections file, this is local disk, which serverless hosts don't keep:
- * the log line is the copy that survives there (phase 2 moves this to the database).
+ * Each call is one row in the database's ai_usage table (kept USAGE_KEEP_DAYS; ROO-9
+ * moved it there from local files, which serverless hosts don't keep) and one "[ai]"
+ * line in the server log.
  */
 
 /** US dollars per million tokens, first-party Claude API rates (5-minute cache writes). */
@@ -161,98 +164,250 @@ export function attemptsOf(response: Billed, requested = response.model) {
 
 // Visitor keys are hashed with a salt that lives only as long as the server, so the
 // log never holds an address, nor anything that leads back to one later.
-const SALT = randomBytes(16).toString("hex");
+// On globalThis, with the rest of this file's state below: every route's bundle has its
+// own copy of this module, and they must share one salt, queue, pause and prune clock.
+type UsageState = {
+  salt: string;
+  warned: Set<string>;
+  lastPruned: number;
+  savesUnderWay: number;
+  waitingSaves: (() => void)[];
+  savePausedUntil: number;
+  inFlight: Set<Promise<void>>;
+};
+const g = globalThis as { __rootplateAiUsage?: UsageState };
+// Fields missing from a copy left by an earlier version (a dev server reload) are filled in.
+const S: UsageState = (g.__rootplateAiUsage = {
+  salt: randomBytes(16).toString("hex"),
+  warned: new Set(),
+  lastPruned: 0,
+  savesUnderWay: 0,
+  waitingSaves: [],
+  savePausedUntil: 0,
+  inFlight: new Set(),
+  ...g.__rootplateAiUsage,
+});
 
 /** A short key that groups one visitor's calls while the server runs. */
 export const visitorKey = (address: string) =>
   createHash("sha256")
-    .update(SALT + address)
+    .update(S.salt + address)
     .digest("hex")
     .slice(0, 16);
 
-/** One file per UTC day (data/ai-usage/2026-12-04.jsonl), so old days go whole. */
-const usageDir = () => path.join(process.cwd(), "data", "ai-usage");
-const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
-
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
-// Each warning once per server: a host without a writable disk, or a model with no
-// price, would otherwise repeat it on every call.
-const warned = new Set<string>();
+// Each warning once per server: a database that's down, or a model with no price,
+// would otherwise repeat it on every call.
 function warnOnce(key: string, ...message: unknown[]) {
-  if (warned.has(key)) return;
-  warned.add(key);
+  if (S.warned.has(key)) return;
+  S.warned.add(key);
   console.error(...message);
 }
 
 /** How long a call's record is kept (the privacy policy promises this: src/content/legal). */
 export const USAGE_KEEP_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
-let lastPruned = 0;
 
-const missing = (err: unknown) => (err as NodeJS.ErrnoException).code === "ENOENT";
+/** When the records kept start: anything older is deleted, and never reported. */
+const keptSince = () => new Date(Date.now() - USAGE_KEEP_DAYS * DAY_MS);
 
-/** The day files in a folder, oldest first. */
-async function dayFiles(dir: string): Promise<{ day: string; file: string }[]> {
-  let names: string[];
-  try {
-    names = await readdir(dir);
-  } catch (err) {
-    if (missing(err)) return [];
-    throw err;
-  }
-  return names
-    .flatMap((name) => {
-      const day = name.match(DAY_FILE)?.[1];
-      return day ? [{ day, file: path.join(dir, name) }] : [];
-    })
-    .sort((a, b) => a.day.localeCompare(b.day));
-}
+/** Rows deleted per statement, so a long backlog never meets the statement time limit. */
+const PRUNE_BATCH = 5000;
 
 /**
- * The first day still kept: a day is deleted once all of it is USAGE_KEEP_DAYS old, so
- * every record is kept at least that long (and gone within a day or two after).
- */
-const firstKeptDay = () =>
-  new Date(Date.now() - USAGE_KEEP_DAYS * DAY_MS).toISOString().slice(0, 10);
-
-/**
- * Deletes the days before firstKeptDay, whole: a day is never rewritten, so no record
- * another process is appending can be lost. Also deletes the single data/ai-usage.jsonl
- * from before the day files, which only development machines ever had (no server was
- * deployed with it), so nothing outlives the limit there either.
+ * Deletes the records older than USAGE_KEEP_DAYS, a batch at a time. Also the files that
+ * held them before the database (development machines only): a day file once all of it
+ * is that old, and the single log from before the day files, so nothing outlives the
+ * limit there either. Other files are left alone.
  */
 export async function pruneUsage() {
-  const dir = usageDir();
-  const kept = firstKeptDay();
-  const old = (await dayFiles(dir)).filter((d) => d.day < kept);
-  await Promise.all([
-    deleteSingleLog(path.join(dir, "..", "ai-usage.jsonl")),
-    ...old.map((d) => rm(d.file, { force: true })),
+  const since = keptSince();
+  // Side by side: the old files never depend on the database. A file problem is logged
+  // on its own (once) and doesn't count as a failed prune, which retries the rows.
+  const [rows] = await Promise.allSettled([
+    pruneRows(since),
+    pruneOldFiles(since.toISOString().slice(0, 10)).catch((err: unknown) =>
+      // Each time (at most daily): a file kept past the limit must keep saying so.
+      console.error("[ai] Could not delete old usage files in data/ai-usage:", err),
+    ),
   ]);
+  if (rows.status === "rejected") throw rows.reason;
 }
 
-async function deleteSingleLog(file: string) {
+async function pruneRows(since: Date) {
+  // Until a batch deletes nothing: another instance pruning at once can make a batch
+  // come back short while old rows remain.
+  for (;;) {
+    const gone = await limited((tx) =>
+      tx
+        .delete(aiUsage)
+        .where(
+          inArray(
+            aiUsage.id,
+            tx
+              .select({ id: aiUsage.id })
+              .from(aiUsage)
+              .where(lt(aiUsage.at, since))
+              .limit(PRUNE_BATCH)
+              // Rows another instance is deleting are skipped, never waited for.
+              .for("update", { skipLocked: true }),
+          ),
+        )
+        .returning({ id: aiUsage.id }),
+    );
+    if (!gone.length) return;
+  }
+}
+
+/** A day file from before the database (data/ai-usage/2026-11-01.jsonl). */
+export const OLD_DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
+
+async function pruneOldFiles(firstKeptDay: string) {
+  const data = path.join(process.cwd(), "data");
+  let listError: unknown = null;
+  const days = path.join(data, "ai-usage");
+  const names = await fs.readdir(days).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "ENOENT") return [] as string[]; // no old files: nothing to do
+    listError = err; // still try the single old log below, then report it
+    return [] as string[];
+  });
+  const old = names.filter((n) => (n.match(OLD_DAY_FILE)?.[1] ?? firstKeptDay) < firstKeptDay);
+  const files = [...old.map((n) => path.join(days, n)), path.join(data, "ai-usage.jsonl")];
+  // Every file is tried (one held open by an editor mustn't keep the others).
+  const results = await Promise.allSettled(
+    files.map(async (f) => {
+      await fs.unlink(f);
+      console.info(
+        f.endsWith("ai-usage.jsonl")
+          ? `[ai] Deleted ${f}, the usage log from before one file per day.`
+          : `[ai] Deleted ${f}: older than ${USAGE_KEEP_DAYS} days.`,
+      );
+    }),
+  );
+  const errors = results.flatMap((r) =>
+    r.status === "rejected" && (r.reason as NodeJS.ErrnoException).code !== "ENOENT"
+      ? [r.reason]
+      : [],
+  );
+  if (listError) errors.push(listError);
+  if (errors.length) throw new AggregateError(errors, "Could not delete old usage files");
+}
+
+/** How soon a failed prune is tried again. */
+const RETRY_MS = 60 * 60 * 1000;
+
+/**
+ * Hands background work to `after`, so a serverless function runs until it's done, or
+ * for `waitMs` at most: a database that answers nothing would otherwise keep (and bill)
+ * the function until the platform stops it. Only the waiting is cut short; the work
+ * itself is never raced, so nothing is reported failed that might still commit.
+ */
+function inBackground(work: Promise<void>, waitMs: number, started = Promise.resolve()) {
+  S.inFlight.add(work);
+  void work.finally(() => S.inFlight.delete(work));
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const sleep = (ms: number) => new Promise<void>((done) => timers.push(setTimeout(done, ms)));
+  let begun = false;
+  void started.then(() => (begun = true));
+  // `waitMs` from when the work starts (a queued save waits its turn first), and never
+  // more than MAX_WAIT_MS in all.
+  let over = false;
+  const waited = Promise.race([
+    // No new timer once the wait is over (it would be left running).
+    started.then(() => (over ? undefined : Promise.race([work, sleep(waitMs)]))),
+    sleep(MAX_WAIT_MS).then(() => {
+      if (!begun)
+        warnOnce(
+          "turn",
+          "[ai] after() stopped waiting for usage records still queued for the database; " +
+            "on a serverless host they may be lost (the [ai] log lines have them).",
+        );
+    }),
+  ]).finally(() => {
+    over = true;
+    timers.forEach(clearTimeout);
+  });
   try {
-    await rm(file);
-    console.info(`[ai] Deleted ${file}, the usage log from before one file per day.`);
-  } catch (err) {
-    if (!missing(err)) throw err;
+    after(waited);
+  } catch {
+    // Outside a request (startup's hourly check, a script, a test): it runs all the same.
   }
 }
 
 /**
  * Prunes at most once a day: on a call, the report, and an hourly check from server
  * start (src/instrumentation.ts), so a quiet server deletes on time too. Nobody waits for
- * it. A failure is logged each time (at most daily) and tried again the next day.
+ * it. A failure is logged and tried again within the hour.
  */
 export function pruneSoon() {
-  if (Date.now() - lastPruned < DAY_MS) return;
-  lastPruned = Date.now();
-  pruneUsage().catch((err) => console.error("[ai] Could not delete old usage records:", err));
+  // Not while saving is paused: the database is down or overloaded.
+  if (Date.now() - S.lastPruned < DAY_MS || Date.now() < S.savePausedUntil) return;
+  S.lastPruned = Date.now();
+  inBackground(
+    pruneUsage().catch((err) => {
+      S.lastPruned = Date.now() - DAY_MS + RETRY_MS;
+      console.error("[ai] Could not delete old usage records:", err);
+    }),
+    PRUNE_WAIT_MS,
+  );
 }
 
-/** Records one call. Never throws: a full disk mustn't fail the person's analysis. */
+// Longer than a statement may take (5 s, db/limited.ts) plus getting a connection and
+// committing, so a save that's still working is waited for.
+const SAVE_WAIT_MS = 20_000;
+const PRUNE_WAIT_MS = 30_000;
+/** The longest `after()` waits for any background work, its turn in the queue included. */
+const MAX_WAIT_MS = 60_000;
+
+/**
+ * Saves run at most MAX_SAVES_AT_ONCE at a time; the rest wait their turn. A database
+ * that stops answering (no error, so no pause) can then hold only that many connections,
+ * never the whole pool the rate-limit checks share. Past MAX_WAITING_SAVES waiting, a
+ * record is skipped (its [ai] log line is its copy), logged.
+ */
+const MAX_SAVES_AT_ONCE = 2;
+const MAX_WAITING_SAVES = 100;
+
+/** Runs `save` when a place is free (`done`: whether it ran); false if too many wait. */
+function queueSave(
+  save: () => Promise<void>,
+): { started: Promise<void>; done: Promise<boolean> } | false {
+  if (S.savesUnderWay >= MAX_SAVES_AT_ONCE && S.waitingSaves.length >= MAX_WAITING_SAVES) {
+    return false;
+  }
+  const turn =
+    S.savesUnderWay < MAX_SAVES_AT_ONCE
+      ? Promise.resolve()
+      : new Promise<void>((go) => S.waitingSaves.push(go));
+  if (S.savesUnderWay < MAX_SAVES_AT_ONCE) S.savesUnderWay++;
+  // A save whose turn comes while saving is paused is dropped (its [ai] log line stays).
+  const done = turn.then(() => (Date.now() < S.savePausedUntil ? false : save().then(() => true)));
+  return {
+    started: turn,
+    done: done.finally(() => {
+      const next = S.waitingSaves.shift();
+      if (next)
+        next(); // the place passes straight to the next save
+      else S.savesUnderWay--;
+    }),
+  };
+}
+
+// After a connection error or a timeout, records aren't saved for a while (each is still
+// in its [ai] log line): an unreachable or overloaded database would otherwise hold an
+// insert per analysis, and the connections every request's rate-limit check needs.
+const SAVE_PAUSE_MS = 30_000;
+const pauseSaving = () => {
+  S.savePausedUntil = Date.now() + SAVE_PAUSE_MS;
+  warnOnce(
+    "pause",
+    `[ai] Usage records aren't saved for ${SAVE_PAUSE_MS / 1000} s after a database error; ` +
+      "the [ai] log lines have them, and the cost report will be short by those calls.",
+  );
+};
+
+/** Records one call. Never throws: a database problem mustn't fail the person's analysis. */
 export async function recordUsage(entry: {
   step: AiStep;
   response: Billed;
@@ -292,46 +447,89 @@ export async function recordUsage(entry: {
       ` cost=${record.costUsd === null ? "unknown" : `$${record.costUsd.toFixed(5)}`}` +
       ` meal=${record.mealId ?? "-"} visitor=${record.visitor}`,
   );
-  try {
-    const dir = usageDir();
-    await mkdir(dir, { recursive: true });
-    const day = record.at.slice(0, 10); // the UTC date
-    await appendFile(path.join(dir, `${day}.jsonl`), JSON.stringify(record) + "\n");
-  } catch (err) {
-    warnOnce(
-      "save",
-      "[ai] Could not save usage records (the [ai] log lines still have them):",
-      err,
-    );
+  // Saved in the background: the person's answer never waits for the database (a slow or
+  // unreachable one would hold every analysis). `after` keeps a serverless function
+  // running until the row is written.
+  if (Date.now() < S.savePausedUntil) {
+    pruneSoon();
+    return record; // the [ai] log line above is this record's copy
   }
+  const insert = () =>
+    limited((tx) =>
+      tx.insert(aiUsage).values({
+        at: new Date(record.at),
+        step: record.step,
+        model: record.model,
+        attempts: record.attempts,
+        billedAttempts: billed.length,
+        stopReason: record.stopReason ?? null,
+        mealId: record.mealId,
+        visitor: record.visitor,
+        inputTokens: record.inputTokens,
+        outputTokens: record.outputTokens,
+        maxAttemptOutputTokens: record.maxAttemptOutputTokens ?? 0,
+        cacheWriteTokens: record.cacheWriteTokens,
+        cacheReadTokens: record.cacheReadTokens,
+        costUsd: record.costUsd,
+      }),
+    ).then(() => undefined);
+  const queued = queueSave(insert);
+  if (!queued) {
+    warnOnce(
+      "queue",
+      `[ai] Over ${MAX_WAITING_SAVES} usage records waiting for the database: skipping ` +
+        "some (the [ai] log lines have them; the cost report will be short by those calls).",
+    );
+    pruneSoon();
+    return record;
+  }
+  const saving = queued.done.then(
+    // Saving works again: the next failure or pause is logged again.
+    (saved) => {
+      if (!saved) return; // dropped while paused
+      S.warned.delete("save");
+      S.warned.delete("pause");
+      S.warned.delete("queue");
+      S.warned.delete("turn");
+    },
+    (err: unknown) => {
+      // Unreachable or overloaded: pause, so inserts don't take the connections every
+      // request's rate-limit check needs.
+      if (isConnectionError(err) || isTimeoutError(err)) pauseSaving();
+      warnOnce(
+        "save",
+        "[ai] Could not save usage records (the [ai] log lines still have them):",
+        err,
+      );
+    },
+  );
+  inBackground(saving, SAVE_WAIT_MS, queued.started);
   pruneSoon();
   return record;
 }
 
-/** Every recorded call, oldest first. Lines that can't be read are skipped. */
-export async function readUsage(): Promise<UsageRecord[]> {
+/** Resolves once every save and prune started so far is done (or has failed and been logged). */
+export async function usageSaved(): Promise<void> {
+  await Promise.all(S.inFlight);
+}
+
+/** Every recorded call of the last USAGE_KEEP_DAYS, oldest first (`meal`: one meal's). */
+export async function readUsage(meal?: string): Promise<UsageRecord[]> {
   pruneSoon();
-  // Days past the limit are left out even before the prune gets to them.
-  const kept = firstKeptDay();
-  const days = (await dayFiles(usageDir())).filter((d) => d.day >= kept);
-  const texts = await Promise.all(
-    // A day deleted between the listing and the read has nothing left to report.
-    days.map((d) => readFile(d.file, "utf8").catch((e) => (missing(e) ? "" : Promise.reject(e)))),
+  // Records past the limit are left out even before the prune gets to them.
+  const kept = gte(aiUsage.at, keptSince());
+  const rows = await limited((tx) =>
+    tx
+      .select()
+      .from(aiUsage)
+      .where(meal === undefined ? kept : and(kept, eq(aiUsage.mealId, meal)))
+      .orderBy(asc(aiUsage.at), asc(aiUsage.id)),
   );
-  return texts
-    .join("\n")
-    .split("\n")
-    .flatMap((line) => {
-      if (!line.trim()) return [];
-      try {
-        const record: unknown = JSON.parse(line);
-        // Only records: a stray value (a hand edit, a damaged write) mustn't break the report.
-        const ok = typeof record === "object" && record !== null && "step" in record;
-        return ok ? [record as UsageRecord] : [];
-      } catch {
-        return [];
-      }
-    });
+  return rows.map(({ at, ...r }) => {
+    const { id, ...record } = r;
+    void id; // the row number isn't part of a record
+    return { ...record, at: at.toISOString() };
+  });
 }
 
 // Loops, not Math.max(...list): spreading a long list as arguments overflows the stack.

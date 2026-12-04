@@ -1,8 +1,9 @@
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readdirSync, readFileSync } from "fs";
 import path from "path";
 import { databaseUrl } from "@/db";
 import { describeDatabase } from "@/db/url";
 import { adminKeyProblem } from "./admin";
+import { OLD_DAY_FILE, USAGE_KEEP_DAYS } from "./ai-usage";
 import { photoLinkProblem, photoStorageProblem } from "./photo-storage";
 
 /**
@@ -18,6 +19,29 @@ export function warnUnimportedCorrections() {
   console.warn(
     "[db] data/corrections.json isn't read any more, and hasn't been moved into this " +
       "database: run npm run db:import-corrections (README: Database).",
+  );
+}
+
+/**
+ * AI cost records used to be day files in data/ai-usage (before ROO-9 moved them to the
+ * database). They are no longer read, so the report doesn't count them; each day is
+ * still deleted at USAGE_KEEP_DAYS (ai-usage.ts, which also deletes the older single
+ * data/ai-usage.jsonl at once, logging it). Say so while any day is left.
+ */
+export function warnOldUsageFiles() {
+  let days: string[] = [];
+  try {
+    days = readdirSync(path.join(process.cwd(), "data", "ai-usage")).filter((n) =>
+      OLD_DAY_FILE.test(n),
+    );
+  } catch {
+    // No folder: nothing left.
+  }
+  if (!days.length) return;
+  console.warn(
+    `[ai] data/ai-usage isn't read any more: AI cost records are in the database now, so ` +
+      `the report doesn't count these ${days.length} old days (each is deleted once ` +
+      `${USAGE_KEEP_DAYS} days old). Delete the folder when you no longer need them.`,
   );
 }
 
