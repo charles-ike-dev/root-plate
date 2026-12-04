@@ -117,10 +117,10 @@ function withoutMarkdownBrackets(markdown: string) {
     .replace(/`[^`\n]*`/g, "") // `inline code`
     .replace(/\\[[\]]/g, ""); // an escaped \[ or \]
   const label = (s: string) => s.trim().toLowerCase();
-  // [ref]: https://… "optional title": the target is a URL, mailto:, a path or #anchor,
-  // unlike "[X]: some text" or "[Company name]: TBC".
+  // [ref]: https://… "optional title": the target is a web or mailto: address, a path or
+  // an #anchor, unlike "[X]: some text", "[Company name]: TBC" or "[Office]: London:EC1".
   const definition =
-    /^ {0,3}\[([^\]^][^\]]*)\]:[ \t]*(?:<[^>]*>|[a-z][a-z0-9+.-]*:\S+|[/#.]\S*)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/gim;
+    /^ {0,3}\[([^\]^][^\]]*)\]:[ \t]*(?:<[^>]*>|(?:https?:\/\/|mailto:)\S+|[/#.]\S*)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/gim;
   const defined = new Set([...body.matchAll(definition)].map((m) => label(m[1])));
   // No task-list checkboxes: the texts don't use them, and "- [X] days" is a placeholder.
   return (

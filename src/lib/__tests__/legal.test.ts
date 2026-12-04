@@ -133,6 +133,7 @@ describe("legal texts", () => {
       "[Company name]: registered in England",
       "Registered as [Company name][Company number].",
       "[Company name]: TBC",
+      "[Registered office]: London:EC1",
       "- [X] days to ask for a refund.",
     ]) {
       expect(at("1 May 2027", left), left).toBe(true);
