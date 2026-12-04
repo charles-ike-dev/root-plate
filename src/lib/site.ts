@@ -29,12 +29,29 @@ export const COOKIE_NOTICE_SCRIPT = `try{if(localStorage.getItem(${JSON.stringif
   COOKIE_NOTICE_KEY,
 )})!=="ok")document.documentElement.dataset.cookieNotice="show"}catch(e){document.documentElement.dataset.cookieNotice="show"}`;
 
-/** The privacy policy (path to confirm when ROO-112 builds it). */
+/** The privacy policy. The legal pages' text is in src/content/legal (ROO-112 renders it). */
 export const PRIVACY_LINK = { href: "/privacy", label: "Privacy policy" } as const;
 
-/** The legal pages, for the footer (paths to confirm when ROO-112 builds them). */
+/** The legal pages, for the footer. */
 export const LEGAL_LINKS = [
   PRIVACY_LINK,
   { href: "/terms", label: "Terms" },
-  { href: "/refund-policy", label: "Refund policy" },
+  { href: "/refunds", label: "Refund policy" },
 ] as const;
+
+/*
+ * The design's placeholders, settled in ROO-113 (06) for the owner to confirm. The legal
+ * texts and the FAQ read these, so a change is made here and in src/content/legal.
+ */
+
+/**
+ * The support address for "Contact us" and payment problems. A placeholder until the
+ * owner sets NEXT_PUBLIC_SUPPORT_EMAIL; nothing shows it before the legal pages ship.
+ */
+export const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? "";
+
+/** A guest's photo is never stored on the server: it lives only in their browser. */
+export const GUEST_PHOTOS_STORED = false;
+
+/** Shared result links stop working after this many days (ROO-62 · 45.1). */
+export const SHARE_LINK_DAYS = 30;
