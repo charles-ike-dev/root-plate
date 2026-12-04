@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { checkDatabase } from "@/lib/startup-checks";
+import { checkDatabase, checkPhotoStorage } from "@/lib/startup-checks";
 
 describe("the database check at startup", () => {
   let exit: ReturnType<typeof vi.spyOn>;
@@ -34,5 +34,47 @@ describe("the database check at startup", () => {
       false,
     );
     expect(start({ NODE_ENV: "development", DATABASE_URL: "" })).toBe(false); // data/pglite
+  });
+});
+
+describe("the photo storage check at startup", () => {
+  let exit: ReturnType<typeof vi.spyOn>;
+  let warn: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("ALLOW_EMBEDDED_DATABASE", "");
+    vi.stubEnv("SUPABASE_URL", "");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+  });
+
+  it("stops production without Supabase Storage, unless the browser tests allow it", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    checkPhotoStorage();
+    expect(exit).toHaveBeenCalledWith(1);
+    exit.mockClear();
+    vi.stubEnv("ALLOW_EMBEDDED_DATABASE", "1");
+    checkPhotoStorage();
+    expect(exit).not.toHaveBeenCalled();
+  });
+
+  it("starts with Supabase, and warns when the CSP won't show its links", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
+    vi.stubEnv("SUPABASE_URL", "https://proj.supabase.co");
+    checkPhotoStorage();
+    expect(exit).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    vi.stubEnv("SUPABASE_URL", "https://photos.example.com");
+    checkPhotoStorage();
+    expect(exit).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("Content Security Policy"));
+  });
+
+  it("lets development store photos on this machine", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    checkPhotoStorage();
+    expect(exit).not.toHaveBeenCalled();
   });
 });

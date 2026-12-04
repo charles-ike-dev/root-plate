@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
 import { serverKey } from "@/lib/server-key";
@@ -27,17 +27,14 @@ export type PhotoType = keyof typeof TYPES;
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const ID = new RegExp(`^${UUID}$`);
 /**
- * A stored file's path: meals/<user id>/<meal id>/photo.<ext>, or thumb.jpg (thumbnails
- * are always JPEG, so a photo's thumbnail is found from its path). Nothing else.
+ * A stored file's path: meals/<user id>/<meal id>/<version>/photo.<ext>, or thumb.jpg
+ * next to it (thumbnails are always JPEG, so a photo's thumbnail is found from its path).
+ * Each save writes a new version, so a failed or overlapping save never touches the
+ * files a meal already points to. Nothing else is a photo path.
  */
-const PHOTO_PATH = new RegExp(`^meals/${UUID}/${UUID}/(photo\\.(jpg|png|webp)|thumb\\.jpg)$`);
-
-/** Where a meal's photo is stored. Ids are checked: no path can escape. */
-export function photoPath(userId: string, mealId: string, type: PhotoType) {
-  const p = `${mealFolder(userId, mealId)}photo.${TYPES[type]}`;
-  if (!PHOTO_PATH.test(p)) throw new Error("Not a meal photo path.");
-  return p;
-}
+const PHOTO_PATH = new RegExp(
+  `^meals/${UUID}/${UUID}/[0-9a-f]{32}/(photo\\.(jpg|png|webp)|thumb\\.jpg)$`,
+);
 
 /** A person's folder (meals/<user>/), or one meal's (meals/<user>/<meal>/). */
 function mealFolder(userId: string, mealId?: string) {
@@ -48,30 +45,85 @@ function mealFolder(userId: string, mealId?: string) {
   return mealId === undefined ? `meals/${userId}/` : `meals/${userId}/${mealId}/`;
 }
 
+/** The version folder a stored photo is in (meals/<user>/<meal>/<version>/). */
+const versionFolder = (photoAt: string) => photoAt.slice(0, photoAt.lastIndexOf("/") + 1);
+
 interface Store {
   put(p: string, bytes: Uint8Array, type: PhotoType): Promise<void>;
   signedUrl(p: string, seconds: number): Promise<string>;
-  /** Removes these files (a missing one is no error). */
-  remove(paths: string[]): Promise<void>;
-  /** Removes everything under these folders (meals/<user>/ or meals/<user>/<meal>/). */
+  /** Removes everything under these folders (a person's, a meal's or a version's). */
   removeFolders(folders: string[]): Promise<void>;
 }
 
 // --- Supabase Storage ----------------------------------------------------------------
 
-/** Files listed or deleted per Storage call. */
+/** Files listed or deleted per Storage call, and folders worked on at once. */
 const PAGE = 1000;
+const AT_ONCE = 8;
+
+const supabaseSettings = () => {
+  const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, "");
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  return url && key ? { url, key } : null;
+};
 
 function supabase(): Store | null {
-  const url = process.env.SUPABASE_URL?.replace(/\/+$/, "");
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  const bucket = process.env.SUPABASE_PHOTO_BUCKET || "meal-photos";
+  const settings = supabaseSettings();
+  if (!settings) return null;
+  const { url, key } = settings;
+  const bucket = process.env.SUPABASE_PHOTO_BUCKET?.trim() || "meal-photos";
   const auth = { Authorization: `Bearer ${key}`, apikey: key };
   const call = async (what: string, res: Response) => {
     // The detail goes to the server log only; the response never names the storage.
     if (!res.ok) throw new Error(`Photo storage ${what} failed: ${res.status} ${await res.text()}`);
     return res;
+  };
+  const json = (body: unknown) => ({
+    method: "POST",
+    headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const remove = async (names: string[]) => {
+    // Deleting a name that isn't there is no error.
+    for (let i = 0; i < names.length; i += PAGE) {
+      await call(
+        "delete",
+        await fetch(`${url}/storage/v1/object/${bucket}`, {
+          ...json({ prefixes: names.slice(i, i + PAGE) }),
+          method: "DELETE",
+        }),
+      );
+    }
+  };
+  /** Empties one folder: its files a page at a time, its sub-folders a few at once. */
+  const removeFolder = async (folder: string): Promise<void> => {
+    const subfolders: string[] = [];
+    // Listed by name, so the sub-folders already found come before anything not yet
+    // seen; deleting a page's files shifts what's left, so each page starts just past
+    // those sub-folders (they stay listed until emptied).
+    for (;;) {
+      const listed = await call(
+        "list",
+        await fetch(
+          `${url}/storage/v1/object/list/${bucket}`,
+          json({
+            prefix: folder,
+            limit: PAGE,
+            offset: subfolders.length,
+            sortBy: { column: "name", order: "asc" },
+          }),
+        ),
+      );
+      const entries = (await listed.json()) as { name: string; id: string | null }[];
+      // A file has an id; a sub-folder has none.
+      const files = entries.filter((e) => e.id).map((e) => `${folder}${e.name}`);
+      subfolders.push(...entries.filter((e) => !e.id).map((e) => `${folder}${e.name}/`));
+      await remove(files);
+      if (entries.length < PAGE) break;
+    }
+    for (let i = 0; i < subfolders.length; i += AT_ONCE) {
+      await Promise.all(subfolders.slice(i, i + AT_ONCE).map(removeFolder));
+    }
   };
   return {
     async put(p, bytes, type) {
@@ -79,7 +131,7 @@ function supabase(): Store | null {
         "upload",
         await fetch(`${url}/storage/v1/object/${bucket}/${p}`, {
           method: "POST",
-          headers: { ...auth, "Content-Type": type, "x-upsert": "true" },
+          headers: { ...auth, "Content-Type": type },
           body: new Uint8Array(bytes), // a plain ArrayBuffer-backed copy, as fetch wants
         }),
       );
@@ -87,53 +139,13 @@ function supabase(): Store | null {
     async signedUrl(p, seconds) {
       const res = await call(
         "link",
-        await fetch(`${url}/storage/v1/object/sign/${bucket}/${p}`, {
-          method: "POST",
-          headers: { ...auth, "Content-Type": "application/json" },
-          body: JSON.stringify({ expiresIn: seconds }),
-        }),
+        await fetch(`${url}/storage/v1/object/sign/${bucket}/${p}`, json({ expiresIn: seconds })),
       );
       const { signedURL } = (await res.json()) as { signedURL: string };
       return `${url}/storage/v1${signedURL}`;
     },
-    async remove(paths) {
-      // At most PAGE names per call; deleting a name that isn't there is no error.
-      for (let i = 0; i < paths.length; i += PAGE) {
-        await call(
-          "delete",
-          await fetch(`${url}/storage/v1/object/${bucket}`, {
-            method: "DELETE",
-            headers: { ...auth, "Content-Type": "application/json" },
-            body: JSON.stringify({ prefixes: paths.slice(i, i + PAGE) }),
-          }),
-        );
-      }
-    },
     async removeFolders(folders) {
-      // Storage deletes by name, not folder: list each folder's files, page by page, then
-      // delete them. Sub-folders (a person's meals) are emptied the same way.
-      const names: string[] = [];
-      const subfolders: string[] = [];
-      for (const folder of folders) {
-        for (let offset = 0; ; offset += PAGE) {
-          const listed = await call(
-            "list",
-            await fetch(`${url}/storage/v1/object/list/${bucket}`, {
-              method: "POST",
-              headers: { ...auth, "Content-Type": "application/json" },
-              body: JSON.stringify({ prefix: folder, limit: PAGE, offset }),
-            }),
-          );
-          const entries = (await listed.json()) as { name: string; id: string | null }[];
-          for (const e of entries) {
-            // A file has an id; a sub-folder has none.
-            (e.id ? names : subfolders).push(`${folder}${e.name}${e.id ? "" : "/"}`);
-          }
-          if (entries.length < PAGE) break;
-        }
-      }
-      if (subfolders.length) await this.removeFolders(subfolders);
-      await this.remove(names);
+      for (const folder of folders) await removeFolder(folder);
     },
   };
 }
@@ -141,23 +153,24 @@ function supabase(): Store | null {
 // --- this machine (development, tests) -------------------------------------------------
 
 const localRoot = () => path.join(process.cwd(), "data", "photos");
+const mac = (payload: string) =>
+  createHmac("sha256", serverKey("photo-links")).update(payload).digest("base64url");
 
 /** A signed local link: the path and when it expires, with an HMAC under the server key. */
 export function signLocal(p: string, expires: number): string {
   const payload = Buffer.from(JSON.stringify({ p, e: expires })).toString("base64url");
-  const mac = createHmac("sha256", serverKey("photo-links")).update(payload).digest("base64url");
-  return `${payload}.${mac}`;
+  return `${payload}.${mac(payload)}`;
 }
 
 /** The photo path a local link names, if its signature holds and it hasn't expired. */
 export function verifyLocal(token: string, now = Date.now()): string | null {
   const parts = token.split(".");
-  if (parts.length !== 2) return null;
-  const [payload, mac] = parts;
-  if (!payload || !mac) return null;
-  const expected = createHmac("sha256", serverKey("photo-links")).update(payload).digest();
-  const given = Buffer.from(mac, "base64url");
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const [payload, given] = parts;
+  // Compared as text, so other spellings of the same bytes don't pass.
+  const a = Buffer.from(given);
+  const b = Buffer.from(mac(payload));
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   try {
     const { p, e } = JSON.parse(Buffer.from(payload, "base64url").toString()) as {
       p: unknown;
@@ -193,9 +206,6 @@ const local: Store = {
   async signedUrl(p, seconds) {
     return `/api/photos/${signLocal(p, Date.now() + seconds * 1000)}`;
   },
-  async remove(paths) {
-    for (const p of paths) await fs.rm(path.join(localRoot(), p), { force: true });
-  },
   async removeFolders(folders) {
     for (const folder of folders) {
       await fs.rm(path.join(localRoot(), folder), { recursive: true, force: true });
@@ -203,22 +213,50 @@ const local: Store = {
   },
 };
 
+/** Why photos can't be stored as configured, or null. Checked at startup in production. */
+export function photoStorageProblem(): string | null {
+  if (supabaseSettings()) return null;
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_EMBEDDED_DATABASE !== "1") {
+    return "Photo storage isn't set up: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.";
+  }
+  return null;
+}
+
+/**
+ * Why signed links won't show on the pages, or null: the CSP allows images from
+ * *.supabase.co only (security-headers.ts), as it's fixed before SUPABASE_URL is known.
+ */
+export function photoLinkProblem(): string | null {
+  const settings = supabaseSettings();
+  if (!settings) return null;
+  try {
+    const { protocol, hostname } = new URL(settings.url);
+    if (protocol === "https:" && hostname.endsWith(".supabase.co")) return null;
+  } catch {
+    return "SUPABASE_URL isn't a URL.";
+  }
+  return (
+    "SUPABASE_URL isn't an https://<project>.supabase.co address, so the Content Security " +
+    "Policy will block its photo links (add its origin to img-src in security-headers.ts)."
+  );
+}
+
 /** Supabase Storage when configured; this machine otherwise, outside production. */
 function store(): Store {
   const remote = supabase();
   if (remote) return remote;
-  if (process.env.NODE_ENV === "production" && process.env.ALLOW_EMBEDDED_DATABASE !== "1") {
-    throw new Error("Photo storage isn't set up: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.");
-  }
+  const problem = photoStorageProblem();
+  if (problem) throw new Error(problem);
   return local;
 }
 
 // --- what the rest of the app uses ------------------------------------------------------
 
 /**
- * Stores a saved meal's photo and its thumbnail (JPEG, THUMBNAIL_SIDE), replacing any
- * earlier ones; returns the photo's path for `meals.photo_path`. If either upload fails,
- * nothing of this meal's photos is left half-stored.
+ * Stores a saved meal's photo and its thumbnail (JPEG, THUMBNAIL_SIDE) as a new version,
+ * and returns the photo's path for `meals.photo_path`. If an upload fails, only this
+ * version's files are removed, and the meal's current photo is untouched. Once the new
+ * path is saved, pass the one it replaces to `deletePhoto`.
  */
 export async function saveMealPhoto(
   userId: string,
@@ -227,28 +265,24 @@ export async function saveMealPhoto(
   thumb: Uint8Array,
 ): Promise<string> {
   const s = store();
-  const photoAt = photoPath(userId, mealId, photo.type);
+  const folder = `${mealFolder(userId, mealId)}${randomBytes(16).toString("hex")}/`;
+  const photoAt = `${folder}photo.${TYPES[photo.type]}`;
   try {
     await s.put(photoAt, photo.bytes, photo.type);
     await s.put(thumbPathOf(photoAt), thumb, "image/jpeg");
   } catch (err) {
-    await s.removeFolders([mealFolder(userId, mealId)]).catch((cleanup: unknown) => {
+    await s.removeFolders([folder]).catch((cleanup: unknown) => {
       console.error("[photos] Couldn't clean up after a failed upload:", cleanup);
     });
     throw err;
   }
-  // A photo saved again in another type: the old file goes (the thumbnail was replaced).
-  const stale = (Object.keys(TYPES) as PhotoType[])
-    .filter((t) => t !== photo.type)
-    .map((t) => photoPath(userId, mealId, t));
-  await s.remove(stale);
   return photoAt;
 }
 
 /** The thumbnail's path, next to a stored photo (always JPEG). */
 export function thumbPathOf(photoAt: string): string {
   if (!PHOTO_PATH.test(photoAt)) throw new Error("Not a meal photo path.");
-  return photoAt.replace(/\/photo\.\w+$/, "/thumb.jpg");
+  return `${versionFolder(photoAt)}thumb.jpg`;
 }
 
 /**
@@ -260,12 +294,21 @@ export async function photoUrl(photoAt: string, seconds = 60 * 60): Promise<stri
   return store().signedUrl(photoAt, seconds);
 }
 
-/** Deletes a meal's photo and thumbnail (when the meal is deleted). */
+/** Deletes one stored photo and its thumbnail (a version a meal no longer points to). */
+export async function deletePhoto(photoAt: string): Promise<void> {
+  if (!PHOTO_PATH.test(photoAt)) throw new Error("Not a meal photo path.");
+  return store().removeFolders([versionFolder(photoAt)]);
+}
+
+/** Deletes every version of a meal's photo (when the meal is deleted). */
 export async function deleteMealPhotos(userId: string, mealId: string): Promise<void> {
   return store().removeFolders([mealFolder(userId, mealId)]);
 }
 
-/** Deletes every photo a person has (when the account is deleted). */
+/**
+ * Deletes every photo a person has (when the account is deleted). Many meals take many
+ * Storage calls, so the account-deletion ticket should run this as a background job.
+ */
 export async function deleteUserPhotos(userId: string): Promise<void> {
   return store().removeFolders([mealFolder(userId)]);
 }

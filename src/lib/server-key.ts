@@ -6,7 +6,11 @@ import { createHash, randomBytes } from "crypto";
  * (development), a key for this process only. Changing ADMIN_TOKEN changes every key:
  * rate limit counts start again and photo links already given out stop working.
  */
-const processKeys = new Map<string, Buffer>();
+
+// Kept on globalThis, so every copy of this module in the process (each route's bundle,
+// a module reloaded in development) signs and checks with the same key.
+const g = globalThis as { __rootplateServerKeys?: Map<string, Buffer> };
+const processKeys = (g.__rootplateServerKeys ??= new Map<string, Buffer>());
 
 export function serverKey(purpose: string): Buffer {
   // Trimmed, as admin.ts reads it.
