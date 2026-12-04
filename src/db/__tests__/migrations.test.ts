@@ -1,6 +1,8 @@
 import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "fs";
 import { eq, is } from "drizzle-orm";
-import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
+import { PgTable } from "drizzle-orm/pg-core";
+import { generateDrizzleJson, generateMigration } from "drizzle-kit/api";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -48,18 +50,20 @@ describe("database migrations", () => {
   });
 
   it("matches the schema in code: no change is left without its migration", async () => {
-    const tables = Object.values(schema).filter((v) => is(v, PgTable));
-    expect(tables).toHaveLength(7);
-    for (const table of tables) {
-      const { name, columns } = getTableConfig(table);
-      const inDb = await names(
-        `select column_name as name from information_schema.columns where table_schema = 'public' and table_name = '${name}' order by 1`,
-      );
-      expect(inDb, `${name}: run npm run db:generate`).toEqual(columns.map((c) => c.name).sort());
-    }
+    // What `npm run db:generate` would write now, from the last migration's snapshot to
+    // schema.ts: anything (a type, null, default, index, key or enum value) means a
+    // schema change without its migration.
+    const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as {
+      entries: { idx: number }[];
+    };
+    const last = String(journal.entries.at(-1)!.idx).padStart(4, "0");
+    const snapshot = JSON.parse(readFileSync(`drizzle/meta/${last}_snapshot.json`, "utf8"));
+    const pending = await generateMigration(snapshot, generateDrizzleJson({ ...schema }));
+    expect(pending, "Run npm run db:generate and commit drizzle/").toEqual([]);
+    expect(Object.values(schema).filter((v) => is(v, PgTable))).toHaveLength(7);
   });
 
-  it("keeps a saved meal with its person, and payments after the account goes", async () => {
+  it("deletes a person's meals with the account, and keeps their payments", async () => {
     const [user] = await db
       .insert(schema.users)
       .values({ email: "Sample@Example.com" })

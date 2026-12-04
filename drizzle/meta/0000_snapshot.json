@@ -1,5 +1,5 @@
 {
-  "id": "2b412fa9-cf7c-440e-bce8-f4355fc086b4",
+  "id": "6ff6dd8d-fc0a-4ade-9fee-90242b4c79ca",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -147,6 +147,36 @@
             },
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "credit_ledger_meal": {
+          "name": "credit_ledger_meal",
+          "columns": [
+            {
+              "expression": "meal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "credit_ledger_payment": {
+          "name": "credit_ledger_payment",
+          "columns": [
+            {
+              "expression": "payment_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -452,8 +482,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "token": {
-          "name": "token",
+        "token_hash": {
+          "name": "token_hash",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -512,11 +542,11 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "share_links_token_unique": {
-          "name": "share_links_token_unique",
+        "share_links_token_hash_unique": {
+          "name": "share_links_token_hash_unique",
           "nullsNotDistinct": false,
           "columns": [
-            "token"
+            "token_hash"
           ]
         }
       },

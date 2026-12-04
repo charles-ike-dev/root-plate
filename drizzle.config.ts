@@ -12,11 +12,18 @@ try {
  * them). They run over DIRECT_URL when set: Supabase's direct or Session-mode connection,
  * as the Transaction-mode pooler in DATABASE_URL can't run them.
  */
+const url = process.env.DIRECT_URL || process.env.DATABASE_URL || "";
+// Only `generate` works without a database; say what's missing rather than fail vaguely.
+if (!url && !process.argv.includes("generate")) {
+  console.error("DATABASE_URL is not set: see .env.example and the README (Database).");
+  process.exit(1);
+}
+
 export default defineConfig({
   schema: "./src/db/schema.ts",
   out: "./drizzle",
   dialect: "postgresql",
-  dbCredentials: { url: process.env.DIRECT_URL || process.env.DATABASE_URL || "" },
+  dbCredentials: { url },
   strict: true,
   verbose: true,
 });

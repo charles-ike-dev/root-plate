@@ -13,7 +13,9 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { Analysis } from "@/lib/schema";
+// Relative, not "@/": drizzle-kit loads this file outside Next's path aliases.
+import { CURRENCY } from "../lib/billing";
+import type { Analysis } from "../lib/schema";
 
 /**
  * The database schema (ROO-21 · 14.1): Supabase Postgres through Drizzle. Each change is
@@ -57,7 +59,9 @@ export const creditReason = pgEnum("credit_reason", [
 
 /**
  * A person with an account. With Supabase Auth (sign-in, ROO-65), `id` is the auth
- * user's id: the sign-in ticket links them (auth.users isn't managed here).
+ * user's id: the sign-in ticket links them (auth.users isn't managed here). Emails are
+ * unique whatever their case: look one up with `lower(email) = lower(...)` (byEmail), the
+ * form that uses the index.
  */
 export const users = pgTable(
   "users",
@@ -115,8 +119,11 @@ export const shareLinks = pgTable(
     mealId: uuid("meal_id")
       .notNull()
       .references(() => meals.id, { onDelete: "cascade" }),
-    /** The unguessable part of the URL (/s/<token>). */
-    token: text("token").notNull().unique(),
+    /**
+     * SHA-256 of the unguessable part of the URL (/s/<token>), never the token itself: a
+     * leaked copy of the database can't open anyone's shared meal.
+     */
+    tokenHash: text("token_hash").notNull().unique(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -139,7 +146,7 @@ export const payments = pgTable(
     kind: paymentKind("kind").notNull(),
     /** In cents, as in billing.ts. */
     amount: integer("amount").notNull(),
-    currency: text("currency").notNull().default("usd"),
+    currency: text("currency").notNull().default(CURRENCY),
     status: paymentStatus("status").notNull().default("pending"),
     createdAt: createdAt(),
   },
@@ -150,8 +157,10 @@ export const payments = pgTable(
 ).enableRLS();
 
 /**
- * Credits in and out, one row per change: the balance is the sum of the rows that haven't
- * expired (ROO-97 · 46.1). A grant is positive, spending negative.
+ * Credits in and out, one row per change, never edited: the balance is the sum of every
+ * row (ROO-97 · 46.1). A grant is positive, spending negative. When a grant's unused
+ * credits lapse (its expires_at), the ledger writes an `expiry` row taking off only what
+ * is left of it, so spent credits are never counted twice.
  */
 export const creditLedger = pgTable(
   "credit_ledger",
@@ -166,12 +175,23 @@ export const creditLedger = pgTable(
     mealId: uuid("meal_id").references(() => meals.id, { onDelete: "set null" }),
     /** The payment that bought it, if any. */
     paymentId: uuid("payment_id").references(() => payments.id, { onDelete: "set null" }),
-    /** When unused credits from this row lapse (plan credits roll over a month); null: never. */
+    /**
+     * For a grant: when its unused credits lapse (plan credits roll over a month), and an
+     * `expiry` row is written. Null: never (pack credits, and every non-grant row).
+     */
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [index("credit_ledger_user_created").on(t.userId, t.createdAt)],
+  (t) => [
+    index("credit_ledger_user_created").on(t.userId, t.createdAt),
+    // Deleting a meal or payment sets these to null: indexed, or each delete scans the ledger.
+    index("credit_ledger_meal").on(t.mealId),
+    index("credit_ledger_payment").on(t.paymentId),
+  ],
 ).enableRLS();
+
+/** The condition for a user by email, whatever its case (uses users_email_unique). */
+export const byEmail = (email: string) => sql`lower(${users.email}) = lower(${email})`;
 
 export type User = typeof users.$inferSelect;
 export type Meal = typeof meals.$inferSelect;
@@ -193,7 +213,10 @@ export const subscriptions = pgTable(
     currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }).notNull(),
     cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
     createdAt: createdAt(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
   },
   (t) => [
     uniqueIndex("subscriptions_provider_id").on(t.provider, t.providerSubscriptionId),

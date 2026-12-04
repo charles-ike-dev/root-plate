@@ -46,7 +46,7 @@ export async function seed(db: PgDatabase<PgQueryResultHKT, typeof schema>) {
     .insert(schema.users)
     .values({ email: SAMPLE_EMAIL, name: "Sample" })
     .onConflictDoNothing();
-  const [user] = await db.select().from(schema.users).where(eq(schema.users.email, SAMPLE_EMAIL));
+  const [user] = await db.select().from(schema.users).where(schema.byEmail(SAMPLE_EMAIL));
   const saved = await db.select().from(schema.meals).where(eq(schema.meals.userId, user.id));
   if (!saved.length) {
     await db.insert(schema.meals).values({

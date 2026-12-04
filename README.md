@@ -49,15 +49,15 @@ npm run db:setup             # builds every table, then adds sample data
 
 Or use a Supabase project: put its two connection strings in `.env.local` (`.env.example` says which is which).
 
-| Command               | What it does                                                                                                                               |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run db:setup`    | `db:migrate`, then `db:seed`: the one command for a new database.                                                                          |
-| `npm run db:migrate`  | Applies the migrations in `drizzle/` that haven't run yet.                                                                                 |
-| `npm run db:seed`     | Adds sample data (a person with a saved meal, and two corrections). Safe to run again; never on the live database.                         |
-| `npm run db:generate` | After editing `src/db/schema.ts`: writes the new migration. Commit it with the change. Never edit a migration that has run; add a new one. |
-| `npm run db:studio`   | Opens Drizzle Studio to browse the data.                                                                                                   |
+| Command               | What it does                                                                                                                                                                                       |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run db:setup`    | `db:migrate`, then `db:seed`: the one command for a new database.                                                                                                                                  |
+| `npm run db:migrate`  | Applies the migrations in `drizzle/` that haven't run yet.                                                                                                                                         |
+| `npm run db:seed`     | Adds sample data (a person with a saved meal, and two corrections). Safe to run again. It refuses a database that isn't on this machine (`--force` to override), so it never reaches the live one. |
+| `npm run db:generate` | After editing `src/db/schema.ts`: writes the new migration. Commit it with the change. Never edit a migration that has run; add a new one.                                                         |
+| `npm run db:studio`   | Opens Drizzle Studio to browse the data.                                                                                                                                                           |
 
-The tables: `users`, `meals` (the saved analysis, photo path, calories and score), `corrections`, `share_links`, `credit_ledger`, `subscriptions` and `payments`. Every table has Row Level Security on with no policies, so Supabase's public Data API can read nothing; the app uses its own server connection. The tests apply the migrations to an empty in-process Postgres ([PGlite](https://pglite.dev)), so neither they nor CI need a database.
+The tables: `users`, `meals` (the saved analysis, photo path, calories and score), `corrections`, `share_links`, `credit_ledger`, `subscriptions` and `payments`. Every table has Row Level Security on with no policies, so Supabase's public Data API can read nothing; the app uses its own server connection. The tests apply the migrations to an empty in-process Postgres ([PGlite](https://pglite.dev)), so neither they nor CI need a database, and fail when `schema.ts` changes without its migration.
 
 ## Checks and tests
 
