@@ -16,8 +16,8 @@ export function sniffImageType(bytes: Uint8Array): ImageType | null {
 
 /**
  * A copy of a photo without its location, camera and other metadata (EXIF, XMP, IPTC,
- * comments, text chunks), before it is stored or sent to the AI. The image itself and
- * its colour profile are kept. Bytes it can't follow are returned as they are, since the
+ * comments, text chunks), before it is stored or sent to the AI. The image itself, its
+ * colour profile and a JPEG's orientation (which way is up) are kept. Bytes it can't follow are returned as they are, since the
  * browser has already re-encoded any photo it resized (which drops metadata too).
  */
 export function stripImageMetadata(bytes: Uint8Array, type: ImageType): Uint8Array {
@@ -40,26 +40,88 @@ const concat = (parts: Uint8Array[]) => {
   return out;
 };
 
-/** JPEG: drops APP1 (EXIF, XMP), APP13 (IPTC) and comment segments before the image data. */
+const startsWith = (b: Uint8Array, at: number, text: string) =>
+  [...text].every((ch, k) => b[at + k] === ch.charCodeAt(0));
+
+/**
+ * The EXIF orientation (1 to 8) in an APP1 segment's body, or null. Phones store photos
+ * as shot and record which way is up here, so it must survive the stripping.
+ */
+function exifOrientation(body: Uint8Array): number | null {
+  if (!startsWith(body, 0, "Exif\0\0")) return null;
+  const tiff = body.subarray(6);
+  const view = new DataView(tiff.buffer, tiff.byteOffset, tiff.byteLength);
+  const little = startsWith(tiff, 0, "II");
+  if (!little && !startsWith(tiff, 0, "MM")) return null;
+  const ifd = view.getUint32(4, little);
+  const count = view.getUint16(ifd, little);
+  for (let k = 0; k < count; k++) {
+    const entry = ifd + 2 + k * 12;
+    if (view.getUint16(entry, little) === 0x0112) {
+      const value = view.getUint16(entry + 8, little);
+      return value >= 1 && value <= 8 ? value : null;
+    }
+  }
+  return null;
+}
+
+/** An APP1 segment holding only an orientation (big-endian TIFF, one IFD entry). */
+function orientationSegment(o: number): Uint8Array {
+  const body = [
+    ...[0x45, 0x78, 0x69, 0x66, 0, 0], // "Exif\0\0"
+    ...[0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8], // "MM", 42, IFD at 8
+    ...[0, 1], // one entry
+    ...[0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, o, 0, 0], // Orientation, SHORT, 1, value
+    ...[0, 0, 0, 0], // no next IFD
+  ];
+  return new Uint8Array([0xff, 0xe1, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...body]);
+}
+
+/**
+ * JPEG: drops APP1 (EXIF, XMP), APP13 (IPTC), comments and the APP2 multi-picture index,
+ * keeping the orientation as a minimal EXIF, and ends the file at the first image's end:
+ * images appended after it (gain or depth maps, previews) carry their own EXIF.
+ */
 function stripJpeg(b: Uint8Array): Uint8Array {
   const keep: Uint8Array[] = [b.subarray(0, 2)]; // SOI
+  let orientation: number | null = null;
   let i = 2;
-  while (i + 4 <= b.length) {
-    if (b[i] !== 0xff) throw new Error("Not a JPEG segment");
+  while (i + 2 <= b.length) {
+    if (b[i] !== 0xff) throw new Error("Not a JPEG marker");
     const marker = b[i + 1];
-    // Start of scan: the image data follows, with no more metadata to look for.
-    if (marker === 0xda) {
-      keep.push(b.subarray(i));
+    if (marker === 0xd9) {
+      keep.push(b.subarray(i, i + 2)); // EOI: whatever follows is another image
+      if (orientation && orientation !== 1) {
+        // After the JFIF header (APP0) when there is one, as it must come first.
+        keep.splice(keep[1]?.[1] === 0xe0 ? 2 : 1, 0, orientationSegment(orientation));
+      }
       return concat(keep);
     }
     const length = (b[i + 2] << 8) | b[i + 3];
     const end = i + 2 + length;
     if (length < 2 || end > b.length) throw new Error("Bad JPEG segment length");
-    const drop = marker === 0xe1 || marker === 0xed || marker === 0xfe;
+    const body = b.subarray(i + 4, end);
+    if (marker === 0xe1) orientation ??= exifOrientation(body);
+    const drop =
+      marker === 0xe1 ||
+      marker === 0xed ||
+      marker === 0xfe ||
+      (marker === 0xe2 && startsWith(body, 0, "MPF\0"));
     if (!drop) keep.push(b.subarray(i, end));
     i = end;
+    if (marker === 0xda) {
+      // Scan data: up to the next marker that isn't a stuffed byte or a restart marker.
+      let j = i;
+      while (
+        j + 1 < b.length &&
+        !(b[j] === 0xff && b[j + 1] !== 0 && (b[j + 1] < 0xd0 || b[j + 1] > 0xd7))
+      )
+        j++;
+      keep.push(b.subarray(i, j));
+      i = j;
+    }
   }
-  throw new Error("JPEG without image data");
+  throw new Error("JPEG without its end");
 }
 
 /** PNG: drops eXIf and text (tEXt, zTXt, iTXt) chunks, and tIME. */

@@ -86,23 +86,38 @@ export const FOOD_NAME_MAX = 80;
 /**
  * Characters a food name may hold (ROO-135): letters and marks of any script, digits,
  * spaces, the zero-width joiner and non-joiner some scripts need, and the punctuation
- * dish names use. Anything else (angle brackets, quotes, braces, slashes in odd places)
+ * dish names use (' ’ & , . ( ) / + -). Anything else (angle brackets, quotes, braces)
  * is removed, so a name can't close a prompt block or a quotation around it.
  */
 const NOT_NAME = /[^\p{L}\p{M}\p{N}‌‍ '’&,.()/+-]+/gu;
 
-/** A food name as stored and sent to the AI: hidden characters and others removed. */
-export const cleanFoodName = (s: string) =>
-  stripControl(s).replace(NOT_NAME, "").replace(/\s+/g, " ").trim();
+/**
+ * A food name as stored and sent to the AI: any kind of space made a plain one (so
+ * words never join), hidden and other characters removed, and kept to `max` characters.
+ */
+export const cleanFoodName = (s: string, max = FOOD_NAME_MAX) =>
+  stripControl(s.replace(/\s+/g, " "))
+    .replace(NOT_NAME, "")
+    .replace(/ +/g, " ")
+    .trim()
+    .slice(0, max)
+    .trim();
 
-/** Names are cleaned first, so a name made only of spaces or symbols is refused. */
+/**
+ * Names are cleaned first, so a name made only of spaces or symbols is refused; a long
+ * one is cut to its limit rather than refusing the person's whole request.
+ */
 export const NameFixSchema = z.object({
-  original: z.string().max(500).transform(cleanFoodName).pipe(z.string().min(1).max(120)),
+  original: z
+    .string()
+    .max(500)
+    .transform((s) => cleanFoodName(s, 120))
+    .pipe(z.string().min(1)),
   corrected: z
     .string()
     .max(500)
-    .transform(cleanFoodName)
-    .pipe(z.string().min(1).max(FOOD_NAME_MAX)),
+    .transform((s) => cleanFoodName(s))
+    .pipe(z.string().min(1)),
 });
 export type NameFix = z.infer<typeof NameFixSchema>;
 

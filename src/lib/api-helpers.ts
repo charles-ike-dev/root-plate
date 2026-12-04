@@ -68,7 +68,7 @@ async function readCapped(req: Request, max: number): Promise<Uint8Array<ArrayBu
 /** A form body, refused (413) past MAX_FORM_BYTES or (400) when it isn't a form. */
 export async function readForm(req: Request): Promise<{ ok: true; form: FormData } | Refused> {
   const body = await readCapped(req, MAX_FORM_BYTES);
-  if (!body) return tooLarge(PHOTO_ERRORS.size);
+  if (!body) return tooLarge("That's too much to send. Use a photo under 5 MB, then try again.");
   try {
     const type = req.headers.get("content-type") ?? "";
     const form = await new Response(body, { headers: { "Content-Type": type } }).formData();

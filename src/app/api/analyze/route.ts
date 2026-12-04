@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { analyzeFood } from "@/lib/analyze";
+import { analyzeFood, asData } from "@/lib/analyze";
 import { NameFixSchema } from "@/lib/schema";
 import {
   callContext,
@@ -29,7 +29,8 @@ export async function POST(req: Request) {
   if (!body.ok) return body.response;
   const { form } = body;
 
-  const text = String(form.get("text") ?? "").slice(0, MAX_TEXT);
+  // Cleaned as the prompt will have it, so text that is only block tags counts as empty.
+  const text = asData(String(form.get("text") ?? "").slice(0, MAX_TEXT));
   const img = await readImage(form);
   if (!img.ok) return img.response;
 

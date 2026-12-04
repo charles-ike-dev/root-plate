@@ -93,6 +93,67 @@ describe("removing location and camera data", () => {
     expect(out[20]).toBe(0x10); // the VP8X flags: alpha kept, EXIF and XMP cleared
   });
 
+  const segment = (marker: number, body: number[]) => [
+    0xff,
+    marker,
+    ...be16(body.length + 2),
+    ...body,
+  ];
+  const exif = (orientation: number, extra: string) => {
+    const enc = [...new TextEncoder().encode(extra)];
+    return [
+      ...new TextEncoder().encode("Exif\0\0"),
+      ...[0x49, 0x49, 0x2a, 0, 8, 0, 0, 0], // "II", 42, IFD at 8 (little-endian)
+      ...[2, 0], // two entries
+      ...[0x12, 0x01, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0], // Orientation
+      ...[0x0f, 0x01, 2, 0, enc.length, 0, 0, 0, 38, 0, 0, 0], // Make, text at 38
+      ...[0, 0, 0, 0],
+      ...enc,
+    ];
+  };
+
+  it("keeps a JPEG's orientation, so a portrait photo stays upright", () => {
+    const jpeg = bytes(
+      [0xff, 0xd8],
+      segment(0xe0, [...new TextEncoder().encode("JFIF\0")]),
+      segment(0xe1, exif(6, "Canon GPS")),
+      [0xff, 0xda, 0, 2],
+      "image data",
+      [0xff, 0xd9],
+    );
+    const out = stripImageMetadata(jpeg, "image/jpeg");
+    expect(has(out, "Canon")).toBe(false);
+    // APP0 first, then the minimal EXIF holding orientation 6.
+    expect([out[2], out[3]]).toEqual([0xff, 0xe0]);
+    const app1 = Buffer.from(out).indexOf(Buffer.from([0xff, 0xe1]));
+    expect(app1).toBeGreaterThan(0);
+    expect(Buffer.from(out).includes(Buffer.from([0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6]))).toBe(true);
+  });
+
+  it("drops images appended after a JPEG's end, with their own EXIF", () => {
+    const second = bytes(
+      [0xff, 0xd8],
+      segment(0xe1, exif(1, "GPS 51.5N")),
+      [0xff, 0xda, 0, 2],
+      "gain map",
+      [0xff, 0xd9],
+    );
+    const jpeg = bytes(
+      [0xff, 0xd8],
+      segment(0xe2, [...new TextEncoder().encode("MPF\0index")]),
+      [0xff, 0xda, 0, 2],
+      [0x12, 0xff, 0x00, 0x34, 0xff, 0xd0, 0x56], // a stuffed byte and a restart marker
+      [0xff, 0xd9],
+      [...second],
+    );
+    const out = stripImageMetadata(jpeg, "image/jpeg");
+    for (const gone of ["GPS", "gain map", "MPF"]) expect(has(out, gone)).toBe(false);
+    expect([out.at(-2), out.at(-1)]).toEqual([0xff, 0xd9]);
+    expect(Buffer.from(out).includes(Buffer.from([0x12, 0xff, 0x00, 0x34, 0xff, 0xd0, 0x56]))).toBe(
+      true,
+    );
+  });
+
   it("returns bytes it can't follow as they are", () => {
     const odd = bytes([0xff, 0xd8, 0x12, 0x34]);
     expect(stripImageMetadata(odd, "image/jpeg")).toEqual(odd);
