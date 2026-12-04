@@ -183,6 +183,17 @@ describe("one limit refusing", () => {
   });
 });
 
+describe("app-wide caps where there's no AI budget", () => {
+  it("bound corrections from every address together, so made-up ones can't add rows forever", async () => {
+    const { rateLimit } = await load({ RATE_LIMIT_ALL_CORRECTIONS_PER_HOUR: "2" });
+    expect(await rateLimit(req("1.1.1.1"), "corrections")).toBeNull();
+    expect(await rateLimit(req("2.2.2.2"), "corrections")).toBeNull();
+    const res = (await rateLimit(req("3.3.3.3"), "corrections"))!;
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toMatch(/lots of corrections/i);
+  });
+});
+
 describe("wrong admin keys", () => {
   it("are checked and counted in one step, so a burst at once can't slip under the limit", async () => {
     const { countWrongAdminKey, ADMIN_FAILURES_PER_HOUR } = await load();

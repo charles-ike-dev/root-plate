@@ -43,6 +43,14 @@ const DAILY_AI_LIMIT = num(process.env.DAILY_AI_CALL_LIMIT, 500);
 export const ADMIN_FAILURES_PER_HOUR = 10;
 
 /**
+ * App-wide hourly caps where there's no AI budget to bound them: until addresses can be
+ * trusted (ROO-132), made-up ones would otherwise add rows without end. Over them, the
+ * request is refused (the right admin key still works).
+ */
+const ALL_CORRECTIONS_PER_HOUR = num(process.env.RATE_LIMIT_ALL_CORRECTIONS_PER_HOUR, 1000);
+const ALL_ADMIN_FAILURES_PER_HOUR = 300;
+
+/**
  * The count for a request with no address. `next start` fills x-forwarded-for from the
  * connection when it's missing, so only a request that sent an empty one lands here.
  */
@@ -61,18 +69,25 @@ const ipKey = (req: Request) =>
   `ip:${createHash("sha256").update(clientId(req)).digest("hex").slice(0, 32)}`;
 
 /** One limit to check: the key, how many hits in how long, and whether to lock the key. */
-type Limit = { key: string; limit: number; windowMs: number; counts: Counts; lock: boolean };
+/** One limit to check: the key, how many hits in how long, its memory counts, and whether
+ * it's a visitor's (locked) or the whole app's (not locked; a tenth in memory). */
+type Limit = {
+  key: string;
+  limit: number;
+  windowMs: number;
+  counts: Counts;
+  appWide?: boolean;
+};
 /** The first limit that refused, and how long until its oldest hit leaves the window. */
 type Refusal = { limit: Limit; retryAfter: number; busy?: true };
 
 // --- in the database ------------------------------------------------------------------
 
-/**
- * How long a request waits for its visitor key's lock. Past it, the request is refused
- * as one of too many at once (never counted in empty memory, which would let a burst
- * through): a burst from one address can't tie up the database's connections either.
- */
-const LOCK_WAIT = "1s";
+/** A raw query's first row: postgres.js gives an array, PGlite `{ rows }`. */
+function firstRow<T>(result: unknown): T | undefined {
+  const rows = Array.isArray(result) ? result : (result as { rows?: unknown[] }).rows;
+  return rows?.[0] as T | undefined;
+}
 
 /** The wait a request refused for arriving with too many others at once is told. */
 const BUSY_RETRY_SECONDS = 5;
@@ -80,17 +95,25 @@ const BUSY_RETRY_SECONDS = 5;
 /**
  * Checks every limit in one transaction and, only when all allow it, records a hit in
  * each: a request one limit refuses never uses up a place in another. A visitor's key is
- * locked, so two requests at once can't both take its last place; the app-wide daily
- * budget isn't (every request would queue on it), so a burst can take it a few over.
+ * locked, so two requests at once can't both take its last place: the lock is tried, never
+ * waited for, so a burst from one address is refused as busy at once (never counted in
+ * empty memory, which would let it through) and can't hold the pool's connections. The
+ * app-wide budgets aren't locked (every request would queue on them): a burst can take
+ * one a few over.
  */
 function dbTake(limits: Limit[]): Promise<Refusal | null> {
   const now = new Date();
   // Never raced against a timer: a raced check could still commit its hit afterwards.
-  // Bounded in the database instead (5 s per statement, LOCK_WAIT for a key's lock).
+  // Bounded in the database instead (5 s per statement, and no waiting for a lock).
   return limited(async (tx) => {
-    await tx.execute(sql`select set_config('lock_timeout', ${LOCK_WAIT}, true)`);
     for (const l of limits) {
-      if (l.lock) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`rate:${l.key}`}))`);
+      if (l.appWide) continue;
+      const result = await tx.execute(
+        sql`select pg_try_advisory_xact_lock(hashtext(${`rate:${l.key}`})) as got`,
+      );
+      if (!firstRow<{ got: boolean }>(result)?.got) {
+        return { limit: l, retryAfter: BUSY_RETRY_SECONDS, busy: true };
+      }
     }
     for (const l of limits) {
       const since = new Date(now.getTime() - l.windowMs);
@@ -106,7 +129,9 @@ function dbTake(limits: Limit[]): Promise<Refusal | null> {
         .orderBy(asc(rateLimitHits.at))
         .offset(hits - l.limit)
         .limit(1);
-      const retryAfter = Math.ceil((freeing.at.getTime() + l.windowMs - now.getTime()) / 1000);
+      // (Pruned between the two reads: a whole window is the longest it can be.)
+      const frees = freeing ? freeing.at.getTime() + l.windowMs : now.getTime() + l.windowMs;
+      const retryAfter = Math.ceil((frees - now.getTime()) / 1000);
       return { limit: l, retryAfter };
     }
     await tx.insert(rateLimitHits).values(limits.map((l) => ({ key: l.key, at: now })));
@@ -148,7 +173,10 @@ export function pruneSoon() {
       );
       if (old.length < PRUNE_BATCH) return;
     }
-  })().catch(() => {});
+  })().catch((err) => {
+    // A prune that keeps failing lets the table grow: said, at most hourly (it runs hourly).
+    console.error("[rate-limit] Could not delete old rate limit hits.", err);
+  });
 }
 
 // --- in memory, when the database can't be reached ------------------------------------
@@ -156,7 +184,7 @@ export function pruneSoon() {
 type Counts = Map<string, number[]>;
 const visitors: Counts = new Map();
 const adminFails: Counts = new Map();
-const dailyAi: Counts = new Map();
+const appWide: Counts = new Map();
 
 /** Most keys each capped count keeps in memory. */
 const MAX_KEYS = 10_000;
@@ -175,7 +203,7 @@ function memoryTake(limits: Limit[]): Refusal | null {
   const now = Date.now();
   for (const l of limits) {
     // Memory is this instance's alone: there the daily budget is a tenth.
-    const limit = l.counts === dailyAi ? Math.max(1, Math.floor(l.limit / 10)) : l.limit;
+    const limit = l.appWide ? Math.max(1, Math.floor(l.limit / 10)) : l.limit;
     const recent = hitsIn(l.counts, l.key, l.windowMs, now);
     if (recent.length >= limit) {
       const freeing = recent[recent.length - limit]; // as in the database
@@ -189,7 +217,7 @@ function memoryTake(limits: Limit[]): Refusal | null {
     // used first, and the cap below drops what hasn't been seen for longest.
     l.counts.delete(l.key);
     l.counts.set(l.key, recent);
-    if (l.counts !== dailyAi && l.counts.size > MAX_KEYS) {
+    if (!l.appWide && l.counts.size > MAX_KEYS) {
       // Counts whose hits are all over an hour old first (every capped limit is hourly),
       // then the least recently used, down to 90% of the cap, so the next new addresses
       // don't each pay for another full sweep.
@@ -216,9 +244,6 @@ async function take(limits: Limit[]): Promise<Refusal | null> {
       pruneSoon();
       return refusal;
     } catch (err) {
-      // Too many at once for this key's lock (or a stuck statement): refused, briefly.
-      if (isTimeoutError(err))
-        return { limit: limits[0], retryAfter: BUSY_RETRY_SECONDS, busy: true };
       if (isConnectionError(err)) {
         memoryUntil = Date.now() + MEMORY_ONLY_MS;
         if (!warned) {
@@ -226,9 +251,14 @@ async function take(limits: Limit[]): Promise<Refusal | null> {
           console.error("[rate-limit] Database unavailable; counting in memory for now.", err);
         }
       } else if (Date.now() - lastQueryErrorLog > HOUR) {
-        // A query error (a missing migration, say) repeats: said what it is, hourly.
+        // A query error or a statement timeout (a missing migration, an overloaded
+        // database) repeats: said what it is, hourly, and counted in memory meanwhile.
         lastQueryErrorLog = Date.now();
-        console.error("[rate-limit] Rate limit query failed; counting in memory meanwhile.", err);
+        const what = isTimeoutError(err) ? "timed out" : "failed";
+        console.error(
+          `[rate-limit] A rate limit query ${what}; counting in memory meanwhile.`,
+          err,
+        );
       }
     }
   }
@@ -261,10 +291,22 @@ export async function countWrongAdminKey(req: Request): Promise<NextResponse | n
       limit: ADMIN_FAILURES_PER_HOUR,
       windowMs: HOUR,
       counts: adminFails,
-      lock: true,
+    },
+    {
+      key: "admin-fail-all",
+      limit: ALL_ADMIN_FAILURES_PER_HOUR,
+      windowMs: HOUR,
+      counts: appWide,
+      appWide: true,
     },
   ]);
   if (!refusal) return null;
+  if (refusal.busy) {
+    return tooMany(
+      "Too many admin requests at once from this address. Try again shortly.",
+      refusal.retryAfter,
+    );
+  }
   // The right key still works at once, so the message doesn't tell the admin to wait.
   return tooMany(
     "Too many wrong admin keys from this address. Check the key and try again.",
@@ -288,16 +330,22 @@ export async function rateLimit(
     limit: LIMITS[route],
     windowMs: HOUR,
     counts: visitors,
-    lock: true,
   };
   const daily: Limit = {
     key: "ai-daily",
     limit: DAILY_AI_LIMIT,
     windowMs: DAY,
-    counts: dailyAi,
-    lock: false,
+    counts: appWide,
+    appWide: true,
   };
-  const refusal = await take(route === "corrections" ? [visitor] : [visitor, daily]);
+  const allCorrections: Limit = {
+    key: "corrections-all",
+    limit: ALL_CORRECTIONS_PER_HOUR,
+    windowMs: HOUR,
+    counts: appWide,
+    appWide: true,
+  };
+  const refusal = await take([visitor, route === "corrections" ? allCorrections : daily]);
   if (!refusal) return null;
   if (refusal.busy) {
     return tooMany(
@@ -307,6 +355,12 @@ export async function rateLimit(
   }
   if (refusal.limit === daily) {
     return tooMany("The app is very busy today. Please try again tomorrow.", refusal.retryAfter);
+  }
+  if (refusal.limit === allCorrections) {
+    return tooMany(
+      "Lots of corrections are arriving right now. Try again later.",
+      refusal.retryAfter,
+    );
   }
   const minutes = Math.max(1, Math.ceil(refusal.retryAfter / 60));
   return tooMany(
