@@ -178,8 +178,15 @@ const ukName = (name: string) =>
   name.replace(/\p{L}+/gu, (w) => {
     const uk = UK_WORD.get(w.toLowerCase());
     if (!uk) return w;
+    if (w.length > 1 && w === w.toUpperCase()) return uk.toUpperCase(); // GREEK YOGURT
     return w[0] === w[0].toUpperCase() ? uk[0].toUpperCase() + uk.slice(1) : uk;
   });
+
+/**
+ * Whether two names are the same food, ignoring case and US/UK spelling: "Zucchini" →
+ * "Courgette" teaches the AI nothing, so it is neither saved nor sent.
+ */
+export const sameFood = (a: string, b: string) => sameName(a.trim()) === sameName(b.trim());
 
 /**
  * Pick the approved corrections most likely to help with this request:
@@ -198,7 +205,7 @@ export async function relevantCorrections(text: string, limit = 25) {
 }
 
 function rank(stored: Correction[], text: string, limit: number) {
-  const all = stored.filter((c) => c.status === "approved");
+  const all = stored.filter((c) => c.status === "approved" && !sameFood(c.original, c.corrected));
   const seen = new Map<string, Correction & { count: number }>();
   for (const c of all) {
     const key = `${sameName(c.original)}=>${sameName(c.corrected)}`;

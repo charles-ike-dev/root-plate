@@ -281,6 +281,13 @@ describe("relevantCorrections", () => {
     ]);
   });
 
+  it("leaves out a correction that only changes the spelling, and keeps capitals", async () => {
+    await approved("Zucchini", "Courgette");
+    await approved("Bowl", "GREEK YOGURT");
+    const ranked = await relevantCorrections("");
+    expect(ranked.map((c) => c.corrected)).toEqual(["GREEK YOGHURT"]);
+  });
+
   it("returns nothing, without throwing, when the file is damaged", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await fs.mkdir(path.dirname(file()), { recursive: true });
