@@ -84,7 +84,15 @@ export const PLANS: Readonly<Record<PlanId, Plan>> = frozen({
   },
 });
 
-export type CreditPackId = "pack-20" | "pack-50" | "pack-120";
+/** One-off credit packs, in cents, smallest first. */
+const PACKS = [
+  { id: "pack-20", credits: 20, price: 299 },
+  { id: "pack-50", credits: 50, price: 599 },
+  { id: "pack-120", credits: 120, price: 1199 },
+] as const;
+
+/** A pack's id, taken from the list itself so the two can't drift apart. */
+export type CreditPackId = (typeof PACKS)[number]["id"];
 
 export type CreditPack = {
   readonly id: CreditPackId;
@@ -92,12 +100,7 @@ export type CreditPack = {
   readonly price: number;
 };
 
-/** One-off credit packs, in cents, smallest first. */
-export const CREDIT_PACKS: readonly CreditPack[] = frozen([
-  { id: "pack-20", credits: 20, price: 299 },
-  { id: "pack-50", credits: 50, price: 599 },
-  { id: "pack-120", credits: 120, price: 1199 },
-]);
+export const CREDIT_PACKS: readonly CreditPack[] = frozen(PACKS);
 
 export const CREDIT_RULES = frozen({
   /** Credits one analysis costs. */
@@ -118,18 +121,14 @@ export const CREDIT_RULES = frozen({
   guestFreeAnalyses: 1,
 } as const);
 
-/** No price here comes near this ($10,000), and it keeps cents / 100 exact. */
-const MAX_PRICE = 1_000_000;
-
 const priceFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: CURRENCY });
 
 /**
- * A price in whole cents as people read it: 499 → "$4.99". A fraction of a cent or a
- * negative amount throws rather than showing a price no one will be charged.
+ * A price in whole cents as people read it: 499 → "$4.99". Callers pass whole cents
+ * (round a computed amount the way the charge is rounded first): a fraction of a cent or
+ * a negative amount throws rather than showing a price no one will be charged.
  */
 export function formatPrice(cents: number): string {
-  if (!Number.isInteger(cents) || cents < 0 || cents > MAX_PRICE) {
-    throw new RangeError(`Not a price: ${cents}`);
-  }
+  if (!Number.isSafeInteger(cents) || cents < 0) throw new RangeError(`Not a price: ${cents}`);
   return priceFormat.format((cents + 0) / 100); // + 0 turns -0 into 0, never "-$0.00"
 }

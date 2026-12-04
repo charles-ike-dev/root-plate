@@ -73,7 +73,7 @@ describe("billing configuration", () => {
 
   it("can't be changed at run time", () => {
     const config = [PLANS, ...plans, CREDIT_PACKS, ...CREDIT_PACKS, CREDIT_RULES, PROVIDERS];
-    for (const value of [...config, CRYPTO_CURRENCIES]) {
+    for (const value of [...config, CRYPTO_CURRENCIES, PAYMENT_METHODS]) {
       expect(Object.isFrozen(value)).toBe(true);
     }
     expect(() => (CREDIT_PACKS as CreditPack[]).sort()).toThrow();
@@ -90,7 +90,7 @@ describe("billing configuration", () => {
     expect(formatPrice(4990)).toBe("$49.90");
     expect(() => formatPrice(499 * 0.85)).toThrow(RangeError);
     expect(() => formatPrice(-499)).toThrow(RangeError);
-    expect(() => formatPrice(1_000_001)).toThrow(RangeError);
+    expect(() => formatPrice(2 ** 53)).toThrow(RangeError);
     expect(formatPrice(-0)).toBe("$0.00");
   });
 });
