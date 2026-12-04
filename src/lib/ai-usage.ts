@@ -176,7 +176,8 @@ type UsageState = {
   inFlight: Set<Promise<void>>;
 };
 const g = globalThis as { __rootplateAiUsage?: UsageState };
-const S = (g.__rootplateAiUsage ??= {
+// Fields missing from a copy left by an earlier version (a dev server reload) are filled in.
+const S: UsageState = (g.__rootplateAiUsage = {
   salt: randomBytes(16).toString("hex"),
   warned: new Set(),
   lastPruned: 0,
@@ -184,6 +185,7 @@ const S = (g.__rootplateAiUsage ??= {
   waitingSaves: [],
   savePausedUntil: 0,
   inFlight: new Set(),
+  ...g.__rootplateAiUsage,
 });
 
 /** A short key that groups one visitor's calls while the server runs. */
@@ -263,10 +265,12 @@ export const OLD_DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
 async function pruneOldFiles(firstKeptDay: string) {
   const data = path.join(process.cwd(), "data");
+  let listError: unknown = null;
   const days = path.join(data, "ai-usage");
   const names = await fs.readdir(days).catch((err: NodeJS.ErrnoException) => {
     if (err.code === "ENOENT") return [] as string[]; // no old files: nothing to do
-    throw err;
+    listError = err; // still try the single old log below, then report it
+    return [] as string[];
   });
   const old = names.filter((n) => (n.match(OLD_DAY_FILE)?.[1] ?? firstKeptDay) < firstKeptDay);
   const files = [...old.map((n) => path.join(days, n)), path.join(data, "ai-usage.jsonl")];
@@ -286,6 +290,7 @@ async function pruneOldFiles(firstKeptDay: string) {
       ? [r.reason]
       : [],
   );
+  if (listError) errors.push(listError);
   if (errors.length) throw new AggregateError(errors, "Could not delete old usage files");
 }
 
@@ -313,7 +318,11 @@ function inBackground(work: Promise<void>, waitMs: number, started = Promise.res
     started.then(() => (over ? undefined : Promise.race([work, sleep(waitMs)]))),
     sleep(MAX_WAIT_MS).then(() => {
       if (!begun)
-        console.warn("[ai] A usage record never got its turn to be saved; it may be lost.");
+        warnOnce(
+          "turn",
+          "[ai] after() stopped waiting for usage records still queued for the database; " +
+            "on a serverless host they may be lost (the [ai] log lines have them).",
+        );
     }),
   ]).finally(() => {
     over = true;
@@ -346,7 +355,7 @@ export function pruneSoon() {
 
 // Longer than a statement may take (5 s, db/limited.ts) plus getting a connection and
 // committing, so a save that's still working is waited for.
-const SAVE_WAIT_MS = 15_000;
+const SAVE_WAIT_MS = 20_000;
 const PRUNE_WAIT_MS = 30_000;
 /** The longest `after()` waits for any background work, its turn in the queue included. */
 const MAX_WAIT_MS = 60_000;
@@ -481,6 +490,7 @@ export async function recordUsage(entry: {
       S.warned.delete("save");
       S.warned.delete("pause");
       S.warned.delete("queue");
+      S.warned.delete("turn");
     },
     (err: unknown) => {
       // Unreachable or overloaded: pause, so inserts don't take the connections every
