@@ -216,26 +216,29 @@ const keptSince = () => new Date(Date.now() - USAGE_KEEP_DAYS * DAY_MS);
 const PRUNE_BATCH = 5000;
 
 /**
- * Deletes the records older than USAGE_KEEP_DAYS, a batch at a time. Also the files that
+ * Deletes the records older than USAGE_KEEP_DAYS, a batch at a time, until done (true) or
+ * past `until` (false: more is left for next time). Also the files that
  * held them before the database (development machines only): a day file once all of it
  * is that old, and the single log from before the day files, so nothing outlives the
  * limit there either. Other files are left alone.
  */
-export async function pruneUsage() {
+export async function pruneUsage(until = Infinity): Promise<boolean> {
   const since = keptSince();
   // Side by side: the old files never depend on the database. A file problem is logged
   // on its own (once) and doesn't count as a failed prune, which retries the rows.
   const [rows] = await Promise.allSettled([
-    pruneRows(since),
+    pruneRows(since, until),
     pruneOldFiles(since.toISOString().slice(0, 10)).catch((err: unknown) =>
       // Each time (at most daily): a file kept past the limit must keep saying so.
       console.error("[ai] Could not delete old usage files in data/ai-usage:", err),
     ),
   ]);
   if (rows.status === "rejected") throw rows.reason;
+  return rows.value;
 }
 
-async function pruneRows(since: Date) {
+/** True once every old row is gone; false if `until` (a time) came first. */
+async function pruneRows(since: Date, until: number): Promise<boolean> {
   // Until a batch deletes nothing: another instance pruning at once can make a batch
   // come back short while old rows remain.
   for (;;) {
@@ -256,7 +259,8 @@ async function pruneRows(since: Date) {
         )
         .returning({ id: aiUsage.id }),
     );
-    if (!gone.length) return;
+    if (!gone.length) return true;
+    if (Date.now() > until) return false;
   }
 }
 
@@ -345,10 +349,13 @@ export function pruneSoon() {
   if (Date.now() - S.lastPruned < DAY_MS || Date.now() < S.savePausedUntil) return;
   S.lastPruned = Date.now();
   inBackground(
-    pruneUsage().catch((err) => {
-      S.lastPruned = Date.now() - DAY_MS + RETRY_MS;
-      console.error("[ai] Could not delete old usage records:", err);
-    }),
+    pruneUsage().then(
+      () => {},
+      (err) => {
+        S.lastPruned = Date.now() - DAY_MS + RETRY_MS;
+        console.error("[ai] Could not delete old usage records:", err);
+      },
+    ),
     PRUNE_WAIT_MS,
   );
 }

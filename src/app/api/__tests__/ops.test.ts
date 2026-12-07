@@ -75,7 +75,7 @@ describe("the hourly prune job", () => {
       .values([usageRow(new Date(now - 91 * DAY)), usageRow(new Date(now - 89 * DAY))]);
     const res = await prune({ authorization: `Bearer ${SECRET}` });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, failed: [] });
+    expect(await res.json()).toEqual({ ok: true, failed: [], more: [] });
     const hits = await database.select({ key: rateLimitHits.key }).from(rateLimitHits);
     expect(hits).toEqual([{ key: "analyze:ip:new" }]);
     const kept = await database.select({ at: aiUsage.at }).from(aiUsage).orderBy(asc(aiUsage.at));
@@ -97,6 +97,17 @@ describe("the hourly prune job", () => {
       expect((await prune(headers)).status).toBe(401);
     }
     expect(await (await db()).select().from(rateLimitHits)).toHaveLength(1);
+  });
+
+  it("stops at its deadline with old rows left, for the next run to finish", async () => {
+    const old = new Date(Date.now() - 2 * DAY);
+    const rows = Array.from({ length: 5001 }, (_, i) => ({ key: `k${i}`, at: old }));
+    await (await db()).insert(rateLimitHits).values(rows);
+    const { pruneOldHits } = await import("@/lib/rate-limit");
+    expect(await pruneOldHits(0)).toBe(false); // one batch, then past the deadline
+    expect(await (await db()).select().from(rateLimitHits)).toHaveLength(1);
+    expect(await pruneOldHits()).toBe(true);
+    expect(await (await db()).select().from(rateLimitHits)).toHaveLength(0);
   });
 
   it("refuses everyone without a usable secret, logged once, the same as a wrong one", async () => {

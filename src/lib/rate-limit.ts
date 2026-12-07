@@ -158,15 +158,18 @@ function dbTake(limits: Limit[]): Promise<Refusal | null> {
 const P = ((globalThis as { __rootplateHitsPrune?: { last: number } }).__rootplateHitsPrune ??= {
   last: 0,
 });
+/** The longest a request's function is kept alive for a prune it started. */
+const PRUNE_WAIT_MS = 30_000;
 /** Rows deleted per statement, so one prune never runs into the statement time limit. */
 const PRUNE_BATCH = 5000;
 
 /**
  * Deletes hits older than a day (no limit looks further back), in batches: everything a
- * day old goes, however much there is. Throws when the database fails.
+ * day old goes, however much there is: true when done, false if `until` (a time) came
+ * first. Throws when the database fails.
  * The host's scheduled job (/api/cron/prune) awaits it; requests use pruneSoon.
  */
-export async function pruneOldHits() {
+export async function pruneOldHits(until = Infinity): Promise<boolean> {
   const before = new Date(Date.now() - DAY);
   // Until a batch deletes nothing: another prune at once (the job, or an instance's own)
   // can make a batch come back short while old hits remain.
@@ -188,7 +191,8 @@ export async function pruneOldHits() {
         )
         .returning({ id: rateLimitHits.id }),
     );
-    if (!gone.length) return;
+    if (!gone.length) return true;
+    if (Date.now() > until) return false;
   }
 }
 
@@ -205,8 +209,11 @@ export function pruneSoon() {
     console.error("[rate-limit] Could not delete old rate limit hits.", err);
   });
   try {
-    // A serverless function stays alive until it's done (each statement is bounded at 5 s).
-    after(pruning);
+    // A serverless function stays alive for it, but never past PRUNE_WAIT_MS: a stalled
+    // database or a long backlog mustn't keep a person's request running (and billed).
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<void>((done) => (timer = setTimeout(done, PRUNE_WAIT_MS)));
+    after(Promise.race([pruning, waited]).finally(() => clearTimeout(timer)));
   } catch {
     // Outside a request (the server's hourly timer): it runs all the same.
   }
