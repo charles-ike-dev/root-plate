@@ -38,6 +38,7 @@ Set these in `.env.local`. `.env.example` lists every variable the code reads.
 | `ALLOW_EMBEDDED_DATABASE`                           | No            |                   | `1` lets production run on an embedded database (`DATABASE_URL=pglite:...`). Only the browser tests' build sets it; a real deployment never should (its data would stay in one process, on local disk).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`         | In production |                   | Where saved meals' photos are stored: the Supabase project's URL and its service role key (secret, server only). Photos go to a private bucket and are shown through signed links that expire. The server won't start in production without them, and the Content Security Policy allows images from this address only when it is also set for the build (without it, from any `*.supabase.co` project). In development they can be left out: photos go to `data/photos`.                                                                                                                                                                                                                                                                                                                            |
 | `SUPABASE_PHOTO_BUCKET`                             | No            | `meal-photos`     | The private Storage bucket for photos (create it in the Supabase dashboard with "Public" off).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `CRON_SECRET`                                       | On Vercel     |                   | The key Vercel Cron sends to the hourly prune job (`/api/cron/prune`), at least 16 random characters (`openssl rand -hex 32`). Without it the job is refused. See Deploying.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ## Database
 
@@ -168,8 +169,51 @@ Each visitor is limited per hour, and all visitors together are limited per day 
 
 ## Deploying
 
-Hosting is not chosen yet (Linear ROO-122). Until then:
+The app is hosted on Vercel (the owner's choice, ROO-122). `vercel.json` sets the framework and an hourly Vercel Cron job.
 
-- `npm run build`, then `npm start` runs the production server.
-- Set the environment variables above on the host. `ADMIN_TOKEN` is required in production.
-- Corrections are saved in the database (`DATABASE_URL` is required in production; the server won't start without it). An old `data/corrections.json` can be moved in with `npm run db:import-corrections`.
+### First setup (once)
+
+1. **Project:** in Vercel, import the GitHub repository `charles-ike-dev/root-plate`. Keep the framework as Next.js and the build command as `npm run build`. Under Settings > Git, set the production branch to `main`. Then every merge into `main` deploys production, and every pull request (and the `dev` branch) gets a preview link.
+2. **Plan:** the Pro plan. `/api/analyze` can take up to 120 s (`maxDuration` in its route), and the prune job runs hourly; the Hobby plan allows cron jobs only once a day.
+3. **Node:** Settings > General > Node.js version: 24 (`engines` allows 24 and 26).
+4. **Two Supabase projects:** one for production and one for previews, each with a private `meal-photos` bucket. Run `npm run db:migrate` against each (`DIRECT_URL` set to that project's Session pooler), never `db:setup`.
+5. **Environment variables** (Settings > Environment Variables). Set each for **Production** and, with different values, for **Preview**, so previews never use production's AI key or data:
+
+   | Variable                                    | Production                      | Preview                                        |
+   | ------------------------------------------- | ------------------------------- | ---------------------------------------------- |
+   | `ANTHROPIC_API_KEY`                         | the production key              | a separate key, with a lower spending limit    |
+   | `ADMIN_TOKEN`                               | `openssl rand -hex 32`          | another one                                    |
+   | `DATABASE_URL`, `DIRECT_URL`                | the production Supabase project | the preview project                            |
+   | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | the production project          | the preview project                            |
+   | `CRON_SECRET`                               | `openssl rand -hex 32`          | (not needed: cron jobs run on production only) |
+   | `NEXT_PUBLIC_SUPPORT_EMAIL`                 | the support address             | the same                                       |
+
+   Optional ones (`ANTHROPIC_MODEL`, the rate limits) as in the table above. `SUPABASE_URL` and `NEXT_PUBLIC_SUPPORT_EMAIL` are also read when building, and Vercel gives a build the same variables, so nothing more is needed. Never set `ALLOW_EMBEDDED_DATABASE`.
+
+6. **Domain:** Settings > Domains: add the domain and set the DNS records Vercel shows. HTTPS certificates are automatic.
+7. **Logs:** the `[ai]` log lines carry meal ids and visitor keys, so the privacy policy's 30 days for server logs must hold: Vercel's own runtime logs are kept for less than that; a log drain added later must be set to 30 days at most.
+
+### Checking a deployment
+
+- `GET /api/health` answers 200 `{ "ok": true }` when every required setting is there and the database answers, else 503 `{ "ok": false }`. With the admin key it lists the problems: `curl -H "x-admin-token: $ADMIN_TOKEN" https://<domain>/api/health`. Point an uptime monitor at it.
+- A missing `ADMIN_TOKEN`, `DATABASE_URL` or photo storage stops the server starting (it logs why, and every request fails); a missing `ANTHROPIC_API_KEY` or `CRON_SECRET` is logged at startup and shown by the health check.
+- After a first deploy, analyse one real meal photo from start to result, to check it finishes well within the 120 s.
+- In the Vercel dashboard, Settings > Cron Jobs should list `/api/cron/prune`, and its log should show 200s each hour.
+
+### The scheduled prune
+
+Vercel Cron calls `GET /api/cron/prune` hourly with `Authorization: Bearer $CRON_SECRET`. It deletes rate limit hits over a day old and AI cost records over 90 days old, as the privacy policy says. The server also prunes on its own timer and on traffic, but Vercel freezes idle instances, so on a quiet site only the job keeps those promises. Without `CRON_SECRET` the job is refused (503, logged). To run it by hand: `curl -H "Authorization: Bearer $CRON_SECRET" https://<domain>/api/cron/prune`.
+
+### Database changes
+
+Migrations aren't run by the build. Before merging a pull request that adds a file in `drizzle/`, run `npm run db:migrate` against the preview project (with its `DIRECT_URL`), then after merging into `main`, against production, before or straight after the deploy. Write migrations that the code before them still works with (add columns before using them, drop them a release later), so a rollback doesn't need the database rolled back too.
+
+### Rolling back
+
+- **Fast:** in Vercel, Deployments, pick the last good production deployment, then "Instant Rollback". It switches the domain back in seconds, without a build. Automatic deploys from `main` pause until you promote a deployment again.
+- **Then fix forward:** revert the bad merge on `main` (`git revert -m 1 <merge commit>`, through a pull request) and promote the new deployment, which resumes automatic deploys.
+- A rollback doesn't undo migrations: see Database changes above.
+
+### Without Vercel
+
+`npm run build`, then `npm start` runs the production server on any Node 24 or 26 host. Set the same variables. There the server's own hourly timer prunes, so `CRON_SECRET` isn't needed.

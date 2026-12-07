@@ -159,36 +159,42 @@ let lastPrune = 0;
 const PRUNE_BATCH = 5000;
 
 /**
- * Deletes hits older than a day (no limit looks further back), at most once an hour (on
- * a request, and from the server's hourly timer, src/instrumentation.ts), in batches. A
- * failure waits for the next hour too: never a new prune per request.
+ * Deletes hits older than a day (no limit looks further back), in batches until a short
+ * one: everything a day old goes, however much there is. Throws when the database fails.
+ * The host's scheduled job (/api/cron/prune) awaits it; requests use pruneSoon.
+ */
+export async function pruneOldHits() {
+  const before = new Date(Date.now() - DAY);
+  for (;;) {
+    const old = await limited((tx) =>
+      tx
+        .select({ id: rateLimitHits.id })
+        .from(rateLimitHits)
+        .where(lt(rateLimitHits.at, before))
+        .limit(PRUNE_BATCH),
+    );
+    if (!old.length) return;
+    await limited((tx) =>
+      tx.delete(rateLimitHits).where(
+        inArray(
+          rateLimitHits.id,
+          old.map((r) => r.id),
+        ),
+      ),
+    );
+    if (old.length < PRUNE_BATCH) return;
+  }
+}
+
+/**
+ * Runs pruneOldHits at most once an hour (on a request, and from the server's hourly
+ * timer, src/instrumentation.ts), without waiting for it. A failure waits for the next
+ * hour too: never a new prune per request.
  */
 export function pruneSoon() {
   if (Date.now() - lastPrune < HOUR) return;
   lastPrune = Date.now();
-  const before = new Date(Date.now() - DAY);
-  void (async () => {
-    // Batches until a short one: everything a day old goes, however much there is.
-    for (;;) {
-      const old = await limited((tx) =>
-        tx
-          .select({ id: rateLimitHits.id })
-          .from(rateLimitHits)
-          .where(lt(rateLimitHits.at, before))
-          .limit(PRUNE_BATCH),
-      );
-      if (!old.length) return;
-      await limited((tx) =>
-        tx.delete(rateLimitHits).where(
-          inArray(
-            rateLimitHits.id,
-            old.map((r) => r.id),
-          ),
-        ),
-      );
-      if (old.length < PRUNE_BATCH) return;
-    }
-  })().catch((err) => {
+  pruneOldHits().catch((err) => {
     // A prune that keeps failing lets the table grow: said, at most hourly (it runs hourly).
     console.error("[rate-limit] Could not delete old rate limit hits.", err);
   });

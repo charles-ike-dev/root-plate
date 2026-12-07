@@ -3,6 +3,7 @@ import path from "path";
 import { databaseUrl } from "@/db";
 import { describeDatabase } from "@/db/url";
 import { adminKeyProblem } from "./admin";
+import { cronSecretProblem } from "./cron";
 import { OLD_DAY_FILE, USAGE_KEEP_DAYS } from "./ai-usage";
 import { photoLinkProblem, photoStorageProblem } from "./photo-storage";
 
@@ -51,13 +52,16 @@ export function warnOldUsageFiles() {
  * Development falls back to an embedded database (src/db/index.ts), so it never stops.
  */
 export function checkDatabase() {
+  const problem = databaseProblem();
+  if (!problem) return;
+  console.error(`[db] Not starting: ${problem}`);
+  process.exit(1);
+}
+
+/** Why the configured database can't be used, or null. Server log and health report. */
+export function databaseProblem(): string | null {
   const url = databaseUrl();
-  if (!url) {
-    console.error(
-      "[db] Not starting: DATABASE_URL is not set (see .env.example and the README, Database).",
-    );
-    process.exit(1);
-  }
+  if (!url) return "DATABASE_URL is not set (see .env.example and the README, Database).";
   // The embedded database keeps data in one process and on local disk: never production,
   // except for the browser tests' own production build (playwright.config.ts).
   if (
@@ -65,12 +69,32 @@ export function checkDatabase() {
     url.startsWith("pglite:") &&
     process.env.ALLOW_EMBEDDED_DATABASE !== "1"
   ) {
-    console.error(
-      "[db] Not starting: DATABASE_URL is an embedded database (pglite:), which production " +
-        "can't use. Set it to the Postgres connection (see .env.example).",
+    return (
+      "DATABASE_URL is an embedded database (pglite:), which production can't use. " +
+      "Set it to the Postgres connection (see .env.example)."
     );
-    process.exit(1);
   }
+  return null;
+}
+
+/**
+ * Settings the server runs without, but not as it should (ROO-122): logged at startup,
+ * and listed by the health report (/api/health). Without ANTHROPIC_API_KEY every analysis
+ * answers 503 (the browser tests' build runs without one, so it doesn't stop the server);
+ * on Vercel without CRON_SECRET, the scheduled prune is refused, and a quiet site keeps
+ * rate limit hits and AI cost records past the privacy policy's limits.
+ */
+export function settingProblems(): string[] {
+  const problems: string[] = [];
+  if (!process.env.ANTHROPIC_API_KEY) problems.push("ANTHROPIC_API_KEY is not set.");
+  const cron = cronSecretProblem();
+  if (cron && process.env.VERCEL) problems.push(cron);
+  return problems;
+}
+
+export function warnSettings() {
+  if (process.env.NODE_ENV !== "production") return;
+  for (const problem of settingProblems()) console.error(`[setup] ${problem}`);
 }
 
 /**
