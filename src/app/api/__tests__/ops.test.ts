@@ -159,7 +159,7 @@ describe("the health check", () => {
     expect((await check()).status).toBe(503);
   });
 
-  it("runs one database check at a time, so a stalled database can't fill the pool", async () => {
+  it("shares one database query between checks, so a stalled database can't fill the pool", async () => {
     const limited = await import("@/db/limited");
     let answer = () => {};
     const stalled = vi
@@ -172,7 +172,7 @@ describe("the health check", () => {
     const first = await check({ "x-admin-token": ADMIN });
     expect((await first.json()).problems).toEqual([expect.stringMatching(/can't be reached/)]);
     const second = await check({ "x-admin-token": ADMIN });
-    expect((await second.json()).problems).toEqual([expect.stringMatching(/earlier check/)]);
+    expect((await second.json()).problems).toEqual([expect.stringMatching(/can't be reached/)]);
     expect(stalled).toHaveBeenCalledTimes(1);
     answer(); // the first query finally answers: the next check runs one again
     await new Promise((go) => setTimeout(go, 0));

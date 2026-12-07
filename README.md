@@ -196,13 +196,13 @@ The app is hosted on Vercel (the owner's choice, ROO-122). `vercel.json` sets th
 ### Checking a deployment
 
 - `GET /api/health` answers 200 `{ "ok": true }` when every required setting is there and the database answers, else 503 `{ "ok": false }`. With the admin key it lists the problems: `curl -H "x-admin-token: $ADMIN_TOKEN" https://<domain>/api/health`. Point an uptime monitor at it.
-- A missing `ADMIN_TOKEN`, `DATABASE_URL` or photo storage stops the server starting (it logs why, and every request fails); a missing `ANTHROPIC_API_KEY` or `CRON_SECRET` is logged at startup and shown by the health check.
+- A missing `ADMIN_TOKEN`, `DATABASE_URL` or photo storage stops the server starting (it logs why, and every request fails); a missing `ANTHROPIC_API_KEY`, or `CRON_SECRET` on production, is logged at startup and shown by the health check.
 - After a first deploy, analyse one real meal photo from start to result, to check it finishes well within the 120 s.
 - In the Vercel dashboard, Settings > Cron Jobs should list `/api/cron/prune`, and its log should show 200s each hour.
 
 ### The scheduled prune
 
-Vercel Cron calls `GET /api/cron/prune` hourly with `Authorization: Bearer $CRON_SECRET`. It deletes rate limit hits over a day old and AI cost records over 90 days old, as the privacy policy says. The server also prunes on its own timer and on traffic, but Vercel freezes idle instances, so on a quiet site only the job keeps those promises. Without `CRON_SECRET` the job is refused (503, logged). To run it by hand: `curl -H "Authorization: Bearer $CRON_SECRET" https://<domain>/api/cron/prune`.
+Vercel Cron calls `GET /api/cron/prune` hourly with `Authorization: Bearer $CRON_SECRET`. It deletes rate limit hits over a day old and AI cost records over 90 days old, as the privacy policy says. The server also prunes on its own timer and on traffic, but Vercel freezes idle instances, so on a quiet site only the job keeps those promises. Without a usable `CRON_SECRET` the job is refused with a 401, as a wrong key is; the server log and the admin's health check say why. To run it by hand: `curl -H "Authorization: Bearer $CRON_SECRET" https://<domain>/api/cron/prune`.
 
 ### Database changes
 

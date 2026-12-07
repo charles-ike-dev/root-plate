@@ -11,12 +11,15 @@ import { databaseProblem, settingProblems } from "./startup-checks";
  */
 export type Health = { ok: boolean; problems: string[] };
 
-/** How long the database may take to answer the check. */
-const DB_CHECK_MS = 3000;
+/**
+ * How long the database may take to answer the check, opening included: a cold
+ * serverless instance connects first (TLS to the pooler).
+ */
+const DB_CHECK_MS = 8000;
 /** How long a report is reused, so a flood of checks is one database query per instance. */
 const REUSE_MS = 30_000;
 
-type State = { at: number; report?: Promise<Health>; checkingDb?: boolean };
+type State = { at: number; report?: Promise<Health>; dbQuery?: Promise<unknown> };
 const S = ((globalThis as { __rootplateHealth?: State }).__rootplateHealth ??= { at: 0 });
 
 async function check(): Promise<Health> {
@@ -27,16 +30,11 @@ async function check(): Promise<Health> {
     photoStorageProblem(),
   ].filter((p): p is string => !!p);
   if (databaseProblem()) return { ok: false, problems };
-  // One check at a time: `within` stops waiting, but a stalled query keeps its connection,
-  // so checks every 30 s (and the admin's) would otherwise fill the pool rate limits use.
-  if (S.checkingDb) {
-    problems.push("The database hasn't answered an earlier check yet.");
-    return { ok: false, problems };
-  }
-  S.checkingDb = true;
-  const query = limited((tx) => tx.execute(sql`select 1`)).finally(() => {
-    S.checkingDb = false;
-  });
+  // One query at a time, which checks made meanwhile share: `within` stops waiting, but a
+  // stalled query keeps its connection, so a query per check would fill the pool.
+  const query = (S.dbQuery ??= limited((tx) => tx.execute(sql`select 1`)).finally(() => {
+    S.dbQuery = undefined;
+  }));
   try {
     await within(DB_CHECK_MS, () => query);
   } catch (err) {

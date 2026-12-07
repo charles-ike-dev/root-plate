@@ -1,6 +1,6 @@
 import { createHmac } from "crypto";
 import { and, asc, count, eq, gt, inArray, lt, sql } from "drizzle-orm";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { isConnectionError, isTimeoutError, limited, type Tx } from "@/db/limited";
 import { rateLimitHits } from "@/db/schema";
 import { serverKey } from "@/lib/server-key";
@@ -154,7 +154,10 @@ function dbTake(limits: Limit[]): Promise<Refusal | null> {
   });
 }
 
-let lastPrune = 0;
+// On globalThis: every route's bundle has its own copy of this module, one prune clock.
+const P = ((globalThis as { __rootplateHitsPrune?: { last: number } }).__rootplateHitsPrune ??= {
+  last: 0,
+});
 /** Rows deleted per statement, so one prune never runs into the statement time limit. */
 const PRUNE_BATCH = 5000;
 
@@ -195,12 +198,18 @@ export async function pruneOldHits() {
  * hour too: never a new prune per request.
  */
 export function pruneSoon() {
-  if (Date.now() - lastPrune < HOUR) return;
-  lastPrune = Date.now();
-  pruneOldHits().catch((err) => {
+  if (Date.now() - P.last < HOUR) return;
+  P.last = Date.now();
+  const pruning = pruneOldHits().catch((err) => {
     // A prune that keeps failing lets the table grow: said, at most hourly (it runs hourly).
     console.error("[rate-limit] Could not delete old rate limit hits.", err);
   });
+  try {
+    // A serverless function stays alive until it's done (each statement is bounded at 5 s).
+    after(pruning);
+  } catch {
+    // Outside a request (the server's hourly timer): it runs all the same.
+  }
 }
 
 // --- in memory, when the database can't be reached ------------------------------------
