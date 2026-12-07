@@ -1,6 +1,5 @@
 import { createHash, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
-import { UNAVAILABLE } from "./api-helpers";
 
 /**
  * The host's scheduled jobs (ROO-122): Vercel Cron calls their routes (vercel.json) with
@@ -9,12 +8,14 @@ import { UNAVAILABLE } from "./api-helpers";
  */
 export const MIN_CRON_SECRET_LENGTH = 16;
 
-const secret = () => process.env.CRON_SECRET?.trim() ?? "";
+/** As set: Vercel sends the value as it is, so it is compared as it is. */
+const secret = () => process.env.CRON_SECRET ?? "";
 
 /** Why CRON_SECRET can't be used, or null. Server log and the admin's health report. */
 export function cronSecretProblem(): string | null {
   const s = secret();
   if (!s) return "CRON_SECRET is not set, so the hourly prune job (vercel.json) is refused.";
+  if (s !== s.trim()) return "CRON_SECRET has spaces or line breaks around it: remove them.";
   if (s.length < MIN_CRON_SECRET_LENGTH) {
     return `CRON_SECRET must be at least ${MIN_CRON_SECRET_LENGTH} characters (a long random string).`;
   }
@@ -23,17 +24,18 @@ export function cronSecretProblem(): string | null {
 
 let loggedProblem = false;
 
-/** Null when the request is the host's scheduled job, else the response to send. */
+/**
+ * Null when the request is the host's scheduled job, else the response to send: a 401
+ * for everyone, so an outsider can't tell whether a secret is set. An unusable secret is
+ * logged (once) and listed by the admin's health report.
+ */
 export function cronOnly(req: Request): NextResponse | null {
   // Read first: the request makes the route dynamic, so the build never runs it.
   const given = req.headers.get("authorization") ?? "";
   const problem = cronSecretProblem();
-  if (problem) {
-    if (!loggedProblem) console.error(`[cron] ${problem}`);
-    loggedProblem = true;
-    return NextResponse.json({ error: UNAVAILABLE }, { status: 503 });
-  }
+  if (problem && !loggedProblem) console.error(`[cron] ${problem}`);
+  loggedProblem ||= !!problem;
   const hash = (s: string) => createHash("sha256").update(s).digest();
-  if (timingSafeEqual(hash(given), hash(`Bearer ${secret()}`))) return null;
+  if (!problem && timingSafeEqual(hash(given), hash(`Bearer ${secret()}`))) return null;
   return NextResponse.json({ error: "Not allowed." }, { status: 401 });
 }

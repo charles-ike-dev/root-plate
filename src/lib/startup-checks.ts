@@ -81,14 +81,15 @@ export function databaseProblem(): string | null {
  * Settings the server runs without, but not as it should (ROO-122): logged at startup,
  * and listed by the health report (/api/health). Without ANTHROPIC_API_KEY every analysis
  * answers 503 (the browser tests' build runs without one, so it doesn't stop the server);
- * on Vercel without CRON_SECRET, the scheduled prune is refused, and a quiet site keeps
+ * on Vercel's production without CRON_SECRET, the scheduled prune is refused, and a quiet site keeps
  * rate limit hits and AI cost records past the privacy policy's limits.
  */
 export function settingProblems(): string[] {
   const problems: string[] = [];
   if (!process.env.ANTHROPIC_API_KEY) problems.push("ANTHROPIC_API_KEY is not set.");
   const cron = cronSecretProblem();
-  if (cron && process.env.VERCEL) problems.push(cron);
+  // Vercel runs cron jobs on production deployments only; previews set VERCEL too.
+  if (cron && process.env.VERCEL_ENV === "production") problems.push(cron);
   return problems;
 }
 

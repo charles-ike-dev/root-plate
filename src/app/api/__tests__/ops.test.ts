@@ -28,12 +28,13 @@ beforeEach(async () => {
   vi.stubEnv("ADMIN_TOKEN", ADMIN);
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
   vi.stubEnv("CRON_SECRET", SECRET);
-  vi.stubEnv("VERCEL", "");
+  vi.stubEnv("VERCEL_ENV", "");
   vi.resetModules();
   // The health report is kept on globalThis (shared by every route's bundle).
   delete (globalThis as { __rootplateHealth?: unknown }).__rootplateHealth;
 });
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   await fs.rm(dir, { recursive: true, force: true });
@@ -98,13 +99,13 @@ describe("the hourly prune job", () => {
     expect(await (await db()).select().from(rateLimitHits)).toHaveLength(1);
   });
 
-  it("is refused when no usable secret is set (503, logged once)", async () => {
+  it("refuses everyone without a usable secret, logged once, the same as a wrong one", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    for (const secret of ["", "short"]) {
+    for (const secret of ["", "short", ` ${SECRET}`]) {
       vi.stubEnv("CRON_SECRET", secret);
       const res = await prune({ authorization: `Bearer ${secret}` });
-      expect(res.status).toBe(503);
-      expect(JSON.stringify(await res.json())).not.toMatch(/CRON_SECRET/);
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({ error: "Not allowed." });
     }
     expect(errors).toHaveBeenCalledTimes(1);
   });
@@ -138,10 +139,12 @@ describe("the health check", () => {
     expect(JSON.stringify(await res.json())).not.toMatch(/problems/);
   });
 
-  it("wants CRON_SECRET on Vercel only", async () => {
+  it("wants CRON_SECRET on Vercel's production only (previews run no cron jobs)", async () => {
     vi.stubEnv("CRON_SECRET", "");
-    expect((await check()).status).toBe(200);
-    vi.stubEnv("VERCEL", "1");
+    expect((await check({ "x-admin-token": ADMIN })).status).toBe(200);
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect((await check({ "x-admin-token": ADMIN })).status).toBe(200);
+    vi.stubEnv("VERCEL_ENV", "production");
     const res = await check({ "x-admin-token": ADMIN }); // fresh: the admin's check
     expect(res.status).toBe(503);
     expect((await res.json()).problems).toEqual([expect.stringMatching(/^CRON_SECRET/)]);
@@ -154,6 +157,27 @@ describe("the health check", () => {
     expect((await check()).status).toBe(200); // the same report
     vi.setSystemTime(Date.now() + 31_000);
     expect((await check()).status).toBe(503);
-    vi.useRealTimers();
+  });
+
+  it("runs one database check at a time, so a stalled database can't fill the pool", async () => {
+    const limited = await import("@/db/limited");
+    let answer = () => {};
+    const stalled = vi
+      .spyOn(limited, "limited")
+      .mockImplementation(() => new Promise((go) => (answer = () => go(undefined as never))));
+    vi.spyOn(limited, "within").mockImplementation((_ms, work) =>
+      Promise.race([work(), Promise.reject(new Error("no answer"))]),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const first = await check({ "x-admin-token": ADMIN });
+    expect((await first.json()).problems).toEqual([expect.stringMatching(/can't be reached/)]);
+    const second = await check({ "x-admin-token": ADMIN });
+    expect((await second.json()).problems).toEqual([expect.stringMatching(/earlier check/)]);
+    expect(stalled).toHaveBeenCalledTimes(1);
+    answer(); // the first query finally answers: the next check runs one again
+    await new Promise((go) => setTimeout(go, 0));
+    vi.mocked(limited.within).mockRestore();
+    stalled.mockRestore();
+    expect((await check({ "x-admin-token": ADMIN })).status).toBe(200);
   });
 });

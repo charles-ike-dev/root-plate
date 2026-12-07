@@ -159,30 +159,33 @@ let lastPrune = 0;
 const PRUNE_BATCH = 5000;
 
 /**
- * Deletes hits older than a day (no limit looks further back), in batches until a short
- * one: everything a day old goes, however much there is. Throws when the database fails.
+ * Deletes hits older than a day (no limit looks further back), in batches: everything a
+ * day old goes, however much there is. Throws when the database fails.
  * The host's scheduled job (/api/cron/prune) awaits it; requests use pruneSoon.
  */
 export async function pruneOldHits() {
   const before = new Date(Date.now() - DAY);
+  // Until a batch deletes nothing: another prune at once (the job, or an instance's own)
+  // can make a batch come back short while old hits remain.
   for (;;) {
-    const old = await limited((tx) =>
+    const gone = await limited((tx) =>
       tx
-        .select({ id: rateLimitHits.id })
-        .from(rateLimitHits)
-        .where(lt(rateLimitHits.at, before))
-        .limit(PRUNE_BATCH),
+        .delete(rateLimitHits)
+        .where(
+          inArray(
+            rateLimitHits.id,
+            tx
+              .select({ id: rateLimitHits.id })
+              .from(rateLimitHits)
+              .where(lt(rateLimitHits.at, before))
+              .limit(PRUNE_BATCH)
+              // Rows another prune is deleting are skipped, never waited for.
+              .for("update", { skipLocked: true }),
+          ),
+        )
+        .returning({ id: rateLimitHits.id }),
     );
-    if (!old.length) return;
-    await limited((tx) =>
-      tx.delete(rateLimitHits).where(
-        inArray(
-          rateLimitHits.id,
-          old.map((r) => r.id),
-        ),
-      ),
-    );
-    if (old.length < PRUNE_BATCH) return;
+    if (!gone.length) return;
   }
 }
 
