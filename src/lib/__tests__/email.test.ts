@@ -188,6 +188,7 @@ describe("sending through Resend", () => {
     await sendEmail({ ...email, subject: `Hi${hidden}` });
     expect(JSON.parse(calls[0].init.body as string).subject).toBe("Hi");
     await expect(sendEmail({ ...email, subject: hidden })).rejects.toThrow("needs a subject");
+    await expect(sendEmail({ ...email, subject: "\u200d " })).rejects.toThrow("needs a subject");
     await sendEmail({ ...email, subject: `Hello a${"\u0301".repeat(5000)}` });
     expect(JSON.parse(calls[1].init.body as string).subject).toBe("Hello");
   });
@@ -315,6 +316,7 @@ describe("setup problems (startup log and health check)", () => {
       "a@b.com, c@d.com",
       "<a@b.com>",
       "Rootplate, Ltd <hello@mail.example.com>", // a comma needs quotes, or Resend refuses
+      '"Root\u0000plate" <hello@mail.example.com>',
     ]) {
       vi.stubEnv("EMAIL_FROM", from);
       expect(emailProblem()).toMatch(/EMAIL_FROM/);

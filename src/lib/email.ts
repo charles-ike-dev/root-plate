@@ -12,8 +12,8 @@ import path from "path";
  * - Without a key outside production, or with EMAIL_PREVIEW=1, nothing is sent: each
  *   email is written to data/emails as an .html file to open in a browser and a .txt
  *   file with its headers and plain text, and the server log names them.
- * - Production without a key refuses to send (EmailError), and the startup log and the
- *   health check say why (settingProblems in startup-checks.ts).
+ * - Production without a key refuses to send (EmailError). The startup log says why; the
+ *   health check too once EMAIL_REQUIRED is on (settingProblems in startup-checks.ts).
  *
  * Recipients' addresses never reach the server log.
  */
@@ -41,7 +41,7 @@ const MAX_ADDRESS = 254;
  * stop) must be in double quotes, as email's rules say, or Resend refuses every send.
  */
 const FROM = new RegExp(
-  `^(?:(?:"[^"\\r\\n\\\\]{1,64}"|[\\p{L}\\p{N} !#$%&'*+/=?^_\`{|}~-]{1,64}) <${MAILBOX}>|${MAILBOX})$`,
+  `^(?:(?:"[^"\\\\\\p{Cc}\\p{Cf}]{1,64}"|[\\p{L}\\p{N} !#$%&'*+/=?^_\`{|}~-]{1,64}) <${MAILBOX}>|${MAILBOX})$`,
   "u",
 );
 /** An idempotency key: printable ASCII, no spaces, as a header carries it (Resend: 256). */
@@ -130,6 +130,7 @@ export async function sendEmail(email: Email): Promise<Sent> {
   }
   // A line break in a subject could add a header; other control characters go too.
   const clean = email.subject
+    .replace(/\p{Cs}/gu, "") // a lone surrogate: half a character
     .replace(BREAKS_IN_SUBJECT, " ")
     .replace(INVISIBLE_IN_SUBJECT, "")
     // Tag characters only inside a flag (England, Scotland, Wales): elsewhere hidden text.
@@ -137,12 +138,16 @@ export async function sendEmail(email: Email): Promise<Sent> {
   // Cut by what's seen (graphemes), so no emoji or flag is split, and by length too (a
   // grapheme can hold any number of combining marks); trimmed after the cut.
   let subject = "";
-  for (const { segment } of Array.from(graphemes.segment(clean)).slice(0, MAX_SUBJECT)) {
-    if (subject.length + segment.length > MAX_SUBJECT_UNITS) break;
+  let kept = 0;
+  for (const { segment } of graphemes.segment(clean)) {
+    if (kept++ === MAX_SUBJECT || subject.length + segment.length > MAX_SUBJECT_UNITS) break;
     subject += segment;
   }
   subject = subject.trim();
-  if (!subject) throw new EmailError("An email needs a subject.");
+  // Something to see (not only joiners), and never half a character.
+  if (!/[\p{L}\p{N}\p{P}\p{S}]/u.test(subject)) {
+    throw new EmailError("An email needs a subject.");
+  }
   if (!email.html || !email.text) throw new EmailError("An email needs HTML and plain text.");
   if (!TAG.test(email.tag)) throw new EmailError(`Bad email tag: ${email.tag}`);
   const replyTo = email.replyTo?.trim();
