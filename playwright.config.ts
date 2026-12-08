@@ -59,6 +59,8 @@ export default defineConfig({
       DATABASE_URL: "pglite:memory",
       // Production refuses an embedded database (src/lib/startup-checks.ts) unless told.
       ALLOW_EMBEDDED_DATABASE: "1",
+      // Emails are written to data/emails, never sent (lib/email.ts).
+      EMAIL_PREVIEW: "1",
     },
   },
 });
