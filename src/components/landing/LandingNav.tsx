@@ -19,6 +19,7 @@ export function LandingNav() {
     <header className="sticky top-0 z-10 border-b border-line bg-bg">
       <div className="mx-auto flex w-full max-w-page items-center justify-between gap-10 px-4 py-2.5 lg:px-8 lg:py-4 xl:px-0">
         <Link href="/welcome" className={`flex rounded-lg ${focus}`}>
+          {/* 28px at every width: the landing frames, unlike the app's header, keep it. */}
           <Wordmark variant="quiet" className="text-wordmark-lg text-brand" />
         </Link>
         <nav aria-label="Sections" className="hidden flex-1 lg:block">

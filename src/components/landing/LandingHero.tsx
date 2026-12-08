@@ -10,8 +10,8 @@ const REASSURANCE = ["First analysis free", "No account needed to try", "Works o
  * page's only h1), the pitch, "Analyse a meal" into the free guest analysis, "See how it
  * works", three reassurances, and the phone showing a result.
  *
- * The phone is one image exported from Figma (its frame, 14:3088, with its shadow): 400
- * by 664 around a 328 by 592 phone, so it sits in a box the phone's size, overhanging
+ * The phone is one image exported from Figma at 2x (its frame, 14:3088, with its shadow,
+ * 800 by 1328 pixels): 400 by 664 around a 328 by 592 phone, so it sits in a box the phone's size, overhanging
  * by its shadow (36px at the sides, 12 above, 60 below), in percentages, so on a screen
  * narrower than the phone it shrinks with its box. With the box sized by its aspect
  * ratio, nothing moves while it loads. The page clips the shadow's sideways overhang.
@@ -45,6 +45,7 @@ export function LandingHero() {
         <ul className="flex flex-col gap-1.5 lg:flex-row lg:gap-5">
           {REASSURANCE.map((line) => (
             <li key={line} className="flex items-center gap-1.5 text-small text-muted">
+              {/* A list marker drawn as Figma does (a plain tick), not a status report. */}
               <CheckIcon className="size-3.5 text-good" />
               {line}
             </li>

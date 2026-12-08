@@ -69,10 +69,9 @@ test("both journeys, the admin page, the components and the landing page run wit
 
   // The landing page, its hero image included.
   await page.goto("/welcome");
-  await expect(page.getByRole("img", { name: /Rootplate on a phone/ })).toHaveJSProperty(
-    "complete",
-    true,
-  );
+  const hero = page.getByRole("img", { name: /Rootplate on a phone/ });
+  await expect(hero).toHaveJSProperty("complete", true);
+  await expect(hero).not.toHaveJSProperty("naturalWidth", 0); // loaded, not broken
 
   expect(violations).toEqual([]);
 });

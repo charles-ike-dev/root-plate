@@ -69,11 +69,14 @@ test("the hero image keeps its place while it loads", async ({ page }) => {
   await page.goto("/welcome", { waitUntil: "domcontentloaded" });
   const image = page.getByRole("img", { name: /Rootplate on a phone/ });
   const box = page.locator("main img").first().locator("..");
+  // Measured once the page's styles apply (they size the box), the image still held.
+  await expect(box).toHaveCSS("aspect-ratio", "328 / 592");
   const before = (await box.boundingBox())!;
   const width = Math.min(328, page.viewportSize()!.width - 32);
   expect(Math.round(before.width)).toBe(width);
   expect(Math.round(before.height)).toBe(Math.round((width * 592) / 328));
   release();
   await expect(image).toHaveJSProperty("complete", true);
+  await expect(image).not.toHaveJSProperty("naturalWidth", 0); // loaded, not broken
   expect(await box.boundingBox()).toEqual(before);
 });
