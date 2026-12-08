@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import type { LandingSectionId } from "@/components/landing/sections";
+import { withoutNextKeys } from "@/lib/next-history";
+import { scrollBehavior } from "@/lib/sections";
 
 /**
  * A link to one of the landing page's blocks, or to its top ("top": the wordmark).
@@ -46,9 +48,10 @@ export function SectionLink({
       // A modified click (new tab or window) keeps the plain link.
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
       e.preventDefault();
-      window.scrollTo({ top: 0 });
-      // Drop a block's #hash, so a refresh or a copied link opens at the top too.
-      history.replaceState(history.state, "", location.pathname + location.search);
+      window.scrollTo({ top: 0, behavior: scrollBehavior() });
+      // Drop a block's #hash, so a refresh or a copied link opens at the top too (without
+      // Next's keys in the state, so its router takes the new address as well).
+      history.replaceState(withoutNextKeys(history.state), "", location.pathname + location.search);
     };
     return (
       <a href={pathname} className={className} onClick={toTop} data-ready={ready || undefined}>
@@ -66,7 +69,7 @@ export function SectionLink({
         // After the navigation is committed.
         requestAnimationFrame(() => {
           const block = document.getElementById(id);
-          block?.scrollIntoView();
+          block?.scrollIntoView({ behavior: scrollBehavior() });
           block?.focus({ preventScroll: true });
         })
       }

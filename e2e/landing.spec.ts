@@ -8,6 +8,9 @@ async function open(page: Page) {
 
 /* The landing page's navigation and hero (ROO-114 · 56.1), at /welcome for now. */
 
+// Scrolling jumps rather than glides, so positions can be measured at once.
+test.use({ reducedMotion: "reduce" });
+
 const SECTIONS = [
   ["How it works", "how-it-works"],
   ["Features", "features"],
@@ -113,6 +116,8 @@ test("Back from the analysis onto a section shows the landing page again", async
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Good health starts from your plate.",
   );
+  // Where the reader was: the block in the address.
+  await expect(page.locator("#how-it-works h2")).toBeInViewport();
 });
 
 test("'Analyse a meal' and 'Try it free' start the guest analysis; no 'Sign in' yet", async ({

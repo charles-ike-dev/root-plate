@@ -12,6 +12,7 @@ import {
 } from "./flow";
 import { clearFlow, loadFlow, saveFlow } from "./flow-storage";
 import { findSection, scrollBehavior, scrollToVisibleSection } from "@/lib/sections";
+import { withoutNextKeys } from "@/lib/next-history";
 import {
   finishDrops,
   holdPhoto,
@@ -74,13 +75,6 @@ function writeEntry(next: Entry, push: boolean) {
   // Back or Forward would put the old URL back). Other keys on the entry are kept.
   if (push) history.pushState({ [KEY]: next }, "", url);
   else history.replaceState({ ...withoutNextKeys(history.state), [KEY]: next }, "", url);
-}
-
-function withoutNextKeys(state: unknown): Record<string, unknown> {
-  const rest = { ...(state as Record<string, unknown> | null) };
-  delete rest.__NA;
-  delete rest.__PRIVATE_NEXTJS_INTERNALS_TREE;
-  return rest;
 }
 
 /**
