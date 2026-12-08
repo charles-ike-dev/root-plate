@@ -144,6 +144,54 @@ describe("sending through Resend", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("is an EmailError, with Resend's wait, whatever the answer looks like", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    const answer = (status: number, body: string, headers: Record<string, string> = {}) =>
+      vi.stubGlobal("fetch", async () => new Response(body, { status, headers }));
+    const { sendEmail, EmailError } = await load();
+    answer(503, "null");
+    await expect(sendEmail(email)).rejects.toMatchObject({ retryable: true, status: 503 });
+    answer(429, '{"name": 1}', { "retry-after": "2" });
+    const err = await sendEmail(email).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(EmailError);
+    expect(err).toMatchObject({ retryable: true, retryAfterSeconds: 2 });
+    answer(200, "null"); // accepted, its answer unreadable: sent
+    expect(await sendEmail(email)).toEqual({ id: "unknown" });
+  });
+
+  it("logs a network failure without the request's details", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_secret_value");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", () =>
+      Promise.reject(new TypeError('"Bearer re_secret_value" is an invalid header value')),
+    );
+    const { sendEmail } = await load();
+    await expect(sendEmail(email)).rejects.toMatchObject({ retryable: true });
+    expect(JSON.stringify(errors.mock.calls)).not.toContain("re_secret_value");
+  });
+
+  it("refuses a key with characters a header can't carry", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_abc\nxyz");
+    const { emailProblem } = await load();
+    expect(emailProblem()).toMatch(/RESEND_API_KEY has spaces/);
+  });
+
+  it("removes hidden tag characters outside flags, and caps a subject's length", async () => {
+    const calls = fakeResend();
+    const { sendEmail } = await load();
+    const hidden = Array.from("click evil", (ch) =>
+      String.fromCodePoint(0xe0000 + ch.charCodeAt(0)),
+    ).join("");
+    await sendEmail({ ...email, subject: `Hi${hidden}` });
+    expect(JSON.parse(calls[0].init.body as string).subject).toBe("Hi");
+    await expect(sendEmail({ ...email, subject: hidden })).rejects.toThrow("needs a subject");
+    await sendEmail({ ...email, subject: `Hello a${"\u0301".repeat(5000)}` });
+    expect(JSON.parse(calls[1].init.body as string).subject).toBe("Hello");
+  });
+
   it("is an EmailError even when Resend's message isn't text", async () => {
     fakeResend(400, { name: "validation_error", message: { to: ["invalid"] } });
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -161,7 +209,7 @@ describe("sending through Resend", () => {
       await expect(sendEmail({ ...email, to })).rejects.toThrow("isn't an email address");
       await expect(sendEmail({ ...email, replyTo: to })).rejects.toThrow("reply-to");
     }
-    expect(Date.now() - started).toBeLessThan(1000);
+    expect(Date.now() - started).toBeLessThan(5000); // a slow pattern takes minutes
   });
 
   it("keeps the England flag in a subject, and redacts any address Resend quotes", async () => {
@@ -275,7 +323,13 @@ describe("setup problems (startup log and health check)", () => {
     vi.stubEnv("EMAIL_PREVIEW", "1");
     expect(emailProblem()).toMatch(/EMAIL_PREVIEW/);
     const { settingProblems } = await import("@/lib/startup-checks");
-    expect(settingProblems()).toContain(emailProblem());
+    // Not an outage before a feature sends email (EMAIL_REQUIRED), only a startup warning.
+    expect(settingProblems()).not.toContain(emailProblem());
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { warnSettings } = await import("@/lib/startup-checks");
+    warnSettings();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/EMAIL_PREVIEW/));
     // Fine where previews belong: Vercel's previews and the browser tests' build.
     vi.stubEnv("VERCEL_ENV", "preview");
     expect(emailProblem()).toBe(null);

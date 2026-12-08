@@ -4,7 +4,7 @@ import { databaseUrl } from "@/db";
 import { describeDatabase } from "@/db/url";
 import { adminKeyProblem } from "./admin";
 import { cronSecretProblem } from "./cron";
-import { emailProblem } from "./email";
+import { EMAIL_REQUIRED, emailProblem } from "@/lib/email";
 import { OLD_DAY_FILE, USAGE_KEEP_DAYS } from "./ai-usage";
 import { photoLinkProblem, photoStorageProblem } from "./photo-storage";
 
@@ -90,7 +90,7 @@ export function settingProblems(): string[] {
   const problems: string[] = [];
   if (!process.env.ANTHROPIC_API_KEY) problems.push("ANTHROPIC_API_KEY is not set.");
   const email = emailProblem();
-  if (email) problems.push(email);
+  if (email && EMAIL_REQUIRED) problems.push(email);
   const cron = cronSecretProblem();
   // Vercel runs cron jobs on production deployments only; previews set VERCEL too.
   if (cron && process.env.VERCEL_ENV === "production") problems.push(cron);
@@ -100,6 +100,9 @@ export function settingProblems(): string[] {
 export function warnSettings() {
   if (process.env.NODE_ENV !== "production") return;
   for (const problem of settingProblems()) console.error(`[setup] ${problem}`);
+  // Before a feature sends email, its setup is only a warning (EMAIL_REQUIRED).
+  const email = emailProblem();
+  if (email && !EMAIL_REQUIRED) console.warn(`[setup] ${email}`);
 }
 
 /**

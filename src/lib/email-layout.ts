@@ -1,5 +1,5 @@
-import { EmailError } from "./email";
-import { SUPPORT_EMAIL } from "./site";
+import { EmailError } from "@/lib/email";
+import { SUPPORT_EMAIL } from "@/lib/site";
 
 /**
  * The look every email shares (ROO-136): a heading, paragraphs, an optional button and
@@ -41,9 +41,7 @@ export function emailLayout(content: EmailContent): { html: string; text: string
   const button = content.action
     ? `<p style="margin:24px 0"><a href="${escapeHtml(content.action.url)}" style="display:inline-block;padding:12px 20px;border-radius:12px;background:${BRAND};color:#ffffff;font:600 16px/1.5 ${FONT};text-decoration:none">${escapeHtml(content.action.label)}</a></p>`
     : "";
-  const footer = SUPPORT_EMAIL
-    ? `Questions? Write to ${SUPPORT_EMAIL}.`
-    : "You're getting this email because of your Rootplate account.";
+  const footer = SUPPORT_EMAIL ? `Questions? Write to ${SUPPORT_EMAIL}.` : "Sent by Rootplate.";
   const html = `<!doctype html>
 <html lang="en-GB">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(content.heading)}</title></head>

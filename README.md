@@ -217,7 +217,7 @@ The app is hosted on Vercel (the owner's choice, ROO-122). `vercel.json` sets th
 ### Checking a deployment
 
 - `GET /api/health` answers 200 `{ "ok": true }` when every required setting is there and the database answers, else 503 `{ "ok": false }`. With the admin key it lists the problems: `curl -H "x-admin-token: $ADMIN_TOKEN" https://<domain>/api/health`. Point an uptime monitor at it.
-- A missing `ADMIN_TOKEN`, `DATABASE_URL` or photo storage stops the server starting (it logs why, and every request fails); a missing `ANTHROPIC_API_KEY`, `RESEND_API_KEY` (or a bad `EMAIL_FROM`), or `CRON_SECRET` on production, is logged at startup and makes the health check answer 503. So set up email (see Email) before pointing a monitor at it.
+- A missing `ADMIN_TOKEN`, `DATABASE_URL` or photo storage stops the server starting (it logs why, and every request fails); a missing `ANTHROPIC_API_KEY`, or `CRON_SECRET` on production, is logged at startup and makes the health check answer 503. Email setup (see Email) joins them once a feature sends email (`EMAIL_REQUIRED` in `src/lib/email.ts`, turned on with sign-up); until then a missing one is only a startup warning.
 - After a first deploy, analyse one real meal photo from start to result, to check it finishes well within the 120 s.
 - In the Vercel dashboard, Settings > Cron Jobs should list `/api/cron/prune`, and its log should show 200s each hour.
 

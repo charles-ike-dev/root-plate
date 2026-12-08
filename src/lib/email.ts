@@ -18,6 +18,13 @@ import path from "path";
  * Recipients' addresses never reach the server log.
  */
 
+/**
+ * Whether the app needs email yet: off until the first feature that sends one (account
+ * confirmation, ROO-66 · 33). Until then a missing setup is only a startup warning, so
+ * the health check doesn't report an outage for a feature nobody uses; turn it on there.
+ */
+export const EMAIL_REQUIRED = false;
+
 const RESEND_URL = "https://api.resend.com/emails";
 /** Each call's limit, so a stalled provider never holds a request for long. */
 const SEND_TIMEOUT_MS = 15_000;
@@ -47,6 +54,10 @@ const BREAKS_IN_SUBJECT = /[\p{Cc}\u2028\u2029]+/gu;
  */
 const INVISIBLE_IN_SUBJECT = /(?![\u200c\u200d\u{e0020}-\u{e007f}])\p{Cf}/gu;
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
+/** A flag made of tag characters (kept), or a tag character anywhere else (removed). */
+const FLAG_OR_TAG = /(\u{1f3f4}[\u{e0020}-\u{e007e}]{1,12}\u{e007f})|[\u{e0000}-\u{e007f}]/gu;
+/** The most a subject may hold in UTF-16 units, however few graphemes. */
+const MAX_SUBJECT_UNITS = 900;
 /** Resend's tag rule (ASCII letters, digits, underscores and dashes), up to 64 here. */
 const TAG = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -78,6 +89,8 @@ export class EmailError extends Error {
     message: string,
     readonly retryable = false,
     readonly status?: number,
+    /** From Resend's Retry-After, when it says how long to wait. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = "EmailError";
@@ -100,6 +113,8 @@ export function emailProblem(): string | null {
       : null;
   }
   if (!key()) return production() ? "RESEND_API_KEY is not set: emails can't be sent." : null;
+  // A header can't carry anything else: a pasted line break would fail every send.
+  if (!/^[!-~]+$/.test(key())) return "RESEND_API_KEY has spaces or other characters inside it.";
   const from = process.env.EMAIL_FROM?.trim() ?? "";
   if (!FROM.test(from)) {
     return "EMAIL_FROM must be an address on the domain verified in Resend, or `Name <address>`.";
@@ -114,12 +129,19 @@ export async function sendEmail(email: Email): Promise<Sent> {
     throw new EmailError("That isn't an email address.");
   }
   // A line break in a subject could add a header; other control characters go too.
-  const clean = email.subject.replace(BREAKS_IN_SUBJECT, " ").replace(INVISIBLE_IN_SUBJECT, "");
-  // Cut by what's seen (graphemes), so no emoji or flag is split; trimmed after the cut.
-  const subject = Array.from(graphemes.segment(clean), (g) => g.segment)
-    .slice(0, MAX_SUBJECT)
-    .join("")
-    .trim();
+  const clean = email.subject
+    .replace(BREAKS_IN_SUBJECT, " ")
+    .replace(INVISIBLE_IN_SUBJECT, "")
+    // Tag characters only inside a flag (England, Scotland, Wales): elsewhere hidden text.
+    .replace(FLAG_OR_TAG, (_, flag: string | undefined) => flag ?? "");
+  // Cut by what's seen (graphemes), so no emoji or flag is split, and by length too (a
+  // grapheme can hold any number of combining marks); trimmed after the cut.
+  let subject = "";
+  for (const { segment } of Array.from(graphemes.segment(clean)).slice(0, MAX_SUBJECT)) {
+    if (subject.length + segment.length > MAX_SUBJECT_UNITS) break;
+    subject += segment;
+  }
+  subject = subject.trim();
   if (!subject) throw new EmailError("An email needs a subject.");
   if (!email.html || !email.text) throw new EmailError("An email needs HTML and plain text.");
   if (!TAG.test(email.tag)) throw new EmailError(`Bad email tag: ${email.tag}`);
@@ -169,14 +191,20 @@ async function send(email: Email): Promise<Sent> {
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
   } catch (err) {
-    console.error(`[email] Could not reach Resend (${email.tag}):`, err);
+    // Only the error's kind and code: some fetch errors quote the request's headers.
+    const e = err as { name?: string; cause?: { code?: string } };
+    console.error(
+      `[email] Could not reach Resend (${email.tag}): ${e?.name} ${e?.cause?.code ?? ""}`,
+    );
     throw new EmailError("The email service couldn't be reached.", true);
   }
   // The time limit covers reading the answer too: a lost answer still means accepted.
-  const body = (await res.json().catch(() => ({}))) as {
-    id?: string;
-    name?: string;
-    message?: unknown;
+  const parsed: unknown = await res.json().catch(() => ({}));
+  const raw = (parsed && typeof parsed === "object" ? parsed : {}) as Record<string, unknown>;
+  const body = {
+    id: typeof raw.id === "string" ? raw.id : undefined,
+    name: typeof raw.name === "string" ? raw.name : undefined,
+    message: raw.message,
   };
   if (res.ok) {
     if (!body.id) console.warn(`[email] Resend accepted ${email.tag}, but its answer was lost.`);
@@ -196,7 +224,9 @@ async function send(email: Email): Promise<Sent> {
     (res.status === 429 && !body.name?.endsWith("_quota_exceeded")) ||
     res.status >= 500 ||
     (res.status === 409 && body.name === "concurrent_idempotent_requests");
-  throw new EmailError("The email couldn't be sent.", retryable, res.status);
+  const wait = Number(res.headers.get("retry-after"));
+  const retryAfter = Number.isFinite(wait) && wait > 0 ? Math.ceil(wait) : undefined;
+  throw new EmailError("The email couldn't be sent.", retryable, res.status, retryAfter);
 }
 
 /**
