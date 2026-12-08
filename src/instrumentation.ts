@@ -10,6 +10,7 @@ export async function register() {
     checkDatabase,
     checkPhotoStorage,
     warnOldUsageFiles,
+    warnSettings,
     warnUnimportedCorrections,
   } = await import("@/lib/startup-checks");
   checkAdminKey();
@@ -17,13 +18,16 @@ export async function register() {
   checkPhotoStorage();
   warnUnimportedCorrections();
   warnOldUsageFiles();
+  warnSettings();
   // Opens the database now (in development, the embedded one and its migrations), so the
   // first analysis doesn't wait for it. A failure here is tried again on first use.
   const { db } = await import("@/db");
   db().catch((err) => console.error("[db] Could not open the database yet:", err));
   // AI cost records are deleted after USAGE_KEEP_DAYS even on a quiet server: checked
   // hourly, pruned at most daily. One timer per process (register can run again in
-  // development), and unref() never keeps the process alive for it.
+  // development), and unref() never keeps the process alive for it. A serverless host
+  // freezes idle instances, so it may never fire there: on Vercel, the hourly job
+  // /api/cron/prune (vercel.json) does the same.
   const { pruneSoon } = await import("@/lib/ai-usage");
   // Old rate limit hits go the same way, so the table never grows on a quiet server.
   const { pruneSoon: pruneRateLimits } = await import("@/lib/rate-limit");

@@ -1,6 +1,6 @@
 import { createHmac } from "crypto";
 import { and, asc, count, eq, gt, inArray, lt, sql } from "drizzle-orm";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { isConnectionError, isTimeoutError, limited, type Tx } from "@/db/limited";
 import { rateLimitHits } from "@/db/schema";
 import { serverKey } from "@/lib/server-key";
@@ -154,44 +154,72 @@ function dbTake(limits: Limit[]): Promise<Refusal | null> {
   });
 }
 
-let lastPrune = 0;
+// On globalThis: every route's bundle has its own copy of this module, one prune clock.
+const P = ((globalThis as { __rootplateHitsPrune?: { last: number } }).__rootplateHitsPrune ??= {
+  last: 0,
+});
+/** The longest a request's function is kept alive for a prune it started. */
+const PRUNE_WAIT_MS = 30_000;
 /** Rows deleted per statement, so one prune never runs into the statement time limit. */
 const PRUNE_BATCH = 5000;
 
 /**
- * Deletes hits older than a day (no limit looks further back), at most once an hour (on
- * a request, and from the server's hourly timer, src/instrumentation.ts), in batches. A
- * failure waits for the next hour too: never a new prune per request.
+ * Deletes hits older than a day (no limit looks further back), in batches: everything a
+ * day old goes, however much there is: true when done, false if `until` (a time) came
+ * first. Throws when the database fails.
+ * The host's scheduled job (/api/cron/prune) awaits it; requests use pruneSoon.
  */
-export function pruneSoon() {
-  if (Date.now() - lastPrune < HOUR) return;
-  lastPrune = Date.now();
+export async function pruneOldHits(until = Infinity): Promise<boolean> {
   const before = new Date(Date.now() - DAY);
-  void (async () => {
-    // Batches until a short one: everything a day old goes, however much there is.
-    for (;;) {
-      const old = await limited((tx) =>
-        tx
-          .select({ id: rateLimitHits.id })
-          .from(rateLimitHits)
-          .where(lt(rateLimitHits.at, before))
-          .limit(PRUNE_BATCH),
-      );
-      if (!old.length) return;
-      await limited((tx) =>
-        tx.delete(rateLimitHits).where(
+  // Until a batch deletes nothing: another prune at once (the job, or an instance's own)
+  // can make a batch come back short while old hits remain.
+  for (;;) {
+    const gone = await limited((tx) =>
+      tx
+        .delete(rateLimitHits)
+        .where(
           inArray(
             rateLimitHits.id,
-            old.map((r) => r.id),
+            tx
+              .select({ id: rateLimitHits.id })
+              .from(rateLimitHits)
+              .where(lt(rateLimitHits.at, before))
+              .limit(PRUNE_BATCH)
+              // Rows another prune is deleting are skipped, never waited for.
+              .for("update", { skipLocked: true }),
           ),
-        ),
-      );
-      if (old.length < PRUNE_BATCH) return;
-    }
-  })().catch((err) => {
+        )
+        .returning({ id: rateLimitHits.id }),
+    );
+    if (!gone.length) return true;
+    // Past the deadline, a short batch most likely took the last ones (any it skipped
+    // are another prune's to delete): only a full one means more is left.
+    if (Date.now() > until) return gone.length < PRUNE_BATCH;
+  }
+}
+
+/**
+ * Runs pruneOldHits at most once an hour (on a request, and from the server's hourly
+ * timer, src/instrumentation.ts), without waiting for it. A failure waits for the next
+ * hour too: never a new prune per request.
+ */
+export function pruneSoon() {
+  if (Date.now() - P.last < HOUR) return;
+  P.last = Date.now();
+  const pruning = pruneOldHits().catch((err) => {
     // A prune that keeps failing lets the table grow: said, at most hourly (it runs hourly).
     console.error("[rate-limit] Could not delete old rate limit hits.", err);
   });
+  // A serverless function stays alive for it, but never past PRUNE_WAIT_MS: a stalled
+  // database or a long backlog mustn't keep a person's request running (and billed).
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const waited = new Promise<void>((done) => (timer = setTimeout(done, PRUNE_WAIT_MS)));
+    after(Promise.race([pruning, waited]).finally(() => clearTimeout(timer)));
+  } catch {
+    // Outside a request (the server's hourly timer): it runs all the same, unwaited.
+    clearTimeout(timer);
+  }
 }
 
 // --- in memory, when the database can't be reached ------------------------------------
