@@ -21,7 +21,8 @@
     "db:seed": "tsx scripts/db-seed.mts",
     "db:import-corrections": "tsx scripts/import-corrections.mts",
     "db:setup": "npm run db:migrate && npm run db:seed",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "email:test": "tsx scripts/email-test.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",

@@ -4,6 +4,7 @@ import { databaseUrl } from "@/db";
 import { describeDatabase } from "@/db/url";
 import { adminKeyProblem } from "./admin";
 import { cronSecretProblem } from "./cron";
+import { emailProblem } from "./email";
 import { OLD_DAY_FILE, USAGE_KEEP_DAYS } from "./ai-usage";
 import { photoLinkProblem, photoStorageProblem } from "./photo-storage";
 
@@ -82,11 +83,14 @@ export function databaseProblem(): string | null {
  * and listed by the health report (/api/health). Without ANTHROPIC_API_KEY every analysis
  * answers 503 (the browser tests' build runs without one, so it doesn't stop the server);
  * on Vercel's production without CRON_SECRET, the scheduled prune is refused, and a quiet site keeps
- * rate limit hits and AI cost records past the privacy policy's limits.
+ * rate limit hits and AI cost records past the privacy policy's limits. Without email
+ * (RESEND_API_KEY, EMAIL_FROM) in production, nothing can be sent (lib/email.ts).
  */
 export function settingProblems(): string[] {
   const problems: string[] = [];
   if (!process.env.ANTHROPIC_API_KEY) problems.push("ANTHROPIC_API_KEY is not set.");
+  const email = emailProblem();
+  if (email) problems.push(email);
   const cron = cronSecretProblem();
   // Vercel runs cron jobs on production deployments only; previews set VERCEL too.
   if (cron && process.env.VERCEL_ENV === "production") problems.push(cron);
