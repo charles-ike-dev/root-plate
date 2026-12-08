@@ -47,6 +47,8 @@ export function SectionLink({
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
       e.preventDefault();
       window.scrollTo({ top: 0 });
+      // Drop a block's #hash, so a refresh or a copied link opens at the top too.
+      history.replaceState(history.state, "", location.pathname + location.search);
     };
     return (
       <a href={pathname} className={className} onClick={toTop} data-ready={ready || undefined}>

@@ -94,6 +94,14 @@ test("a section link clicked again scrolls again; a new-tab click leaves focus a
   await expect(link).toBeFocused();
 });
 
+test("a block reached from the keyboard shows a focus ring", async ({ page }) => {
+  await open(page);
+  await page.getByRole("link", { name: "See how it works" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#how-it-works")).toBeFocused();
+  await expect(page.locator("#how-it-works")).toHaveCSS("outline-style", "solid");
+});
+
 test("Back from the analysis onto a section shows the landing page again", async ({ page }) => {
   await open(page);
   await page.getByRole("link", { name: "See how it works" }).click();
