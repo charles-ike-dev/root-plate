@@ -41,8 +41,10 @@ test("each section link scrolls to its block, clear of the sticky navigation", a
 test("a control focused while tabbing back up is never under the sticky bar", async ({ page }) => {
   await page.goto("/welcome");
   await page.addStyleTag({ content: "main { padding-bottom: 100vh }" });
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const button = page.getByRole("link", { name: "See how it works" });
+  // The button scrolled to just under the bar (still on screen), then focused.
+  const top = await button.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  await page.evaluate((y) => window.scrollTo(0, y - 10), top);
   await button.focus();
   const bar = (await page.locator("header").boundingBox())!;
   const box = (await button.boundingBox())!;
@@ -82,8 +84,10 @@ test("the hero image keeps its place while it loads", async ({ page }) => {
   await page.goto("/welcome", { waitUntil: "domcontentloaded" });
   const image = page.getByRole("img", { name: /Rootplate on a phone/ });
   const box = page.locator("main img").first().locator("..");
-  // Measured once the page's styles apply (they size the box), the image still held.
+  // Measured once the page's styles and font apply (they size and place the box), the
+  // image still held.
   await expect(box).toHaveCSS("aspect-ratio", "328 / 592");
+  await page.evaluate(() => document.fonts.ready);
   const before = (await box.boundingBox())!;
   const width = Math.min(328, page.viewportSize()!.width - 32);
   expect(Math.round(before.width)).toBe(width);

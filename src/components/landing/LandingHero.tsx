@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { Button } from "@/components/Button";
+import { Button, buttonClasses } from "@/components/Button";
 import { CameraIcon, CheckIcon, Icon } from "@/components/icons";
 import { START_HREF } from "./sections";
 
@@ -38,9 +38,13 @@ export function LandingHero() {
           <Button href={START_HREF} icon={<CameraIcon />} className="w-full lg:w-auto">
             Analyse a meal
           </Button>
-          <Button href="#how-it-works" variant="secondary" className="w-full lg:w-auto">
+          {/* A plain link, not a Next Link: the browser then moves focus to the block too. */}
+          <a
+            href="#how-it-works"
+            className={buttonClasses({ variant: "secondary", className: "w-full lg:w-auto" })}
+          >
             See how it works
-          </Button>
+          </a>
         </div>
         <ul className="flex flex-col gap-1.5 lg:flex-row lg:gap-5">
           {REASSURANCE.map((line) => (
