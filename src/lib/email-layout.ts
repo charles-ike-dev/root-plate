@@ -1,3 +1,4 @@
+import { EmailError } from "./email";
 import { SUPPORT_EMAIL } from "./site";
 
 /**
@@ -32,7 +33,7 @@ export function emailLayout(content: EmailContent): { html: string; text: string
     const testing =
       process.env.NODE_ENV !== "production" || process.env.ALLOW_EMBEDDED_DATABASE === "1";
     if (!local || !testing) {
-      throw new Error("An email's link must be https.");
+      throw new EmailError("An email's link must be https.");
     }
   }
   const p = (s: string, color = INK, size = 16) =>
@@ -67,7 +68,7 @@ ${p(footer, MUTED, 13)}
     ...content.paragraphs.flatMap((s) => [s, ""]),
     ...(content.action ? [`${content.action.label}: ${content.action.url}`, ""] : []),
     ...(content.note ? [content.note, ""] : []),
-    "--",
+    "-- ", // the signature separator mail programs recognise
     footer,
   ].join("\n");
   return { html, text };

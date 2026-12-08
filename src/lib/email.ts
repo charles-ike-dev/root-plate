@@ -23,8 +23,11 @@ const RESEND_URL = "https://api.resend.com/emails";
 const SEND_TIMEOUT_MS = 15_000;
 const MAX_SUBJECT = 200;
 /** One address: no spaces, commas or angle brackets, so no header can be smuggled in. */
-const ADDRESS = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
-const MAILBOX = `[^\\s@,;<>"]+@[^\\s@,;<>"]+\\.[^\\s@,;<>"]+`;
+// The domain's labels exclude the dot between them, so checking takes linear time.
+const MAILBOX = `[^\\s@,;<>"]+@[^\\s@,;<>".]+(?:\\.[^\\s@,;<>".]+)+`;
+const ADDRESS = new RegExp(`^${MAILBOX}$`);
+/** The longest address email allows; checked before the pattern. */
+const MAX_ADDRESS = 254;
 /**
  * EMAIL_FROM: an address, or `Name <address>`. A name with punctuation (a comma, a full
  * stop) must be in double quotes, as email's rules say, or Resend refuses every send.
@@ -35,8 +38,11 @@ const FROM = new RegExp(
 );
 /** An idempotency key: printable ASCII, no spaces, as a header carries it (Resend: 256). */
 const IDEMPOTENCY_KEY = /^[!-~]{1,256}$/;
-/** Characters a subject can't hold: control and format ones, but the joiners names need. */
-const NOT_IN_SUBJECT = /(?:(?![\u200c\u200d])[\p{Cc}\p{Cf}\u2028\u2029])+/gu;
+/**
+ * Characters a subject can't hold: control and format ones, but the joiners names need
+ * and the tag characters of the England, Scotland and Wales flags.
+ */
+const NOT_IN_SUBJECT = /(?:(?![\u200c\u200d\u{e0020}-\u{e007f}])[\p{Cc}\p{Cf}\u2028\u2029])+/gu;
 /** Resend's tag rule: ASCII letters, digits, underscores and dashes, up to 256. */
 const TAG = /^[A-Za-z0-9_-]{1,256}$/;
 
@@ -100,7 +106,9 @@ export function emailProblem(): string | null {
 /** Sends one email, or in preview writes it to data/emails. Throws EmailError. */
 export async function sendEmail(email: Email): Promise<Sent> {
   const to = email.to.trim();
-  if (!ADDRESS.test(to) || to.length > 254) throw new EmailError("That isn't an email address.");
+  if (to.length > MAX_ADDRESS || !ADDRESS.test(to)) {
+    throw new EmailError("That isn't an email address.");
+  }
   // A line break in a subject could add a header; other control characters go too.
   const subject = Array.from(email.subject.replace(NOT_IN_SUBJECT, " ").trim())
     .slice(0, MAX_SUBJECT)
@@ -109,12 +117,20 @@ export async function sendEmail(email: Email): Promise<Sent> {
   if (!email.html || !email.text) throw new EmailError("An email needs HTML and plain text.");
   if (!TAG.test(email.tag)) throw new EmailError(`Bad email tag: ${email.tag}`);
   const replyTo = email.replyTo?.trim();
-  if (replyTo && !ADDRESS.test(replyTo)) throw new EmailError("Bad reply-to address.");
+  if (replyTo && (replyTo.length > MAX_ADDRESS || !ADDRESS.test(replyTo))) {
+    throw new EmailError("Bad reply-to address.");
+  }
   if (!IDEMPOTENCY_KEY.test(email.idempotencyKey)) {
     throw new EmailError(`Bad idempotency key for ${email.tag} (printable ASCII, up to 256).`);
   }
   const message = { ...email, to, subject, replyTo };
-  if (previewing()) return preview(message);
+  if (previewing()) {
+    if (production() && !previewAllowed()) {
+      console.error(`[email] Not sent (${email.tag}): EMAIL_PREVIEW is on in production.`);
+      throw new EmailError("Email isn't set up on the server.");
+    }
+    return preview(message);
+  }
   const problem = emailProblem();
   if (problem) {
     console.error(`[email] Not sent (${email.tag}): ${problem}`);
@@ -162,7 +178,10 @@ async function send(email: Email): Promise<Sent> {
   }
   // Resend's message names the problem (a bad key, an unverified domain); any address
   // it quotes is left out of the log.
-  const said = (body.message ?? "").replace(/[^\s@<>"',;:()]+@[^\s@<>"',;:()]+/g, "<address>");
+  let said = body.message ?? "";
+  for (const known of [email.to, email.replyTo])
+    if (known) said = said.split(known).join("<address>");
+  said = said.replace(/[^\s@<>"]+@[^\s@<>"]+/g, "<address>");
   console.error(`[email] Resend refused (${email.tag}): ${res.status} ${body.name ?? ""} ${said}`);
   // 409 "concurrent_idempotent_requests": the same key is still being sent, after a timeout.
   const retryable =
@@ -202,7 +221,7 @@ async function writePreview(email: Email): Promise<Sent> {
   ];
   await fs.writeFile(path.join(dir, `${name}.txt`), `${headers.join("\n")}\n\n${email.text}\n`);
   // The headers as a comment, so the page itself shows only the email.
-  const comment = headers.join("\n").replace(/--/g, "- -");
+  const comment = headers.join("\n").replace(/-(?=-)/g, "- ");
   await fs.writeFile(path.join(dir, `${name}.html`), `<!--\n${comment}\n-->\n${email.html}`);
   const file = path.relative(process.cwd(), path.join(dir, `${name}.html`));
   console.info(`[email] Not sent (preview): ${file}`);

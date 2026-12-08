@@ -124,6 +124,28 @@ describe("sending through Resend", () => {
     expect(JSON.parse(calls[1].init.body as string).subject).toBe(`Mehr\u200cnaz ${family} !`);
   });
 
+  it("checks a very long address quickly (no slow pattern)", async () => {
+    fakeResend();
+    const { sendEmail } = await load();
+    const started = Date.now();
+    for (const to of [`a@${".".repeat(250_000)} `, `a@${"b.".repeat(100_000)}`]) {
+      await expect(sendEmail({ ...email, to })).rejects.toThrow("isn't an email address");
+      await expect(sendEmail({ ...email, replyTo: to })).rejects.toThrow("reply-to");
+    }
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it("keeps the England flag in a subject, and redacts any address Resend quotes", async () => {
+    const calls = fakeResend(422, { message: "Bad: ada@example.com, o'brien@x.com, x(y)@d.com" });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { sendEmail } = await load();
+    const england = "\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}";
+    await sendEmail({ ...email, subject: `Go ${england}` }).catch(() => {});
+    expect(JSON.parse(calls[0].init.body as string).subject).toBe(`Go ${england}`);
+    const logged = JSON.stringify(errors.mock.calls);
+    for (const part of ["ada@", "brien@", "y)@"]) expect(logged).not.toContain(part);
+  });
+
   it("counts an accepted email as sent even when Resend's answer is lost", async () => {
     fakeResend(200, {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -155,6 +177,26 @@ describe("without sending (development, tests, EMAIL_PREVIEW)", () => {
     const { sendEmail } = await load();
     expect((await sendEmail(email)).preview).toBeTruthy();
     expect(calls).toHaveLength(0);
+  });
+
+  it("never lets a header close the preview file's comment", async () => {
+    const { sendEmail } = await load();
+    const sent = await sendEmail({ ...email, subject: "Meal ---><img src=x onerror=alert(1)>" });
+    const html = await fs.readFile(path.join(dir, sent.preview!), "utf8");
+    expect(html.indexOf("-->")).toBe(html.indexOf("\n-->\n") + 1); // only the real end
+    const body = html.slice("<!--".length, html.indexOf("-->"));
+    expect(body).not.toMatch(/--/);
+  });
+
+  it("refuses, never quietly previews, with EMAIL_PREVIEW left on in real production", async () => {
+    fakeResend();
+    vi.stubEnv("EMAIL_PREVIEW", "1");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { sendEmail } = await load();
+    await expect(sendEmail(email)).rejects.toThrow("isn't set up");
+    vi.stubEnv("VERCEL_ENV", "preview"); // fine on a preview deployment
+    expect((await sendEmail(email)).id).toMatch(/^preview:/);
   });
 
   it("fails as an EmailError when the preview can't be written", async () => {
@@ -233,6 +275,10 @@ describe("the shared layout", () => {
 
   it("takes only https links (http://localhost in development)", async () => {
     const { emailLayout } = await import("@/lib/email-layout");
+    const { EmailError } = await import("@/lib/email");
+    expect(() =>
+      emailLayout({ heading: "x", paragraphs: [], action: { label: "Go", url: "http://x.com/" } }),
+    ).toThrow(EmailError);
     const go = (url: string) => () =>
       emailLayout({ heading: "x", paragraphs: [], action: { label: "Go", url } });
     expect(go("javascript:alert(1)")).toThrow("https");
