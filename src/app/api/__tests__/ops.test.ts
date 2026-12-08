@@ -111,6 +111,7 @@ describe("the hourly prune job", () => {
   });
 
   it("refuses everyone without a usable secret, logged once, the same as a wrong one", async () => {
+    vi.stubEnv("VERCEL_ENV", "production"); // where the job runs, and a problem is logged
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     for (const secret of ["", "short", ` ${SECRET}`]) {
       vi.stubEnv("CRON_SECRET", secret);

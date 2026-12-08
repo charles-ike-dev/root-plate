@@ -9,7 +9,7 @@ import { health } from "@/lib/health";
  * write a row, while the report itself is reused for 30 s (lib/health.ts).
  */
 export async function GET(req: Request) {
-  const asAdmin = req.headers.has("x-admin-token");
+  const asAdmin = !!req.headers.get("x-admin-token"); // an empty one: the public check
   if (asAdmin) {
     const denied = await adminOnly(req);
     if (denied) return denied;

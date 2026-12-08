@@ -260,7 +260,9 @@ async function pruneRows(since: Date, until: number): Promise<boolean> {
         .returning({ id: aiUsage.id }),
     );
     if (!gone.length) return true;
-    if (Date.now() > until) return false;
+    // Past the deadline, a short batch most likely took the last ones (any it skipped
+    // are another prune's to delete): only a full one means more is left.
+    if (Date.now() > until) return gone.length < PRUNE_BATCH;
   }
 }
 

@@ -33,8 +33,11 @@ export function cronOnly(req: Request): NextResponse | null {
   // Read first: the request makes the route dynamic, so the build never runs it.
   const given = req.headers.get("authorization") ?? "";
   const problem = cronSecretProblem();
-  if (problem && !loggedProblem) console.error(`[cron] ${problem}`);
-  loggedProblem ||= !!problem;
+  // Said where the job runs: Vercel's production (elsewhere no secret is needed).
+  if (problem && !loggedProblem && process.env.VERCEL_ENV === "production") {
+    console.error(`[cron] ${problem}`);
+    loggedProblem = true;
+  }
   const hash = (s: string) => createHash("sha256").update(s).digest();
   if (!problem && timingSafeEqual(hash(given), hash(`Bearer ${secret()}`))) return null;
   return NextResponse.json({ error: "Not allowed." }, { status: 401 });

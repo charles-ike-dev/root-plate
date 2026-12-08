@@ -192,7 +192,9 @@ export async function pruneOldHits(until = Infinity): Promise<boolean> {
         .returning({ id: rateLimitHits.id }),
     );
     if (!gone.length) return true;
-    if (Date.now() > until) return false;
+    // Past the deadline, a short batch most likely took the last ones (any it skipped
+    // are another prune's to delete): only a full one means more is left.
+    if (Date.now() > until) return gone.length < PRUNE_BATCH;
   }
 }
 
@@ -208,14 +210,15 @@ export function pruneSoon() {
     // A prune that keeps failing lets the table grow: said, at most hourly (it runs hourly).
     console.error("[rate-limit] Could not delete old rate limit hits.", err);
   });
+  // A serverless function stays alive for it, but never past PRUNE_WAIT_MS: a stalled
+  // database or a long backlog mustn't keep a person's request running (and billed).
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    // A serverless function stays alive for it, but never past PRUNE_WAIT_MS: a stalled
-    // database or a long backlog mustn't keep a person's request running (and billed).
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const waited = new Promise<void>((done) => (timer = setTimeout(done, PRUNE_WAIT_MS)));
     after(Promise.race([pruning, waited]).finally(() => clearTimeout(timer)));
   } catch {
-    // Outside a request (the server's hourly timer): it runs all the same.
+    // Outside a request (the server's hourly timer): it runs all the same, unwaited.
+    clearTimeout(timer);
   }
 }
 
