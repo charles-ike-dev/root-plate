@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import type { LandingSectionId } from "@/components/landing/sections";
 
@@ -14,7 +15,8 @@ import type { LandingSectionId } from "@/components/landing/sections";
  * navigation happens (`onNavigate`: never for a click that opens a new tab), this
  * scrolls the block into view, clear of the sticky bar (the page's scroll padding), and
  * moves focus to it, for keyboards and screen readers. Without JavaScript it is a plain
- * link.
+ * link, and so is a click before the page has hydrated (its entry then has the Back
+ * problem above; accepted, as the window is short).
  */
 export function SectionLink({
   id,
@@ -25,9 +27,11 @@ export function SectionLink({
   className?: string;
   children: ReactNode;
 }) {
+  // "top": this page itself, wherever it lives (/welcome now, / later: ROO-110).
+  const pathname = usePathname();
   return (
     <Link
-      href={id === "top" ? "/welcome" : `#${id}`}
+      href={id === "top" ? pathname : `#${id}`}
       scroll={false}
       className={className}
       onNavigate={() =>

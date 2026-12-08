@@ -207,20 +207,24 @@ body {
  * the bar takes and the page scrolls clear of, for section links and for keyboard focus
  * alike (WCAG 2.4.11: a focused control is never hidden under it).
  */
+/* In rem (61px and 73px at the default size), so it grows with the reader's font size, as
+   the bar's contents do. */
 html:has([data-landing-nav]) {
-  --landing-bar: 61px;
+  --landing-bar: 3.8125rem;
   scroll-padding-top: var(--landing-bar);
 }
 @media (width >= 64rem) {
   html:has([data-landing-nav]) {
-    --landing-bar: 73px;
+    --landing-bar: 4.5625rem;
   }
 }
-/* Without :has(), the blocks at least land below the bar (61px, its least). */
-@supports not selector(:has(*)) {
-  [data-landing-section] {
-    scroll-margin-top: 61px;
-  }
+/* Without :has(), the blocks at least land below the bar (at its least); with it, the
+   page's scroll padding does that instead (the two would add up). */
+[data-landing-section] {
+  scroll-margin-top: 3.8125rem;
+}
+html:has([data-landing-nav]) [data-landing-section] {
+  scroll-margin-top: 0;
 }
 
 ::selection {
