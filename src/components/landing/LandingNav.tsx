@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/Button";
 import { Wordmark } from "@/components/Wordmark";
 import { SIGN_IN_READY } from "@/lib/site";
+import { SectionLink } from "./SectionLink";
 import { LANDING_SECTIONS, START_HREF } from "./sections";
 
 // Each element sets its own radius: two radius classes on one element can't be ordered.
@@ -10,9 +11,8 @@ const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
 /**
  * The landing page's navigation (Figma Nav, ROO-114 · 56.1): on desktop the wordmark,
  * links to the page's blocks, "Sign in" and "Try it free" (73px with its border); on
- * phones and tablets the wordmark and "Try it free" (61px). Plain links, so it works
- * before (and without) JavaScript; the page's scroll padding keeps blocks and focused
- * controls clear of this sticky bar.
+ * phones and tablets the wordmark and "Try it free" (61px). The page's scroll padding
+ * keeps blocks and focused controls clear of this sticky bar.
  */
 export function LandingNav() {
   return (
@@ -31,12 +31,12 @@ export function LandingNav() {
           <ul className="flex gap-8">
             {LANDING_SECTIONS.map(({ id, label }) => (
               <li key={id}>
-                <a
-                  href={`#${id}`}
+                <SectionLink
+                  id={id}
                   className={`rounded-lg text-label text-muted hover:text-ink ${focus}`}
                 >
                   {label}
-                </a>
+                </SectionLink>
               </li>
             ))}
           </ul>

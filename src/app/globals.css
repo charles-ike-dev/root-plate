@@ -216,6 +216,12 @@ html:has([data-landing-nav]) {
     --landing-bar: 73px;
   }
 }
+/* Without :has(), the blocks at least land below the bar (61px, its least). */
+@supports not selector(:has(*)) {
+  [data-landing-section] {
+    scroll-margin-top: 61px;
+  }
+}
 
 ::selection {
   background: var(--brand-soft);

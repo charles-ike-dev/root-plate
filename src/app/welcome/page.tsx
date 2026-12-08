@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Disclaimer } from "@/components/Disclaimer";
 import { LandingHero } from "@/components/landing/LandingHero";
 import { LandingNav } from "@/components/landing/LandingNav";
 import { LANDING_SECTIONS, type LandingSectionId } from "@/components/landing/sections";
@@ -20,7 +21,7 @@ const HEADINGS: Record<LandingSectionId, string> = {
   "how-it-works": "From plate to answers in three steps",
   features: "Everything a meal can tell you",
   pricing: "Simple pricing",
-  "about-the-estimates": "About the estimates",
+  estimates: "About the estimates",
   faq: "Questions people ask",
 };
 
@@ -36,11 +37,17 @@ export default function WelcomePage() {
             key={id}
             id={id}
             aria-labelledby={`${id}-title`}
-            className="mx-auto w-full max-w-page px-4 py-12 lg:px-8 lg:py-22 xl:px-0"
+            // Focused by the section links (SectionLink), never by Tab.
+            tabIndex={-1}
+            data-landing-section
+            className="mx-auto w-full max-w-page px-4 py-12 focus:outline-none lg:px-8 lg:py-22 xl:px-0"
           >
             <h2 id={`${id}-title`} className="text-center text-h2 text-ink">
               {HEADINGS[id]}
             </h2>
+            {/* The hero shows a result: on phones and tablets the disclaimer goes with it
+                (the desktop footer has it), until 56.2 builds this block. */}
+            {id === "estimates" && <Disclaimer className="mx-auto mt-6 max-w-flow lg:hidden" />}
           </section>
         ))}
       </main>

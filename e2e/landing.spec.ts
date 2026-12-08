@@ -6,7 +6,7 @@ const SECTIONS = [
   ["How it works", "how-it-works"],
   ["Features", "features"],
   ["Pricing", "pricing"],
-  ["About the estimates", "about-the-estimates"],
+  ["About the estimates", "estimates"],
   ["FAQ", "faq"],
 ] as const;
 
@@ -55,11 +55,25 @@ test("a control reached with the keyboard is never under the sticky bar", async 
   expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
 });
 
-test("'See how it works' scrolls to How it works", async ({ page }) => {
+test("'See how it works' scrolls to How it works and takes focus there", async ({ page }) => {
   await page.goto("/welcome");
   await page.getByRole("link", { name: "See how it works" }).click();
   await expect(page).toHaveURL(/#how-it-works$/);
   await expect(page.locator("#how-it-works h2")).toBeInViewport();
+  await expect(page.locator("#how-it-works")).toBeFocused();
+});
+
+test("Back from the analysis onto a section shows the landing page again", async ({ page }) => {
+  await page.goto("/welcome");
+  await page.getByRole("link", { name: "See how it works" }).click();
+  await expect(page).toHaveURL(/#how-it-works$/);
+  await page.getByRole("link", { name: "Try it free" }).click();
+  await page.waitForSelector("main[data-ready]");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/welcome#how-it-works$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Good health starts from your plate.",
+  );
 });
 
 test("'Analyse a meal' and 'Try it free' start the guest analysis; no 'Sign in' yet", async ({
