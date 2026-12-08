@@ -2,32 +2,42 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { LandingSectionId } from "./sections";
+import type { LandingSectionId } from "@/components/landing/sections";
 
 /**
- * A link to one of the landing page's blocks. A Next `Link`, not a plain `<a>`: a plain
- * fragment link adds a history entry the app router can't restore, so Back onto it from
- * another page would leave that page showing under the landing URL. Next scrolls the
- * block into view (clear of the sticky bar: the page's scroll padding) and leaves focus
- * alone, so this moves focus to the block, for keyboards and screen readers. Without
- * JavaScript it is a plain fragment link.
+ * A link to one of the landing page's blocks, or to its top ("top": the wordmark).
+ *
+ * A Next `Link`, not a plain `<a>`: a plain fragment link adds a history entry the app
+ * router can't restore, so Back onto it from another page would leave that page showing
+ * under the landing URL. Next's own scrolling is off (it only scrolls when the hash
+ * changes, so a second click on the same link did nothing); instead, once the client
+ * navigation happens (`onNavigate`: never for a click that opens a new tab), this
+ * scrolls the block into view, clear of the sticky bar (the page's scroll padding), and
+ * moves focus to it, for keyboards and screen readers. Without JavaScript it is a plain
+ * link.
  */
 export function SectionLink({
   id,
   className,
   children,
 }: {
-  id: LandingSectionId;
+  id: LandingSectionId | "top";
   className?: string;
   children: ReactNode;
 }) {
   return (
     <Link
-      href={`#${id}`}
+      href={id === "top" ? "/welcome" : `#${id}`}
+      scroll={false}
       className={className}
-      onClick={() =>
-        // After Next has scrolled: focus without scrolling again.
-        requestAnimationFrame(() => document.getElementById(id)?.focus({ preventScroll: true }))
+      onNavigate={() =>
+        // After the navigation is committed.
+        requestAnimationFrame(() => {
+          if (id === "top") return window.scrollTo({ top: 0 });
+          const block = document.getElementById(id);
+          block?.scrollIntoView();
+          block?.focus({ preventScroll: true });
+        })
       }
     >
       {children}

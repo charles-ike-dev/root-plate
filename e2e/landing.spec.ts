@@ -63,6 +63,31 @@ test("'See how it works' scrolls to How it works and takes focus there", async (
   await expect(page.locator("#how-it-works")).toBeFocused();
 });
 
+test("a section link clicked again scrolls again; a new-tab click leaves focus alone", async ({
+  page,
+}) => {
+  await page.goto("/welcome");
+  const link = page.getByRole("link", { name: "See how it works" });
+  await link.click();
+  await expect(page.locator("#how-it-works h2")).toBeInViewport();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await link.click();
+  await expect(page.locator("#how-it-works h2")).toBeInViewport();
+  await expect(page.locator("#how-it-works")).toBeFocused();
+  // The wordmark goes back to the top.
+  await page.getByRole("banner").getByRole("link").first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
+  // A click that opens a new tab doesn't move focus here.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await link.focus();
+  const [opened] = await Promise.all([
+    page.context().waitForEvent("page"),
+    link.click({ modifiers: ["ControlOrMeta"] }),
+  ]);
+  await opened.close();
+  await expect(link).toBeFocused();
+});
+
 test("Back from the analysis onto a section shows the landing page again", async ({ page }) => {
   await page.goto("/welcome");
   await page.getByRole("link", { name: "See how it works" }).click();

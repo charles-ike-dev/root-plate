@@ -1,8 +1,8 @@
 import Image from "next/image";
 import { Button, buttonClasses } from "@/components/Button";
 import { CameraIcon, CheckIcon, Icon } from "@/components/icons";
-import { SectionLink } from "./SectionLink";
-import { START_HREF } from "./sections";
+import { SectionLink } from "@/components/landing/SectionLink";
+import { START_HREF } from "@/components/landing/sections";
 
 const REASSURANCE = ["First analysis free", "No account needed to try", "Works on any phone"];
 
@@ -39,6 +39,7 @@ export function LandingHero() {
           <Button href={START_HREF} icon={<CameraIcon />} className="w-full lg:w-auto">
             Analyse a meal
           </Button>
+          {/* buttonClasses: a Button can't take the Link props SectionLink needs. */}
           <SectionLink
             id="how-it-works"
             className={buttonClasses({ variant: "secondary", className: "w-full lg:w-auto" })}
