@@ -83,6 +83,8 @@ describe("sending through Resend", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     for (const [status, name, retryable] of [
       [429, "rate_limit_exceeded", true],
+      [429, "daily_quota_exceeded", false], // won't clear for hours
+      [429, "monthly_quota_exceeded", false],
       [503, "internal_server_error", true],
       [401, "missing_api_key", false],
       // The same key still being sent (after a timeout): try again; a different payload: no.
@@ -121,13 +123,40 @@ describe("sending through Resend", () => {
     // The joiners names and emoji need stay; bidi controls go.
     const family = "\u{1f468}\u200d\u{1f469}\u200d\u{1f467}";
     await sendEmail({ ...email, subject: `Mehr\u200cnaz ${family}\u202e!` });
-    expect(JSON.parse(calls[1].init.body as string).subject).toBe(`Mehr\u200cnaz ${family} !`);
+    expect(JSON.parse(calls[1].init.body as string).subject).toBe(`Mehr\u200cnaz ${family}!`);
+    // An invisible soft hyphen goes without a trace; a long subject is cut whole emoji.
+    await sendEmail({ ...email, subject: "Bolo\u00adgnese" });
+    expect(JSON.parse(calls[2].init.body as string).subject).toBe("Bolognese");
+    await sendEmail({ ...email, subject: `${"a".repeat(199)}${family}${family}` });
+    expect(JSON.parse(calls[3].init.body as string).subject).toBe(`${"a".repeat(199)}${family}`);
+  });
+
+  it("refuses control or invisible characters in an address", async () => {
+    const calls = fakeResend();
+    const { sendEmail } = await load();
+    for (const to of [
+      "ada\u0085bcc@example.com",
+      "ada\u202e@example.com",
+      "ada@exa\u0000mple.com",
+    ]) {
+      await expect(sendEmail({ ...email, to })).rejects.toThrow("isn't an email address");
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it("is an EmailError even when Resend's message isn't text", async () => {
+    fakeResend(400, { name: "validation_error", message: { to: ["invalid"] } });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { sendEmail, EmailError } = await load();
+    await expect(sendEmail(email)).rejects.toBeInstanceOf(EmailError);
   });
 
   it("checks a very long address quickly (no slow pattern)", async () => {
     fakeResend();
     const { sendEmail } = await load();
     const started = Date.now();
+    // Within the length limit, the pattern's worst case: still quick.
+    await expect(sendEmail({ ...email, to: `a@${"b.".repeat(125)}` })).rejects.toThrow();
     for (const to of [`a@${".".repeat(250_000)} `, `a@${"b.".repeat(100_000)}`]) {
       await expect(sendEmail({ ...email, to })).rejects.toThrow("isn't an email address");
       await expect(sendEmail({ ...email, replyTo: to })).rejects.toThrow("reply-to");

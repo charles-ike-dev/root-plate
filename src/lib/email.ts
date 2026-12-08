@@ -24,8 +24,9 @@ const SEND_TIMEOUT_MS = 15_000;
 const MAX_SUBJECT = 200;
 /** One address: no spaces, commas or angle brackets, so no header can be smuggled in. */
 // The domain's labels exclude the dot between them, so checking takes linear time.
-const MAILBOX = `[^\\s@,;<>"]+@[^\\s@,;<>".]+(?:\\.[^\\s@,;<>".]+)+`;
-const ADDRESS = new RegExp(`^${MAILBOX}$`);
+const NOT_ADDRESS = `\\s@,;<>"\\p{Cc}\\p{Cf}`; // nor control or invisible characters
+const MAILBOX = `[^${NOT_ADDRESS}]+@[^${NOT_ADDRESS}.]+(?:\\.[^${NOT_ADDRESS}.]+)+`;
+const ADDRESS = new RegExp(`^${MAILBOX}$`, "u");
 /** The longest address email allows; checked before the pattern. */
 const MAX_ADDRESS = 254;
 /**
@@ -38,13 +39,16 @@ const FROM = new RegExp(
 );
 /** An idempotency key: printable ASCII, no spaces, as a header carries it (Resend: 256). */
 const IDEMPOTENCY_KEY = /^[!-~]{1,256}$/;
+/** Breaks a subject can't hold (a line break could add a header): each run, a space. */
+const BREAKS_IN_SUBJECT = /[\p{Cc}\u2028\u2029]+/gu;
 /**
- * Characters a subject can't hold: control and format ones, but the joiners names need
- * and the tag characters of the England, Scotland and Wales flags.
+ * Invisible format characters (a soft hyphen, a bidi control), removed rather than made
+ * a space mid-word: all but the joiners names need and the flags' tag characters.
  */
-const NOT_IN_SUBJECT = /(?:(?![\u200c\u200d\u{e0020}-\u{e007f}])[\p{Cc}\p{Cf}\u2028\u2029])+/gu;
-/** Resend's tag rule: ASCII letters, digits, underscores and dashes, up to 256. */
-const TAG = /^[A-Za-z0-9_-]{1,256}$/;
+const INVISIBLE_IN_SUBJECT = /(?![\u200c\u200d\u{e0020}-\u{e007f}])\p{Cf}/gu;
+const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
+/** Resend's tag rule (ASCII letters, digits, underscores and dashes), up to 64 here. */
+const TAG = /^[A-Za-z0-9_-]{1,64}$/;
 
 export type Email = {
   /** One recipient. */
@@ -110,9 +114,12 @@ export async function sendEmail(email: Email): Promise<Sent> {
     throw new EmailError("That isn't an email address.");
   }
   // A line break in a subject could add a header; other control characters go too.
-  const subject = Array.from(email.subject.replace(NOT_IN_SUBJECT, " ").trim())
+  const clean = email.subject.replace(BREAKS_IN_SUBJECT, " ").replace(INVISIBLE_IN_SUBJECT, "");
+  // Cut by what's seen (graphemes), so no emoji or flag is split; trimmed after the cut.
+  const subject = Array.from(graphemes.segment(clean), (g) => g.segment)
     .slice(0, MAX_SUBJECT)
-    .join("");
+    .join("")
+    .trim();
   if (!subject) throw new EmailError("An email needs a subject.");
   if (!email.html || !email.text) throw new EmailError("An email needs HTML and plain text.");
   if (!TAG.test(email.tag)) throw new EmailError(`Bad email tag: ${email.tag}`);
@@ -169,7 +176,7 @@ async function send(email: Email): Promise<Sent> {
   const body = (await res.json().catch(() => ({}))) as {
     id?: string;
     name?: string;
-    message?: string;
+    message?: unknown;
   };
   if (res.ok) {
     if (!body.id) console.warn(`[email] Resend accepted ${email.tag}, but its answer was lost.`);
@@ -178,14 +185,15 @@ async function send(email: Email): Promise<Sent> {
   }
   // Resend's message names the problem (a bad key, an unverified domain); any address
   // it quotes is left out of the log.
-  let said = body.message ?? "";
+  let said = typeof body.message === "string" ? body.message : JSON.stringify(body.message ?? "");
   for (const known of [email.to, email.replyTo])
     if (known) said = said.split(known).join("<address>");
   said = said.replace(/[^\s@<>"]+@[^\s@<>"]+/g, "<address>");
   console.error(`[email] Resend refused (${email.tag}): ${res.status} ${body.name ?? ""} ${said}`);
   // 409 "concurrent_idempotent_requests": the same key is still being sent, after a timeout.
   const retryable =
-    res.status === 429 ||
+    // A used-up daily or monthly quota (429 *_quota_exceeded) won't clear for hours.
+    (res.status === 429 && !body.name?.endsWith("_quota_exceeded")) ||
     res.status >= 500 ||
     (res.status === 409 && body.name === "concurrent_idempotent_requests");
   throw new EmailError("The email couldn't be sent.", retryable, res.status);
@@ -223,7 +231,8 @@ async function writePreview(email: Email): Promise<Sent> {
   // The headers as a comment, so the page itself shows only the email.
   const comment = headers.join("\n").replace(/-(?=-)/g, "- ");
   await fs.writeFile(path.join(dir, `${name}.html`), `<!--\n${comment}\n-->\n${email.html}`);
-  const file = path.relative(process.cwd(), path.join(dir, `${name}.html`));
+  const full = path.join(dir, `${name}.html`);
+  const file = base === process.cwd() ? path.relative(base, full) : full;
   console.info(`[email] Not sent (preview): ${file}`);
   return { id: `preview:${name}`, preview: file };
 }
