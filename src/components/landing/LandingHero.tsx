@@ -62,7 +62,9 @@ export function LandingHero() {
           alt="Rootplate on a phone, showing a meal's result: chicken tagine with couscous, a health score of 7 out of 10 and 570 to 710 calories."
           width={400}
           height={664}
+          // The desktop page's largest paint: asked for early, ahead of other images.
           loading="eager"
+          fetchPriority="high"
           sizes="(max-width: 359px) 122vw, 400px"
           // 36/328, 12/592 and 400/328 of the phone box.
           className="absolute -top-[2.027%] -left-[10.976%] h-auto w-[121.95%] max-w-none"

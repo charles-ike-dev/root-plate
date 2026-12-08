@@ -38,14 +38,18 @@ test("each section link scrolls to its block, clear of the sticky navigation", a
   }
 });
 
-test("a control focused while tabbing back up is never under the sticky bar", async ({ page }) => {
+test("a control reached with the keyboard is never under the sticky bar", async ({ page }) => {
   await page.goto("/welcome");
   await page.addStyleTag({ content: "main { padding-bottom: 100vh }" });
+  const before = page.getByRole("link", { name: "Analyse a meal" });
   const button = page.getByRole("link", { name: "See how it works" });
-  // The button scrolled to just under the bar (still on screen), then focused.
+  // Focus just before it, then the page scrolled so it sits just under the bar (on screen,
+  // covered), then Tab: the browser must scroll it clear of the bar.
+  await before.evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
   const top = await button.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
   await page.evaluate((y) => window.scrollTo(0, y - 10), top);
-  await button.focus();
+  await page.keyboard.press("Tab");
+  await expect(button).toBeFocused();
   const bar = (await page.locator("header").boundingBox())!;
   const box = (await button.boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);

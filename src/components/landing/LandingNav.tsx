@@ -17,10 +17,10 @@ const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
 export function LandingNav() {
   return (
     // Its height (border included) is --landing-bar (globals.css), which the page also
-    // scrolls clear of.
+    // scrolls clear of; 61px where :has() isn't supported.
     <header
       data-landing-nav
-      className="sticky top-0 z-10 h-(--landing-bar) border-b border-line bg-bg"
+      className="sticky top-0 z-10 h-[var(--landing-bar,61px)] border-b border-line bg-bg"
     >
       <div className="mx-auto flex h-full w-full max-w-page items-center justify-between gap-10 px-4 lg:px-8 xl:px-0">
         <Link href="/welcome" className={`flex rounded-lg ${focus}`}>
