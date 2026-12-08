@@ -23,6 +23,8 @@ test("each section link scrolls to its block, clear of the sticky navigation", a
 }, info) => {
   test.skip(info.project.name !== "desktop", "The section links show on desktop only.");
   await page.goto("/welcome");
+  // Room below the last block, so every block can reach the top.
+  await page.addStyleTag({ content: "main { padding-bottom: 100vh }" });
   const nav = page.getByRole("navigation", { name: "Sections" });
   const bar = (await page.locator("header").boundingBox())!;
   for (const [label, id] of SECTIONS) {
@@ -30,10 +32,21 @@ test("each section link scrolls to its block, clear of the sticky navigation", a
     await expect(page).toHaveURL(new RegExp(`#${id}$`));
     const heading = page.locator(`#${id} h2`);
     await expect(heading).toBeInViewport();
-    // Its top below the bar (each block has the bar's height as scroll margin).
+    // Its top just below the bar (the page's scroll padding is the bar's height).
     const box = (await page.locator(`#${id}`).boundingBox())!;
-    expect(Math.round(box.y), label).toBeGreaterThanOrEqual(Math.round(bar.height) - 1);
+    expect(Math.abs(box.y - bar.height), label).toBeLessThan(2);
   }
+});
+
+test("a control focused while tabbing back up is never under the sticky bar", async ({ page }) => {
+  await page.goto("/welcome");
+  await page.addStyleTag({ content: "main { padding-bottom: 100vh }" });
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const button = page.getByRole("link", { name: "See how it works" });
+  await button.focus();
+  const bar = (await page.locator("header").boundingBox())!;
+  const box = (await button.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
 });
 
 test("'See how it works' scrolls to How it works", async ({ page }) => {

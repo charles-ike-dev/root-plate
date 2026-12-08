@@ -11,13 +11,18 @@ const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
  * The landing page's navigation (Figma Nav, ROO-114 · 56.1): on desktop the wordmark,
  * links to the page's blocks, "Sign in" and "Try it free" (73px with its border); on
  * phones and tablets the wordmark and "Try it free" (61px). Plain links, so it works
- * before (and without) JavaScript; the blocks' scroll margin keeps their tops clear of
- * this sticky bar.
+ * before (and without) JavaScript; the page's scroll padding keeps blocks and focused
+ * controls clear of this sticky bar.
  */
 export function LandingNav() {
   return (
-    <header className="sticky top-0 z-10 border-b border-line bg-bg">
-      <div className="mx-auto flex w-full max-w-page items-center justify-between gap-10 px-4 py-2.5 lg:px-8 lg:py-4 xl:px-0">
+    // Its height (border included) is --landing-bar (globals.css), which the page also
+    // scrolls clear of.
+    <header
+      data-landing-nav
+      className="sticky top-0 z-10 h-(--landing-bar) border-b border-line bg-bg"
+    >
+      <div className="mx-auto flex h-full w-full max-w-page items-center justify-between gap-10 px-4 lg:px-8 xl:px-0">
         <Link href="/welcome" className={`flex rounded-lg ${focus}`}>
           {/* 28px at every width: the landing frames, unlike the app's header, keep it. */}
           <Wordmark variant="quiet" className="text-wordmark-lg text-brand" />

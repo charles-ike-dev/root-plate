@@ -36,8 +36,7 @@ export default function WelcomePage() {
             key={id}
             id={id}
             aria-labelledby={`${id}-title`}
-            // Clear of the sticky navigation (61px on phones, 73px on desktop).
-            className="mx-auto w-full max-w-page scroll-mt-16 px-4 py-12 lg:scroll-mt-[73px] lg:px-8 lg:py-22 xl:px-0"
+            className="mx-auto w-full max-w-page px-4 py-12 lg:px-8 lg:py-22 xl:px-0"
           >
             <h2 id={`${id}-title`} className="text-center text-h2 text-ink">
               {HEADINGS[id]}
