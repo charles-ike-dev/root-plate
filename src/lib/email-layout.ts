@@ -27,9 +27,11 @@ export const escapeHtml = (s: string) =>
 
 export function emailLayout(content: EmailContent): { html: string; text: string } {
   if (content.action && !content.action.url.startsWith("https://")) {
-    // Development links are http://localhost: allowed there only.
-    const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(content.action.url);
-    if (!local || process.env.NODE_ENV === "production") {
+    // Development links are http://localhost: allowed there and in the browser tests' build.
+    const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(?:[/?#]|$)/.test(content.action.url);
+    const testing =
+      process.env.NODE_ENV !== "production" || process.env.ALLOW_EMBEDDED_DATABASE === "1";
+    if (!local || !testing) {
       throw new Error("An email's link must be https.");
     }
   }

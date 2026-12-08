@@ -182,10 +182,10 @@ Every email goes through `sendEmail` in `src/lib/email.ts`, with its look from `
 1. In Resend, Domains > Add domain: a subdomain of the site's domain, such as `mail.<domain>`, keeps the site's own mail reputation apart.
 2. Add the DNS records Resend shows at the domain's DNS host: the DKIM `TXT` record (`resend._domainkey`), and the SPF records for the sending subdomain (an `MX` and a `TXT` with `v=spf1 include:amazonses.com ~all`, as shown). Wait for Resend to mark the domain Verified.
 3. Add DMARC: a `TXT` record at `_dmarc.<domain>` with `v=DMARC1; p=none; rua=mailto:<an address you read>`. Once the reports show only your own mail passing for a few weeks, change `p=none` to `p=quarantine`.
-4. Create an API key with "Sending access" for that domain only, and set `RESEND_API_KEY` and `EMAIL_FROM` (an address on the domain) in production. Previews can use a second key, or `EMAIL_PREVIEW=1`.
+4. Create an API key with "Sending access" for that domain only, and set `RESEND_API_KEY` and `EMAIL_FROM` (an address on the domain) in production. Previews can use a second key, or `EMAIL_PREVIEW=1` (nothing is sent; on Vercel the files go to the instance's temporary folder, where they can't be viewed).
 5. Check delivery: `npm run email:test -- <a Gmail address>` and again with an Outlook address. Each should land in the inbox, not spam; in Gmail, "Show original" should say PASS for SPF, DKIM and DMARC.
 
-Callers pass an `idempotencyKey` naming the event (as the credit ledger's keys do), so a retried send never goes out twice, and get an `EmailError` whose `retryable` says whether trying later can help (the provider busy or unreachable). Recipients' addresses never reach the server log.
+Callers must pass an `idempotencyKey` naming the event (printable ASCII, at most 256 characters) (as the credit ledger's keys do), so a retried send never goes out twice, and get an `EmailError` whose `retryable` says whether trying later can help (the provider busy or unreachable). Recipients' addresses never reach the server log.
 
 ## Deploying
 

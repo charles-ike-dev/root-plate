@@ -29,6 +29,7 @@ const email = {
   html: "<p>Hi</p>",
   text: "Hi",
   tag: "confirm-account",
+  idempotencyKey: "confirm-account/u1/t1",
 };
 
 /** A fake Resend: records each call, answers with `status` and `body`. */
@@ -49,7 +50,7 @@ describe("sending through Resend", () => {
   it("sends one email with both parts, its tag and idempotency key", async () => {
     const calls = fakeResend();
     const { sendEmail } = await load();
-    const sent = await sendEmail({ ...email, idempotencyKey: "confirm-account/u1/t1" });
+    const sent = await sendEmail(email);
     expect(sent).toEqual({ id: "em_123" });
     expect(calls).toHaveLength(1);
     const { url, init } = calls[0];
@@ -67,23 +68,28 @@ describe("sending through Resend", () => {
     });
   });
 
-  it("never logs the recipient's address", async () => {
-    fakeResend(422, { message: "The domain is not verified." });
+  it("never logs the recipient's address, even one Resend's message quotes", async () => {
+    fakeResend(422, { name: "validation_error", message: "Invalid `to`: ada@example.com." });
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const { sendEmail } = await load();
     await expect(sendEmail(email)).rejects.toThrow("couldn't be sent");
-    expect(errors).toHaveBeenCalledWith(expect.stringMatching(/422 The domain is not verified/));
+    expect(errors).toHaveBeenCalledWith(
+      expect.stringMatching(/422 validation_error Invalid `to`: <address>/),
+    );
     expect(JSON.stringify(errors.mock.calls)).not.toContain("ada@example.com");
   });
 
   it("marks a busy or unreachable provider as worth retrying, a refusal not", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    for (const [status, retryable] of [
-      [429, true],
-      [503, true],
-      [401, false],
+    for (const [status, name, retryable] of [
+      [429, "rate_limit_exceeded", true],
+      [503, "internal_server_error", true],
+      [401, "missing_api_key", false],
+      // The same key still being sent (after a timeout): try again; a different payload: no.
+      [409, "concurrent_idempotent_requests", true],
+      [409, "invalid_idempotent_request", false],
     ] as const) {
-      fakeResend(status, { message: "x" });
+      fakeResend(status, { name, message: "x" });
       const { sendEmail, EmailError } = await load();
       const err = await sendEmail(email).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(EmailError);
@@ -101,10 +107,28 @@ describe("sending through Resend", () => {
       await expect(sendEmail({ ...email, to })).rejects.toThrow("isn't an email address");
     }
     await expect(sendEmail({ ...email, tag: "bad tag" })).rejects.toThrow("tag");
+    // A key a header can't carry, or too long (never cut: two events would become one).
+    for (const idempotencyKey of ["receipt/caf\u00e9", "a\nb", "a b", "x".repeat(257), ""]) {
+      await expect(sendEmail({ ...email, idempotencyKey })).rejects.toMatchObject({
+        retryable: false,
+        message: expect.stringMatching(/idempotency key/),
+      });
+    }
     await expect(sendEmail({ ...email, text: "" })).rejects.toThrow("plain text");
     expect(calls).toHaveLength(0);
     await sendEmail({ ...email, subject: "Hi\r\nBcc: c@d.com" });
     expect(JSON.parse(calls[0].init.body as string).subject).toBe("Hi Bcc: c@d.com");
+    // The joiners names and emoji need stay; bidi controls go.
+    const family = "\u{1f468}\u200d\u{1f469}\u200d\u{1f467}";
+    await sendEmail({ ...email, subject: `Mehr\u200cnaz ${family}\u202e!` });
+    expect(JSON.parse(calls[1].init.body as string).subject).toBe(`Mehr\u200cnaz ${family} !`);
+  });
+
+  it("counts an accepted email as sent even when Resend's answer is lost", async () => {
+    fakeResend(200, {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { sendEmail } = await load();
+    expect(await sendEmail(email)).toEqual({ id: "unknown" });
   });
 });
 
@@ -120,7 +144,8 @@ describe("without sending (development, tests, EMAIL_PREVIEW)", () => {
     const txt = await fs.readFile(path.join(dir, sent.preview!.replace(/html$/, "txt")), "utf8");
     expect(txt).toBe(
       "From: Rootplate <hello@mail.example.com>\nTo: ada@example.com\n" +
-        "Subject: Confirm your account\nTag: confirm-account\n\nHi\n",
+        "Subject: Confirm your account\nTag: confirm-account\n" +
+        "Idempotency-Key: confirm-account/u1/t1\n\nHi\n",
     );
   });
 
@@ -130,6 +155,15 @@ describe("without sending (development, tests, EMAIL_PREVIEW)", () => {
     const { sendEmail } = await load();
     expect((await sendEmail(email)).preview).toBeTruthy();
     expect(calls).toHaveLength(0);
+  });
+
+  it("fails as an EmailError when the preview can't be written", async () => {
+    await fs.writeFile(path.join(dir, "data"), "a file where the folder should be");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { sendEmail, EmailError } = await load();
+    const err = await sendEmail(email).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(EmailError);
+    expect(err).toMatchObject({ retryable: false });
   });
 
   it("refuses to send in production without a key, and says why only in the log", async () => {
@@ -148,11 +182,21 @@ describe("setup problems (startup log and health check)", () => {
     const { emailProblem } = await load();
     expect(emailProblem()).toBe(null); // development: previews
     vi.stubEnv("RESEND_API_KEY", "re_test");
-    for (const from of ["hello@mail.example.com", "Rootplate <hello@mail.example.com>"]) {
+    for (const from of [
+      "hello@mail.example.com",
+      "Rootplate <hello@mail.example.com>",
+      '"Rootplate, Ltd." <hello@mail.example.com>',
+    ]) {
       vi.stubEnv("EMAIL_FROM", from);
       expect(emailProblem()).toBe(null);
     }
-    for (const from of ["", "Rootplate", "a@b.com, c@d.com", "<a@b.com>"]) {
+    for (const from of [
+      "",
+      "Rootplate",
+      "a@b.com, c@d.com",
+      "<a@b.com>",
+      "Rootplate, Ltd <hello@mail.example.com>", // a comma needs quotes, or Resend refuses
+    ]) {
       vi.stubEnv("EMAIL_FROM", from);
       expect(emailProblem()).toMatch(/EMAIL_FROM/);
     }
@@ -161,6 +205,12 @@ describe("setup problems (startup log and health check)", () => {
     expect(emailProblem()).toMatch(/EMAIL_PREVIEW/);
     const { settingProblems } = await import("@/lib/startup-checks");
     expect(settingProblems()).toContain(emailProblem());
+    // Fine where previews belong: Vercel's previews and the browser tests' build.
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect(emailProblem()).toBe(null);
+    vi.stubEnv("VERCEL_ENV", "");
+    vi.stubEnv("ALLOW_EMBEDDED_DATABASE", "1");
+    expect(emailProblem()).toBe(null);
   });
 });
 
@@ -188,7 +238,12 @@ describe("the shared layout", () => {
     expect(go("javascript:alert(1)")).toThrow("https");
     expect(go("http://evil.example/")).toThrow("https");
     expect(go("http://localhost:3000/confirm")).not.toThrow();
+    expect(go("http://localhost:3000")).not.toThrow();
+    expect(go("http://localhost:3000?t=1")).not.toThrow();
+    expect(go("http://localhost.evil.example/")).toThrow("https");
     vi.stubEnv("NODE_ENV", "production");
     expect(go("http://localhost:3000/confirm")).toThrow("https");
+    vi.stubEnv("ALLOW_EMBEDDED_DATABASE", "1"); // the browser tests' build
+    expect(go("http://localhost:3100/confirm")).not.toThrow();
   });
 });

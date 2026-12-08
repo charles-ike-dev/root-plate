@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
 import { promises as fs } from "fs";
+import os from "os";
 import path from "path";
 
 /**
@@ -23,9 +24,19 @@ const SEND_TIMEOUT_MS = 15_000;
 const MAX_SUBJECT = 200;
 /** One address: no spaces, commas or angle brackets, so no header can be smuggled in. */
 const ADDRESS = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
-/** EMAIL_FROM: an address, or `Name <address>`. */
-const FROM =
-  /^(?:[^<>\r\n"]{1,64} <([^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+)>|([^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+))$/;
+const MAILBOX = `[^\\s@,;<>"]+@[^\\s@,;<>"]+\\.[^\\s@,;<>"]+`;
+/**
+ * EMAIL_FROM: an address, or `Name <address>`. A name with punctuation (a comma, a full
+ * stop) must be in double quotes, as email's rules say, or Resend refuses every send.
+ */
+const FROM = new RegExp(
+  `^(?:(?:"[^"\\r\\n\\\\]{1,64}"|[\\p{L}\\p{N} !#$%&'*+/=?^_\`{|}~-]{1,64}) <${MAILBOX}>|${MAILBOX})$`,
+  "u",
+);
+/** An idempotency key: printable ASCII, no spaces, as a header carries it (Resend: 256). */
+const IDEMPOTENCY_KEY = /^[!-~]{1,256}$/;
+/** Characters a subject can't hold: control and format ones, but the joiners names need. */
+const NOT_IN_SUBJECT = /(?:(?![\u200c\u200d])[\p{Cc}\p{Cf}\u2028\u2029])+/gu;
 /** Resend's tag rule: ASCII letters, digits, underscores and dashes, up to 256. */
 const TAG = /^[A-Za-z0-9_-]{1,256}$/;
 
@@ -40,12 +51,15 @@ export type Email = {
   tag: string;
   /**
    * Names the event, so a retry never sends it twice (Resend keeps it 24 hours), as the
-   * credit ledger's keys do: "confirm-account/<user id>/<token id>".
+   * credit ledger's keys do: "confirm-account/<user id>/<token id>". Required: a send that
+   * timed out may have gone, and only the key makes trying again safe. Printable ASCII
+   * without spaces, at most 256 characters (never cut: two events would become one).
    */
-  idempotencyKey?: string;
+  idempotencyKey: string;
   replyTo?: string;
 };
 
+/** `id`: Resend's, "unknown" when it accepted the email but its answer was lost. */
 export type Sent = { id: string; preview?: string };
 
 /** A send that failed. `retryable`: the provider was busy or unreachable, try later. */
@@ -64,11 +78,16 @@ const key = () => process.env.RESEND_API_KEY?.trim() ?? "";
 const production = () => process.env.NODE_ENV === "production";
 /** Writing files instead of sending: asked for, or no key outside production. */
 const previewing = () => process.env.EMAIL_PREVIEW === "1" || (!key() && !production());
+/** Where previews are fine in a production build: the browser tests' build, Vercel previews. */
+const previewAllowed = () =>
+  process.env.ALLOW_EMBEDDED_DATABASE === "1" || process.env.VERCEL_ENV === "preview";
 
 /** Why email can't be sent as configured, or null. Startup log and health check. */
 export function emailProblem(): string | null {
   if (process.env.EMAIL_PREVIEW === "1") {
-    return production() ? "EMAIL_PREVIEW is on: emails are written to files, not sent." : null;
+    return production() && !previewAllowed()
+      ? "EMAIL_PREVIEW is on: emails are written to files, not sent."
+      : null;
   }
   if (!key()) return production() ? "RESEND_API_KEY is not set: emails can't be sent." : null;
   const from = process.env.EMAIL_FROM?.trim() ?? "";
@@ -83,7 +102,7 @@ export async function sendEmail(email: Email): Promise<Sent> {
   const to = email.to.trim();
   if (!ADDRESS.test(to) || to.length > 254) throw new EmailError("That isn't an email address.");
   // A line break in a subject could add a header; other control characters go too.
-  const subject = Array.from(email.subject.replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim())
+  const subject = Array.from(email.subject.replace(NOT_IN_SUBJECT, " ").trim())
     .slice(0, MAX_SUBJECT)
     .join("");
   if (!subject) throw new EmailError("An email needs a subject.");
@@ -91,6 +110,9 @@ export async function sendEmail(email: Email): Promise<Sent> {
   if (!TAG.test(email.tag)) throw new EmailError(`Bad email tag: ${email.tag}`);
   const replyTo = email.replyTo?.trim();
   if (replyTo && !ADDRESS.test(replyTo)) throw new EmailError("Bad reply-to address.");
+  if (!IDEMPOTENCY_KEY.test(email.idempotencyKey)) {
+    throw new EmailError(`Bad idempotency key for ${email.tag} (printable ASCII, up to 256).`);
+  }
   const message = { ...email, to, subject, replyTo };
   if (previewing()) return preview(message);
   const problem = emailProblem();
@@ -106,7 +128,7 @@ async function send(email: Email): Promise<Sent> {
     Authorization: `Bearer ${key()}`,
     "Content-Type": "application/json",
   };
-  if (email.idempotencyKey) headers["Idempotency-Key"] = email.idempotencyKey.slice(0, 256);
+  headers["Idempotency-Key"] = email.idempotencyKey;
   let res: Response;
   try {
     res = await fetch(RESEND_URL, {
@@ -127,20 +149,46 @@ async function send(email: Email): Promise<Sent> {
     console.error(`[email] Could not reach Resend (${email.tag}):`, err);
     throw new EmailError("The email service couldn't be reached.", true);
   }
-  const body = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
-  if (!res.ok || !body.id) {
-    // Resend's message names the problem (a bad key, an unverified domain), never secrets.
-    console.error(`[email] Resend refused (${email.tag}): ${res.status} ${body.message ?? ""}`);
-    const retryable = res.status === 429 || res.status >= 500;
-    throw new EmailError("The email couldn't be sent.", retryable, res.status);
+  // The time limit covers reading the answer too: a lost answer still means accepted.
+  const body = (await res.json().catch(() => ({}))) as {
+    id?: string;
+    name?: string;
+    message?: string;
+  };
+  if (res.ok) {
+    if (!body.id) console.warn(`[email] Resend accepted ${email.tag}, but its answer was lost.`);
+    console.info(`[email] Sent ${email.tag} (${body.id ?? "id unknown"})`);
+    return { id: body.id ?? "unknown" };
   }
-  console.info(`[email] Sent ${email.tag} (${body.id})`);
-  return { id: body.id };
+  // Resend's message names the problem (a bad key, an unverified domain); any address
+  // it quotes is left out of the log.
+  const said = (body.message ?? "").replace(/[^\s@<>"',;:()]+@[^\s@<>"',;:()]+/g, "<address>");
+  console.error(`[email] Resend refused (${email.tag}): ${res.status} ${body.name ?? ""} ${said}`);
+  // 409 "concurrent_idempotent_requests": the same key is still being sent, after a timeout.
+  const retryable =
+    res.status === 429 ||
+    res.status >= 500 ||
+    (res.status === 409 && body.name === "concurrent_idempotent_requests");
+  throw new EmailError("The email couldn't be sent.", retryable, res.status);
 }
 
-/** Writes the email to data/emails (resolved on each call, so tests can move it). */
+/**
+ * Writes the email to data/emails (resolved on each call, so tests can move it), or on
+ * Vercel, whose app folder is read-only, to the instance's temporary folder (not
+ * viewable there: a preview deployment that should show emails uses a second key).
+ */
 async function preview(email: Email): Promise<Sent> {
-  const dir = path.join(process.cwd(), "data", "emails");
+  try {
+    return await writePreview(email);
+  } catch (err) {
+    console.error(`[email] Could not write the preview (${email.tag}):`, err);
+    throw new EmailError("The email couldn't be written.");
+  }
+}
+
+async function writePreview(email: Email): Promise<Sent> {
+  const base = process.env.VERCEL ? os.tmpdir() : process.cwd();
+  const dir = path.join(base, "data", "emails");
   await fs.mkdir(dir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const name = `${stamp}-${email.tag}-${randomBytes(3).toString("hex")}`;
@@ -150,13 +198,13 @@ async function preview(email: Email): Promise<Sent> {
     ...(email.replyTo ? [`Reply-To: ${email.replyTo}`] : []),
     `Subject: ${email.subject}`,
     `Tag: ${email.tag}`,
-    ...(email.idempotencyKey ? [`Idempotency-Key: ${email.idempotencyKey}`] : []),
+    `Idempotency-Key: ${email.idempotencyKey}`,
   ];
   await fs.writeFile(path.join(dir, `${name}.txt`), `${headers.join("\n")}\n\n${email.text}\n`);
   // The headers as a comment, so the page itself shows only the email.
   const comment = headers.join("\n").replace(/--/g, "- -");
   await fs.writeFile(path.join(dir, `${name}.html`), `<!--\n${comment}\n-->\n${email.html}`);
-  const file = path.join("data", "emails", `${name}.html`);
+  const file = path.relative(process.cwd(), path.join(dir, `${name}.html`));
   console.info(`[email] Not sent (preview): ${file}`);
   return { id: `preview:${name}`, preview: file };
 }

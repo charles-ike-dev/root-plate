@@ -25,7 +25,14 @@ const { html, text } = emailLayout({
   note: `Sent ${new Date().toUTCString()}.`,
 });
 try {
-  const sent = await sendEmail({ to, subject: "Rootplate test email", html, text, tag: "test" });
+  const sent = await sendEmail({
+    to,
+    subject: "Rootplate test email",
+    html,
+    text,
+    tag: "test",
+    idempotencyKey: `test/${Date.now()}`,
+  });
   console.info(sent.preview ? `Written to ${sent.preview} (not sent).` : `Sent: ${sent.id}`);
 } catch (err) {
   console.error((err as Error).message);
