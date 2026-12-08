@@ -40,7 +40,7 @@ export default function WelcomePage() {
             // Focused by the section links (SectionLink), never by Tab.
             tabIndex={-1}
             data-landing-section
-            className="mx-auto w-full max-w-page px-4 py-12 focus:outline-none lg:px-8 lg:py-22 xl:px-0"
+            className="mx-auto w-full max-w-page px-4 py-12 focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand lg:px-8 lg:py-22 xl:px-0"
           >
             <h2 id={`${id}-title`} className="text-center text-h2 text-ink">
               {HEADINGS[id]}

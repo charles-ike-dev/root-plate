@@ -66,7 +66,8 @@ export function LandingHero() {
           // The desktop page's largest paint: asked for early, ahead of other images.
           loading="eager"
           fetchPriority="high"
-          sizes="(max-width: 359px) 122vw, 400px"
+          // Its widest (400px; a little less on the narrowest phones): the 1x and 2x files.
+          sizes="400px"
           // 36/328, 12/592 and 400/328 of the phone box.
           className="absolute -top-[2.027%] -left-[10.976%] h-auto w-[121.95%] max-w-none"
         />

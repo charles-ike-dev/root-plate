@@ -1,4 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+/** Opens the landing page and waits until it has hydrated (its links are client links). */
+async function open(page: Page) {
+  await page.goto("/welcome");
+  await page.waitForSelector("header a[data-ready]");
+}
 
 /* The landing page's navigation and hero (ROO-114 · 56.1), at /welcome for now. */
 
@@ -11,7 +17,7 @@ const SECTIONS = [
 ] as const;
 
 test("the headline is the page's only h1", async ({ page }) => {
-  await page.goto("/welcome");
+  await open(page);
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Good health starts from your plate.",
@@ -22,7 +28,7 @@ test("each section link scrolls to its block, clear of the sticky navigation", a
   page,
 }, info) => {
   test.skip(info.project.name !== "desktop", "The section links show on desktop only.");
-  await page.goto("/welcome");
+  await open(page);
   // Room below the last block, so every block can reach the top.
   await page.addStyleTag({ content: "main { padding-bottom: 100vh }" });
   const nav = page.getByRole("navigation", { name: "Sections" });
@@ -39,7 +45,7 @@ test("each section link scrolls to its block, clear of the sticky navigation", a
 });
 
 test("a control reached with the keyboard is never under the sticky bar", async ({ page }) => {
-  await page.goto("/welcome");
+  await open(page);
   await page.addStyleTag({ content: "main { padding-bottom: 100vh }" });
   const before = page.getByRole("link", { name: "Analyse a meal" });
   const button = page.getByRole("link", { name: "See how it works" });
@@ -56,7 +62,7 @@ test("a control reached with the keyboard is never under the sticky bar", async 
 });
 
 test("'See how it works' scrolls to How it works and takes focus there", async ({ page }) => {
-  await page.goto("/welcome");
+  await open(page);
   await page.getByRole("link", { name: "See how it works" }).click();
   await expect(page).toHaveURL(/#how-it-works$/);
   await expect(page.locator("#how-it-works h2")).toBeInViewport();
@@ -66,7 +72,7 @@ test("'See how it works' scrolls to How it works and takes focus there", async (
 test("a section link clicked again scrolls again; a new-tab click leaves focus alone", async ({
   page,
 }) => {
-  await page.goto("/welcome");
+  await open(page);
   const link = page.getByRole("link", { name: "See how it works" });
   await link.click();
   await expect(page.locator("#how-it-works h2")).toBeInViewport();
@@ -89,7 +95,7 @@ test("a section link clicked again scrolls again; a new-tab click leaves focus a
 });
 
 test("Back from the analysis onto a section shows the landing page again", async ({ page }) => {
-  await page.goto("/welcome");
+  await open(page);
   await page.getByRole("link", { name: "See how it works" }).click();
   await expect(page).toHaveURL(/#how-it-works$/);
   await page.getByRole("link", { name: "Try it free" }).click();
@@ -104,7 +110,7 @@ test("Back from the analysis onto a section shows the landing page again", async
 test("'Analyse a meal' and 'Try it free' start the guest analysis; no 'Sign in' yet", async ({
   page,
 }) => {
-  await page.goto("/welcome");
+  await open(page);
   await expect(page.getByRole("link", { name: "Try it free" })).toHaveAttribute("href", "/");
   // The sign-in page doesn't exist yet (SIGN_IN_READY, ROO-67).
   await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
