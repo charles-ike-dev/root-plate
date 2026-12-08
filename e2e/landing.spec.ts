@@ -1,0 +1,79 @@
+import { expect, test } from "@playwright/test";
+
+/* The landing page's navigation and hero (ROO-114 · 56.1), at /welcome for now. */
+
+const SECTIONS = [
+  ["How it works", "how-it-works"],
+  ["Features", "features"],
+  ["Pricing", "pricing"],
+  ["About the estimates", "about-the-estimates"],
+  ["FAQ", "faq"],
+] as const;
+
+test("the headline is the page's only h1", async ({ page }) => {
+  await page.goto("/welcome");
+  await expect(page.locator("h1")).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Good health starts from your plate.",
+  );
+});
+
+test("each section link scrolls to its block, clear of the sticky navigation", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "The section links show on desktop only.");
+  await page.goto("/welcome");
+  const nav = page.getByRole("navigation", { name: "Sections" });
+  const bar = (await page.locator("header").boundingBox())!;
+  for (const [label, id] of SECTIONS) {
+    await nav.getByRole("link", { name: label }).click();
+    await expect(page).toHaveURL(new RegExp(`#${id}$`));
+    const heading = page.locator(`#${id} h2`);
+    await expect(heading).toBeInViewport();
+    // Its top below the bar (each block has the bar's height as scroll margin).
+    const box = (await page.locator(`#${id}`).boundingBox())!;
+    expect(Math.round(box.y), label).toBeGreaterThanOrEqual(Math.round(bar.height) - 1);
+  }
+});
+
+test("'See how it works' scrolls to How it works", async ({ page }) => {
+  await page.goto("/welcome");
+  await page.getByRole("link", { name: "See how it works" }).click();
+  await expect(page).toHaveURL(/#how-it-works$/);
+  await expect(page.locator("#how-it-works h2")).toBeInViewport();
+});
+
+test("'Analyse a meal' and 'Try it free' start the guest analysis; no 'Sign in' yet", async ({
+  page,
+}) => {
+  await page.goto("/welcome");
+  await expect(page.getByRole("link", { name: "Try it free" })).toHaveAttribute("href", "/");
+  // The sign-in page doesn't exist yet (SIGN_IN_READY, ROO-67).
+  await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Analyse a meal" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.waitForSelector("main[data-ready]");
+  await expect(
+    page.getByRole("button", { name: /No photo\? Answer a few questions/ }),
+  ).toBeVisible();
+});
+
+test("the hero image keeps its place while it loads", async ({ page }) => {
+  // Hold the image back, so its box is measured before it arrives.
+  let release = () => {};
+  const held = new Promise<void>((go) => (release = go));
+  await page.route("**/_next/image**", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/welcome", { waitUntil: "domcontentloaded" });
+  const image = page.getByRole("img", { name: /Rootplate on a phone/ });
+  const box = page.locator("main img").first().locator("..");
+  const before = (await box.boundingBox())!;
+  const width = Math.min(328, page.viewportSize()!.width - 32);
+  expect(Math.round(before.width)).toBe(width);
+  expect(Math.round(before.height)).toBe(Math.round((width * 592) / 328));
+  release();
+  await expect(image).toHaveJSProperty("complete", true);
+  expect(await box.boundingBox()).toEqual(before);
+});

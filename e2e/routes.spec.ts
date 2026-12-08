@@ -94,7 +94,13 @@ test("no page scrolls sideways at phone, tablet or desktop width", async ({ page
   await toResult(page);
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const url of ["/", "/analyse/questions", "/analyse/result", "/admin/corrections"]) {
+    for (const url of [
+      "/",
+      "/analyse/questions",
+      "/analyse/result",
+      "/admin/corrections",
+      "/welcome",
+    ]) {
       await page.goto(url);
       await expect(page.getByRole("main")).toBeVisible();
       const overflow = await page.evaluate(
