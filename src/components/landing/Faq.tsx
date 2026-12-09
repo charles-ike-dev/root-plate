@@ -31,7 +31,8 @@ export function faqItems(accounts = SIGN_UP_READY, history = MEALS_HISTORY_READY
       question: "What happens to my photos?",
       answer: [
         "Your photo is sent to our AI provider so the meal can be analysed.",
-        "Without an account we don’t keep it after the analysis: only your browser keeps a copy, until you start another meal.",
+        // The privacy policy's account of a photo nobody saves (src/content/legal).
+        `${accounts && history ? "Without an account, we" : "We"} don’t keep it after the analysis: your browser keeps a copy until you start another meal, or until you open Rootplate again a day or more later.`,
         ...(accounts && history
           ? [
               // As the privacy policy says: the Free plan's history limit removes old meals too.

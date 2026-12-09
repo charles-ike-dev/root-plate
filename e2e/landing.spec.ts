@@ -225,7 +225,7 @@ test("the pricing block shows both plans in US dollars, with buttons that go som
   await expect(free).toContainText("Your first meal free, no account needed");
 });
 
-test("a FAQ question opens and closes with the keyboard, and says which it is", async ({
+test("a FAQ question (a native disclosure) opens and closes with the keyboard", async ({
   page,
 }) => {
   await open(page);
@@ -239,11 +239,14 @@ test("a FAQ question opens and closes with the keyboard, and says which it is", 
   await expect(item).toHaveAttribute("open", "");
 });
 
-test("the landing footer stands in for the shell's, at every width", async ({ page }) => {
+test("the landing footer stands in for the shell's, on phones and desktop", async ({ page }) => {
   await open(page);
-  const footer = page.getByRole("contentinfo");
-  await expect(footer).toHaveCount(1);
-  await expect(footer).toBeVisible();
-  await expect(footer).toContainText("Estimates for general information only");
-  await expect(footer.getByRole("link", { name: "How it works" })).toBeVisible();
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const footer = page.getByRole("contentinfo");
+    await expect(footer, `${width}px`).toHaveCount(1);
+    await expect(footer).toBeVisible();
+    await expect(footer).toContainText("Estimates for general information only");
+    await expect(footer.getByRole("link", { name: "How it works" })).toBeVisible();
+  }
 });

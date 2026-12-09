@@ -102,7 +102,7 @@ function benefits(plan: Plan, guestOnly = false): string[] {
 }
 
 /** "5 credits every month" (or "1 credit"). */
-export const credits = (n: number) => `${n} credit${n === 1 ? "" : "s"} every month`;
+const credits = (n: number) => `${n} credit${n === 1 ? "" : "s"} every month`;
 
 /** "your first meal" or "your first 3 meals" (`n` at least 1). */
 const firstMeals = (n: number) => (n === 1 ? "your first meal" : `your first ${n} meals`);
@@ -115,7 +115,7 @@ export function freeTryLine(accounts = SIGN_UP_READY): string {
   const guest = CREDIT_RULES.guestFreeAnalyses;
   if (!accounts) return "It takes about a minute, and it’s free.";
   if (guest < 1) return "It takes about a minute.";
-  return `It takes about a minute, and ${guest === 1 ? "your first analysis is" : `your first ${guest} analyses are`} free.`;
+  return `It takes about a minute, and ${firstMeals(guest)} ${guest === 1 ? "is" : "are"} free.`;
 }
 
 /** The FAQ's "Do I need an account?", from the same rules as the cards. */

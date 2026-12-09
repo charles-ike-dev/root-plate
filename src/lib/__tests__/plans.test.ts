@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { CREDIT_PACKS, CREDIT_RULES, PLANS, formatPrice, methodsFor } from "@/lib/billing";
-import { packsNote, paymentMethodsText, planCards, pricingIntro } from "@/lib/plans";
+import {
+  accountAnswer,
+  freeTryLine,
+  packsNote,
+  paymentMethodsText,
+  planCards,
+  pricingIntro,
+} from "@/lib/plans";
 import { MEALS_HISTORY_READY, RESULTS_SHARING_READY, WEEKLY_SUMMARY_READY } from "@/lib/site";
 
 /* The plans as people read them (ROO-116): every number comes from billing.ts. */
@@ -96,10 +103,9 @@ describe("the notes", () => {
 });
 
 describe("the landing page's other promises", () => {
-  it("follow the guest rules: free before accounts, the first meal free with them", async () => {
-    const { freeTryLine, accountAnswer } = await import("@/lib/plans");
+  it("follow the guest rules: free before accounts, the first meal free with them", () => {
     expect(freeTryLine(false)).toBe("It takes about a minute, and it’s free.");
-    expect(freeTryLine(true)).toBe("It takes about a minute, and your first analysis is free.");
+    expect(freeTryLine(true)).toBe("It takes about a minute, and your first meal is free.");
     expect(accountAnswer(false)).toContain("without an account today");
     expect(accountAnswer(true)).toBe(
       "Not for your first meal. You can analyse one meal free without an account, to see how it works. After that, a free account gives you 5 credits every month.",

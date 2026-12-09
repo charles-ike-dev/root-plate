@@ -2,7 +2,7 @@ import Link from "next/link";
 import { DISCLAIMER_TEXT } from "@/components/Disclaimer";
 import { SectionLink } from "@/components/landing/SectionLink";
 import { Wordmark } from "@/components/Wordmark";
-import { LEGAL_LINKS, LEGAL_PAGES_READY, SUPPORT_EMAIL } from "@/lib/site";
+import { COPYRIGHT_LINE, LEGAL_LINKS, LEGAL_PAGES_READY, SUPPORT_EMAIL } from "@/lib/site";
 
 const link =
   "rounded-lg text-small-b text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
@@ -14,8 +14,7 @@ const link =
  * disclaimer (DISCLAIMER_TEXT). It stands in for the shell's SiteFooter on this page
  * (globals.css hides that one here, through :has(), so a browser without it shows both),
  * so the disclaimer isn't shown twice, and unlike it shows on phones too, as the mobile
- * frame does. Links stack on phones. The copyright line is the design's (year and holder
- * for the owner to confirm with the company details, ROO-113).
+ * frame does. Links stack on phones. The copyright line is COPYRIGHT_LINE (lib/site.ts).
  */
 export function LandingFooter() {
   return (
@@ -55,7 +54,7 @@ export function LandingFooter() {
           </nav>
         </div>
         <p className="text-caption text-muted">{DISCLAIMER_TEXT}</p>
-        <p className="text-caption text-muted">© 2026 Rootplate. Made in the UK.</p>
+        <p className="text-caption text-muted">{COPYRIGHT_LINE}</p>
       </div>
     </footer>
   );

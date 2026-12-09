@@ -80,5 +80,8 @@ function supportEmail(value: string | undefined) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ? address : "";
 }
 
+/** The landing footer's last line (the design's): year and holder for the owner to confirm with the company details (ROO-113), and to update each year. */
+export const COPYRIGHT_LINE = "© 2026 Rootplate. Made in the UK.";
+
 /** Shared result links stop working after this many days (ROO-62 · 45.1). */
 export const SHARE_LINK_DAYS = 30;
