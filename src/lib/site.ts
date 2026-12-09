@@ -11,6 +11,12 @@ export const TITLE_SUFFIX = " · Rootplate";
 export const SIGN_IN_READY = false;
 
 /**
+ * Emailing and sharing results wait for their tickets (ROO-60 · 44.1, ROO-62 · 45.1),
+ * which turn this on, so the landing page never promises what the app can't do yet.
+ */
+export const RESULTS_SHARING_READY = false;
+
+/**
  * The footer's links to the legal pages wait for the pages themselves (ROO-112 · 57),
  * which turns this on, so the footer never links to a page that isn't there.
  */

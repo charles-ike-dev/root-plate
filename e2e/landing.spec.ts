@@ -14,8 +14,8 @@ test.use({ reducedMotion: "reduce" });
 const SECTIONS = [
   ["How it works", "how-it-works"],
   ["Features", "features"],
-  ["Pricing", "pricing"],
   ["About the estimates", "estimates"],
+  ["Pricing", "pricing"],
   ["FAQ", "faq"],
 ] as const;
 
@@ -158,4 +158,42 @@ test("the hero image keeps its place while it loads", async ({ page }) => {
   await expect(image).toHaveJSProperty("complete", true);
   await expect(image).not.toHaveJSProperty("naturalWidth", 0); // loaded, not broken
   expect(await box.boundingBox()).toEqual(before);
+});
+
+test("the feature cards stack in one column on phones, three to a row on desktop", async ({
+  page,
+}, info) => {
+  await open(page);
+  const cards = page.locator("#features li");
+  await expect(cards).toHaveCount(6);
+  const lefts = new Set(
+    await cards.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().x))),
+  );
+  expect(lefts.size).toBe(info.project.name === "desktop" ? 3 : 1);
+});
+
+test("the navigation lists the blocks in the page's order", async ({ page }) => {
+  await open(page);
+  const onPage = await page
+    .locator("main section[data-landing-section]")
+    .evaluateAll((els) => els.map((el) => el.id));
+  expect(onPage).toEqual(SECTIONS.map(([, id]) => id));
+});
+
+test("'About the estimates' links from elsewhere find the note at every width", async ({
+  page,
+}) => {
+  await page.goto("/welcome#about-the-estimates");
+  // Once the font and the hero image have settled, jump again (they can move the page).
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByRole("img", { name: /Rootplate on a phone/ })).toHaveJSProperty(
+    "complete",
+    true,
+  );
+  await page.evaluate(() => document.getElementById("about-the-estimates")?.scrollIntoView());
+  const note = page.locator("#about-the-estimates");
+  await expect(note).toBeVisible();
+  await expect(note).toContainText("20 to 40 per cent");
+  // The band's heading shows, not just part of it.
+  await expect(note.getByRole("heading")).toBeInViewport({ ratio: 1 });
 });

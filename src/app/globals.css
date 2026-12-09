@@ -218,10 +218,18 @@ html:has([data-landing-nav]) {
     --landing-bar: 4.5625rem;
   }
 }
-/* Without :has(), the blocks at least land below the bar (at its least); with it, the
-   page's scroll padding does that instead (the two would add up). */
-[data-landing-section] {
+/* Without :has(), the blocks land below the bar through their own scroll margin, the
+   bar's height at each width; with it, the page's scroll padding does that instead (the
+   two would add up). */
+[data-landing-section],
+[data-landing-anchor] {
   scroll-margin-top: 3.8125rem;
+}
+@media (width >= 64rem) {
+  [data-landing-section],
+  [data-landing-anchor] {
+    scroll-margin-top: 4.5625rem;
+  }
 }
 html:has([data-landing-nav]) [data-landing-section],
 html:has([data-landing-nav]) [data-section] {
