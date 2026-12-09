@@ -33,4 +33,4 @@ If an analysis failed and still used a credit, or you were charged and didn't ge
 
 ## How to ask
 
-Email {{SUPPORT_EMAIL}} from the address on your account, with the date of the payment. We'll reply within 5 working days. Card and PayPal refunds go back to the way you paid and usually arrive within 5 to 10 working days.
+Email [{{SUPPORT_EMAIL}}](mailto:{{SUPPORT_EMAIL}}) from the address on your account, with the date of the payment. We'll reply within 5 working days. Card and PayPal refunds go back to the way you paid and usually arrive within 5 to 10 working days.

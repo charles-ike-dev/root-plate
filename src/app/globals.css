@@ -146,6 +146,7 @@
      - page: the desktop (1440) frames' 1200px content width. */
   --container-flow: 560px;
   --container-page: 1200px;
+  --container-legal: 720px;
 
   /* Logo sizes (not text styles): the wordmark scales with font-size. */
   /* The header's wordmark: 24px on phones and tablets, 28px on desktop (Figma headers). */

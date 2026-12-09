@@ -35,8 +35,10 @@ export const SIGN_UP_READY = false;
 export const CHECKOUT_READY = false;
 
 /**
- * The footer's links to the legal pages wait for the pages themselves (ROO-112 · 57),
- * which turns this on, so the footer never links to a page that isn't there.
+ * The legal pages (ROO-112 · 57) and every link to them wait for the owner's final texts
+ * (src/content/legal: company details, dates; NEXT_PUBLIC_SUPPORT_EMAIL set in CI and
+ * playwright.config.ts too). Turn this on then: until it is, the pages answer 404, and
+ * once it is a draft fails the build.
  */
 export const LEGAL_PAGES_READY = false;
 
@@ -77,7 +79,10 @@ export const SUPPORT_EMAIL = supportEmail(process.env.NEXT_PUBLIC_SUPPORT_EMAIL)
 /** The address, trimmed, if it looks like one; otherwise "" (not set). */
 function supportEmail(value: string | undefined) {
   const address = value?.trim() ?? "";
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ? address : "";
+  // Strict: it is shown in the legal texts' Markdown and in mailto: links as it is.
+  return /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(address)
+    ? address
+    : "";
 }
 
 /** The landing footer's last line (the design's): year and holder for the owner to confirm with the company details (ROO-113), and to update each year. */
