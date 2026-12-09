@@ -107,7 +107,7 @@ const credits = (n: number) => `${n} credit${n === 1 ? "" : "s"} every month`;
  * The cards. Until accounts exist (`accounts`, SIGN_UP_READY), Free gives what a guest
  * gets today (the free first meal), and says its monthly credits come with an account.
  */
-export function planCards(accounts = SIGN_UP_READY): PlanCard[] {
+export function planCards(accounts = SIGN_UP_READY, buying = BUYING_READY): PlanCard[] {
   return [PLANS.free, PLANS.plus].map((plan) => {
     const guest = CREDIT_RULES.guestFreeAnalyses;
     // Without accounts, Free offers only what a guest gets (if anything).
@@ -138,7 +138,7 @@ export function planCards(accounts = SIGN_UP_READY): PlanCard[] {
         : // Plus states the rollover itself while Free is shown as a guest's offer.
           benefits(plan, plan.id === "plus" && !accounts),
       featured: plan.id === "plus",
-      ...(plan.id === "plus" && BUYING_READY ? { badge: "Most popular" } : {}),
+      ...(plan.id === "plus" && accounts && buying ? { badge: "Most popular" } : {}),
     };
   });
 }
@@ -182,8 +182,12 @@ export function pricingIntro(accounts = SIGN_UP_READY): string {
   const n = CREDIT_RULES.perAnalysis;
   const per = `${n} credit${n === 1 ? "" : "s"}`;
   // Before accounts there are no credits (nor a guest limit) yet: say when they start.
-  if (!accounts)
-    return `Try it free now, with no account. Once accounts open, each meal analysis uses ${per}.`;
+  if (!accounts) {
+    const later = `Once accounts open, each meal analysis uses ${per}.`;
+    return CREDIT_RULES.guestFreeAnalyses > 0
+      ? `Try it free now, with no account. ${later}`
+      : later;
+  }
   const cost = `Each meal analysis uses ${per}.`;
   const guest = CREDIT_RULES.guestFreeAnalyses;
   if (guest < 1) return cost;

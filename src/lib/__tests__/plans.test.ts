@@ -24,14 +24,17 @@ describe("plan cards", () => {
       featured: true,
     });
     expect(plus.price).toBe("$4.99"); // in US dollars
-    // No "Most popular" before Plus can be bought.
+    // "Most popular" only once Plus can be bought.
     expect(plus.badge).toBeUndefined();
+    expect(planCards(true, true)[1].badge).toBe("Most popular");
+    expect(planCards(false, true)[1].badge).toBeUndefined();
   });
 
   it("take Plus's history from its rules, and the rollover (every plan's) from the credit rules", () => {
     const [free, plus] = planCards(true);
     expect(PLANS.plus.historyLimit).toBe(null);
-    expect(plus.benefits.includes("Unlimited My meals history")).toBe(MEALS_HISTORY_READY);
+    const unlimited = plus.benefits.some((b) => b.startsWith("Unlimited My meals history"));
+    expect(unlimited).toBe(MEALS_HISTORY_READY);
     expect(CREDIT_RULES.planCreditRolloverMonths).toBe(1);
     // On Free, which Plus's "Everything in Free" carries over.
     expect(free.benefits).toContain("Unused credits roll over for one month");
