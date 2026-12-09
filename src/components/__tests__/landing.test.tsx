@@ -7,7 +7,7 @@ import { Features } from "@/components/landing/Features";
 
 /** Each point of the in-app disclaimer, as it says it. */
 const POINTS = [
-  "general information",
+  "general information only",
   "20 to 40 per cent",
   "medical or nutritional advice",
   "a reliable allergen check",

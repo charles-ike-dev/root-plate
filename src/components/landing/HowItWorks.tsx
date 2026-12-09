@@ -1,9 +1,11 @@
 import { LandingBlock } from "@/components/landing/LandingBlock";
+import { QUESTIONS } from "@/lib/questions";
 
 const STEPS = [
   {
     title: "Snap a photo",
-    text: "Take a picture of your meal, or answer 10 quick questions if you have no photo.",
+    // The count from the questionnaire itself, as the start screen says it.
+    text: `Take a picture of your meal, or answer ${QUESTIONS.length} quick questions if you have no photo.`,
   },
   {
     title: "Confirm what’s on the plate",

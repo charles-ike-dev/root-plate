@@ -8,7 +8,7 @@ import { LandingBlock } from "@/components/landing/LandingBlock";
  * Figma's two sentences, plus the 20 to 40 per cent and the advice to see a professional.
  */
 export const ESTIMATES_NOTE =
-  "Rootplate gives estimates for general information. Calories from photos can be off by 20 to 40 per cent. It is not medical or nutritional advice, and it is not a reliable allergen check. Speak to a doctor or registered dietitian for personal guidance.";
+  "Rootplate gives estimates for general information only. Calories from photos can be off by 20 to 40 per cent. It is not medical or nutritional advice, and it is not a reliable allergen check. Speak to a doctor or registered dietitian for personal guidance.";
 
 const PROMISES = [
   "Calories shown as a range, never a false exact number",
@@ -30,7 +30,12 @@ export function AboutEstimates() {
           </h2>
           {/* The page's disclaimer, at every width: the target of "About the estimates" links
               from elsewhere (findSection and the fragment), like components/Disclaimer. */}
-          <p id={DISCLAIMER_SECTION} data-section={DISCLAIMER_SECTION} className="text-body">
+          <p
+            id={DISCLAIMER_SECTION}
+            data-section={DISCLAIMER_SECTION}
+            // Clear of the bar without :has() (the page's scroll padding does it otherwise).
+            className="scroll-mt-16 text-body"
+          >
             {ESTIMATES_NOTE}
           </p>
         </div>
