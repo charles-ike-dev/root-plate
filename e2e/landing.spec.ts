@@ -6,6 +6,10 @@ async function open(page: Page) {
   await page.waitForSelector("header a[data-ready]");
 }
 
+/** The hero (its "Analyse a meal" is repeated by the closing band). */
+const hero = (page: Page) =>
+  page.getByRole("region", { name: "Good health starts from your plate." });
+
 /* The landing page's navigation and hero (ROO-114 · 56.1), at /welcome for now. */
 
 // Scrolling jumps rather than glides, so positions can be measured at once.
@@ -50,7 +54,7 @@ test("each section link scrolls to its block, clear of the sticky navigation", a
 test("a control reached with the keyboard is never under the sticky bar", async ({ page }) => {
   await open(page);
   await page.addStyleTag({ content: "main { padding-bottom: 100vh }" });
-  const before = page.getByRole("link", { name: "Analyse a meal" });
+  const before = hero(page).getByRole("link", { name: "Analyse a meal" });
   const button = page.getByRole("link", { name: "See how it works" });
   // Focus just before it, then the page scrolled so it sits just under the bar (on screen,
   // covered), then Tab: the browser must scroll it clear of the bar.
@@ -130,7 +134,7 @@ test("'Analyse a meal' and 'Try it free' start the guest analysis; no 'Sign in' 
   );
   // The sign-in page doesn't exist yet (SIGN_IN_READY, ROO-67).
   await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
-  await page.getByRole("link", { name: "Analyse a meal" }).click();
+  await hero(page).getByRole("link", { name: "Analyse a meal" }).click();
   await expect(page).toHaveURL(/\/$/);
   await page.waitForSelector("main[data-ready]");
   await expect(
