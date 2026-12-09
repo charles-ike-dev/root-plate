@@ -122,3 +122,30 @@ describe("the old AI cost files at startup", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("data/ai-usage isn't read"));
   });
 });
+
+describe("the site address at startup", () => {
+  it("warns in production when shared links would use localhost or plain http", async () => {
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL_ENV", "");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const [url, warns] of [
+      ["", true],
+      ["rootplate.example", true], // not an address: the localhost fallback
+      ["http://rootplate.example", true],
+      ["https://rootplate.example", false],
+    ] as const) {
+      vi.stubEnv("NEXT_PUBLIC_SITE_URL", url);
+      vi.resetModules(); // the address is read when the module loads (as at build time)
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { warnSettings } = await import("@/lib/startup-checks");
+      warnSettings();
+      const said = warn.mock.calls.some((c) => String(c[0]).includes("Shared links"));
+      expect(said, url || "(unset)").toBe(warns);
+      warn.mockRestore();
+    }
+  });
+});

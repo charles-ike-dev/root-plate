@@ -20,7 +20,8 @@ import { SITE_TITLE } from "@/lib/site";
  */
 export const metadata: Metadata = {
   title: { absolute: SITE_TITLE },
-  robots: { index: false },
+  // Kept out of results until it moves to /, but its links (to /, the legal pages) are followed.
+  robots: { index: false, follow: true },
 };
 
 export default function WelcomePage() {

@@ -199,17 +199,18 @@ The app is hosted on Vercel (the owner's choice, ROO-122). `vercel.json` sets th
 4. **Two Supabase projects:** one for production and one for previews, each with a private `meal-photos` bucket. Run `npm run db:migrate` against each (`DIRECT_URL` set to that project's Session pooler), never `db:setup`.
 5. **Environment variables** (Settings > Environment Variables). Set each for **Production** and, with different values, for **Preview**, so previews never use production's AI key or data:
 
-   | Variable                                    | Production                      | Preview                                        |
-   | ------------------------------------------- | ------------------------------- | ---------------------------------------------- |
-   | `ANTHROPIC_API_KEY`                         | the production key              | a separate key, with a lower spending limit    |
-   | `ADMIN_TOKEN`                               | `openssl rand -hex 32`          | another one                                    |
-   | `DATABASE_URL`, `DIRECT_URL`                | the production Supabase project | the preview project                            |
-   | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | the production project          | the preview project                            |
-   | `CRON_SECRET`                               | `openssl rand -hex 32`          | (not needed: cron jobs run on production only) |
-   | `RESEND_API_KEY`, `EMAIL_FROM`              | the production key and sender   | a second key, or `EMAIL_PREVIEW=1`             |
-   | `NEXT_PUBLIC_SUPPORT_EMAIL`                 | the support address             | the same                                       |
+   | Variable                                    | Production                      | Preview                                                           |
+   | ------------------------------------------- | ------------------------------- | ----------------------------------------------------------------- |
+   | `ANTHROPIC_API_KEY`                         | the production key              | a separate key, with a lower spending limit                       |
+   | `ADMIN_TOKEN`                               | `openssl rand -hex 32`          | another one                                                       |
+   | `DATABASE_URL`, `DIRECT_URL`                | the production Supabase project | the preview project                                               |
+   | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | the production project          | the preview project                                               |
+   | `CRON_SECRET`                               | `openssl rand -hex 32`          | (not needed: cron jobs run on production only)                    |
+   | `RESEND_API_KEY`, `EMAIL_FROM`              | the production key and sender   | a second key, or `EMAIL_PREVIEW=1`                                |
+   | `NEXT_PUBLIC_SUPPORT_EMAIL`                 | the support address             | the same                                                          |
+   | `NEXT_PUBLIC_SITE_URL`                      | `https://<domain>`              | (not needed: on a preview the app uses the preview's own address) |
 
-   Optional ones (`ANTHROPIC_MODEL`, the rate limits) as in the table above. `SUPABASE_URL` and `NEXT_PUBLIC_SUPPORT_EMAIL` are also read when building, and Vercel gives a build the same variables, so nothing more is needed. Never set `ALLOW_EMBEDDED_DATABASE`.
+   Optional ones (`ANTHROPIC_MODEL`, the rate limits) as in the table above. `SUPABASE_URL`, `NEXT_PUBLIC_SUPPORT_EMAIL` and `NEXT_PUBLIC_SITE_URL` are also read when building, and Vercel gives a build the same variables, so nothing more is needed. Never set `ALLOW_EMBEDDED_DATABASE`.
 
 6. **Domain:** Settings > Domains: add the domain and set the DNS records Vercel shows. HTTPS certificates are automatic.
 7. **Logs:** the `[ai]` log lines carry meal ids and visitor keys, so the privacy policy's 30 days for server logs must hold: Vercel's own runtime logs are kept for less than that; a log drain added later must be set to 30 days at most.

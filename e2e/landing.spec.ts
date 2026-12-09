@@ -254,3 +254,22 @@ test("the landing footer stands in for the shell's, on phones and desktop", asyn
     await expect(footer.getByRole("link", { name: "How it works" })).toBeVisible();
   }
 });
+
+test("a shared link shows the title, text and image; private pages ask not to be indexed", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  const meta = (key: string) =>
+    page.locator(`meta[property="${key}"], meta[name="${key}"]`).first();
+  // Next fills og:title from the page's own title (the shared block sets none, see layout).
+  await expect(page).toHaveTitle(/Good health starts from your plate/);
+  await expect(meta("og:title")).toHaveAttribute("content", await page.title());
+  await expect(meta("og:description")).toHaveAttribute("content", /photo of a meal/);
+  await expect(meta("twitter:card")).toHaveAttribute("content", "summary_large_image");
+  const image = await meta("og:image").getAttribute("content");
+  const res = await request.get(new URL(image!).pathname);
+  expect(res.headers()["content-type"]).toBe("image/png");
+  await page.goto("/admin/corrections");
+  await expect(meta("robots")).toHaveAttribute("content", /noindex/);
+});

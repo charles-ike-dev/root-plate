@@ -5,6 +5,7 @@ import { describeDatabase } from "@/db/url";
 import { adminKeyProblem } from "./admin";
 import { cronSecretProblem } from "./cron";
 import { EMAIL_REQUIRED, emailProblem } from "@/lib/email";
+import { siteUrl } from "@/lib/seo";
 import { OLD_DAY_FILE, USAGE_KEEP_DAYS } from "./ai-usage";
 import { photoLinkProblem, photoStorageProblem } from "./photo-storage";
 
@@ -100,6 +101,15 @@ export function settingProblems(): string[] {
 export function warnSettings() {
   if (process.env.NODE_ENV !== "production") return;
   for (const problem of settingProblems()) console.error(`[setup] ${problem}`);
+  // Shared links and the sitemap need the site's own address (ROO-118).
+  // A warning, not a health problem: the site works, only its shared links don't. Caught
+  // whether the address is missing or isn't one (siteUrl falls back to localhost).
+  const site = siteUrl();
+  if (site.protocol !== "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(site.hostname)) {
+    console.warn(
+      `[setup] Shared links and the sitemap use ${site.origin}: set NEXT_PUBLIC_SITE_URL to the site's https:// address when building.`,
+    );
+  }
   // Before a feature sends email, its setup is only a warning (EMAIL_REQUIRED).
   const email = emailProblem();
   if (email && !EMAIL_REQUIRED) console.warn(`[setup] ${email}`);
