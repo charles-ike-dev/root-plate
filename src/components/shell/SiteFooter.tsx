@@ -7,12 +7,14 @@ import { LEGAL_LINKS, LEGAL_PAGES_READY } from "@/lib/site";
  * The desktop footer, from Footer/Desktop: the health disclaimer in a bar across the
  * bottom (top border, the 1200px container, small text). Phones and tablets show the
  * disclaimer inside the content instead. The legal pages' links join it once the pages
- * exist (LEGAL_PAGES_READY).
+ * exist (LEGAL_PAGES_READY). The landing page has its own footer (LandingFooter, from the
+ * same parts), so this one is hidden there (globals.css).
  */
 export function SiteFooter() {
   return (
     <footer
       data-section={DISCLAIMER_SECTION}
+      data-site-footer
       // mt-auto: at the bottom of the window on pages shorter than it.
       className="mt-auto scroll-mt-24 border-t border-line bg-bg max-lg:hidden"
     >

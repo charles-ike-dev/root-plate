@@ -236,6 +236,11 @@ html:has([data-landing-nav]) [data-section] {
   scroll-margin-top: 0;
 }
 
+/* The landing page brings its own footer (LandingFooter), with the disclaimer in it. */
+html:has([data-landing-footer]) [data-site-footer] {
+  display: none;
+}
+
 ::selection {
   background: var(--brand-soft);
 }

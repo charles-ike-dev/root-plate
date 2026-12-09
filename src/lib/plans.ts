@@ -101,7 +101,34 @@ function benefits(plan: Plan, guestOnly = false): string[] {
   ];
 }
 
+/** "5 credits every month" (or "1 credit"). */
 const credits = (n: number) => `${n} credit${n === 1 ? "" : "s"} every month`;
+
+/** "your first meal" or "your first 3 meals" (`n` at least 1). */
+const firstMeals = (n: number) => (n === 1 ? "your first meal" : `your first ${n} meals`);
+
+/**
+ * The closing call to action's promise: before accounts there is no limit yet, so it's
+ * free; with them, the guest's free try (if any) from billing.ts.
+ */
+export function freeTryLine(accounts = SIGN_UP_READY): string {
+  const guest = CREDIT_RULES.guestFreeAnalyses;
+  if (!accounts) return "It takes about a minute, and it’s free.";
+  if (guest < 1) return "It takes about a minute.";
+  return `It takes about a minute, and ${firstMeals(guest)} ${guest === 1 ? "is" : "are"} free.`;
+}
+
+/** The FAQ's "Do I need an account?", from the same rules as the cards. */
+export function accountAnswer(accounts = SIGN_UP_READY): string {
+  const monthly = credits(PLANS.free.monthlyCredits);
+  if (!accounts) {
+    return `No. You can analyse a meal without an account today. Free accounts, with ${monthly}, are coming soon.`;
+  }
+  const guest = CREDIT_RULES.guestFreeAnalyses;
+  if (guest < 1) return `Yes. A free account gives you ${monthly}.`;
+  const free = firstMeals(guest);
+  return `Not for ${free}. You can analyse ${guest === 1 ? "one meal" : `${guest} meals`} free without an account, to see how it works. After that, a free account gives you ${monthly}.`;
+}
 
 /**
  * The cards. Until accounts exist (`accounts`, SIGN_UP_READY), Free gives what a guest
