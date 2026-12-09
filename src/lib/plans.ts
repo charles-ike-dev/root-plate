@@ -66,7 +66,7 @@ const history = (plan: Plan) =>
       ];
 
 /** What each plan gives, beyond its credits, from its rules where billing.ts has them. */
-function benefits(plan: Plan): string[] {
+function benefits(plan: Plan, guestOnly = false): string[] {
   if (plan.id === "free") {
     return [
       "Photo and question analysis",
@@ -75,7 +75,8 @@ function benefits(plan: Plan): string[] {
       ...(RESULTS_SHARING_READY ? ["Email and share your results"] : []),
       ...history(plan),
       // Every plan's monthly credits roll over (the terms say so too); Figma had it on Plus.
-      ...rollover(),
+      // A guest has no monthly credits, so nothing rolls over.
+      ...(guestOnly ? [] : rollover()),
     ];
   }
   return [
@@ -93,20 +94,22 @@ const credits = (n: number) => `${n} credit${n === 1 ? "" : "s"} every month`;
  */
 export function planCards(accounts = SIGN_UP_READY): PlanCard[] {
   return [PLANS.free, PLANS.plus].map((plan) => {
-    const guestOnly = plan.id === "free" && !accounts;
     const guest = CREDIT_RULES.guestFreeAnalyses;
+    // Without accounts, and with a free try to offer.
+    const guestOnly = plan.id === "free" && !accounts && guest > 0;
     return {
       id: plan.id,
       name: plan.name,
       // A free plan reads "$0", not "$0.00".
       price: plan.monthlyPrice === null ? wholeAmount.format(0) : formatPrice(plan.monthlyPrice),
-      per: plan.monthlyPrice === null ? "for ever" : "a month",
+      // A guest gets a try, not free use for ever.
+      per: plan.monthlyPrice === null ? (guestOnly ? "to try" : "for ever") : "a month",
       credits: guestOnly
         ? `${guest === 1 ? "Your first meal" : `Your first ${guest} meals`} free, no account needed`
         : credits(plan.monthlyCredits),
       benefits: guestOnly
         ? [
-            ...benefits(plan).filter((b) => !b.startsWith("Unused credits")),
+            ...benefits(plan, true),
             `${credits(plan.monthlyCredits)} with a free account, coming soon`,
           ]
         : benefits(plan),
@@ -134,14 +137,16 @@ export function paymentMethodsText(methods: readonly PaymentMethod[] = PAYMENT_M
  * none). Packs are bought with an account at checkout, so until both exist it says they're
  * coming.
  */
-export function packsNote(ready = BUYING_READY): string {
+export function packsNote(ready = BUYING_READY, accounts = SIGN_UP_READY): string {
   const methods = methodsFor("pack");
   if (!CREDIT_PACKS.length || !methods.length) return "";
   const from = formatPrice(Math.min(...CREDIT_PACKS.map((p) => p.price)));
   const pay = paymentMethodsText(methods);
   if (!ready) {
     const lasting = CREDIT_RULES.packCreditsExpire ? "" : " that never expire";
-    return `Coming with accounts: credit packs from ${from}${lasting}, paid by ${pay}.`;
+    // What's missing: accounts, or (with accounts) only checkout.
+    const when = accounts ? "Coming soon" : "Coming with accounts";
+    return `${when}: credit packs from ${from}${lasting}, paid by ${pay}.`;
   }
   const expiry = CREDIT_RULES.packCreditsExpire ? "" : " and never expire";
   return `Need a few more? Credit packs start at ${from}${expiry}. Pay by ${pay}.`;

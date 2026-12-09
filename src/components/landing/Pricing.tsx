@@ -29,10 +29,11 @@ function PlanButton({ plan }: { plan: PlanCard }) {
       </Button>
     );
   }
-  // Not a disabled button (Tab would skip it, and its reason with it): a plain status.
+  // Not a disabled button (Tab would skip it, and its reason with it): a plain status,
+  // naming what's missing (accounts, or with accounts only checkout).
   return (
     <p className="w-full rounded-xl bg-surface-2 px-5 py-3.5 text-center text-label text-muted">
-      Plus is coming with accounts
+      {SIGN_UP_READY ? "Plus is coming soon" : "Plus is coming with accounts"}
     </p>
   );
 }
@@ -76,7 +77,7 @@ export function Pricing() {
               )}
             </div>
             <p className="flex items-end gap-1.5">
-              <span className="text-h1 text-ink">{plan.price}</span>
+              <span className="text-h1 text-ink">{plan.price}</span>{" "}
               <span className="text-small text-muted">{plan.per}</span>
             </p>
             <p className="flex w-full items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-small-b text-ink">

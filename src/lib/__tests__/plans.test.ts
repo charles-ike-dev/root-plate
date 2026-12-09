@@ -47,6 +47,7 @@ describe("before accounts exist", () => {
   it("Free offers what a guest gets, and says its monthly credits come with an account", () => {
     const free = planCards(false)[0];
     expect(free.credits).toBe("Your first meal free, no account needed");
+    expect(free.per).toBe("to try");
     expect(free.benefits).toContain("5 credits every month with a free account, coming soon");
     expect(free.benefits.join(" ")).not.toMatch(/roll over/);
   });
@@ -60,8 +61,12 @@ describe("the notes", () => {
       `Need a few more? Credit packs start at ${formatPrice(cheapest)} and never expire. Pay by ${pay}.`,
     );
     // Before accounts exist, packs can't be bought yet: the note says they're coming.
-    expect(packsNote(false)).toBe(
+    expect(packsNote(false, false)).toBe(
       `Coming with accounts: credit packs from ${formatPrice(cheapest)} that never expire, paid by ${pay}.`,
+    );
+    // Accounts but no checkout yet: only "soon".
+    expect(packsNote(false, true)).toBe(
+      `Coming soon: credit packs from ${formatPrice(cheapest)} that never expire, paid by ${pay}.`,
     );
     // Today: no PayPal until it's confirmed on the Stripe account.
     expect(paymentMethodsText(methodsFor("pack"))).toBe("card or crypto");
