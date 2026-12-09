@@ -224,3 +224,26 @@ test("the pricing block shows both plans in US dollars, with buttons that go som
   await expect(plus).toContainText("Plus is coming with accounts");
   await expect(free).toContainText("Your first meal free, no account needed");
 });
+
+test("a FAQ question opens and closes with the keyboard, and says which it is", async ({
+  page,
+}) => {
+  await open(page);
+  const item = page.locator("#faq details").first();
+  const question = item.locator("summary");
+  await expect(item).toHaveAttribute("open", "");
+  await question.focus();
+  await page.keyboard.press("Enter");
+  await expect(item).not.toHaveAttribute("open");
+  await page.keyboard.press("Space");
+  await expect(item).toHaveAttribute("open", "");
+});
+
+test("the landing footer stands in for the shell's, at every width", async ({ page }) => {
+  await open(page);
+  const footer = page.getByRole("contentinfo");
+  await expect(footer).toHaveCount(1);
+  await expect(footer).toBeVisible();
+  await expect(footer).toContainText("Estimates for general information only");
+  await expect(footer.getByRole("link", { name: "How it works" })).toBeVisible();
+});

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DISCLAIMER_TEXT } from "@/components/Disclaimer";
 import { ICON_NAMES } from "@/components/icons";
 import { AboutEstimates, ESTIMATES_NOTE } from "@/components/landing/AboutEstimates";
+import { faqItems } from "@/components/landing/Faq";
 import { Features } from "@/components/landing/Features";
 
 /** Each point of the in-app disclaimer, as it says it. */
@@ -44,5 +45,33 @@ describe("the feature cards", () => {
     expect(drawn).toHaveLength(6);
     for (const name of drawn) expect(ICON_NAMES).toContain(name);
     expect(html).not.toContain("<img");
+  });
+});
+
+describe("the FAQ", () => {
+  it("has no placeholder answer (ROO-113: none goes live)", () => {
+    for (const accounts of [false, true]) {
+      for (const { answer } of faqItems(accounts, accounts)) {
+        expect(answer).not.toMatch(/[|]|to confirm|TBC|TODO/i);
+      }
+    }
+  });
+
+  it("says what the app does today: no accounts or My meals before they exist", () => {
+    const now = faqItems(false, false)
+      .map((i) => i.answer)
+      .join(" ");
+    expect(now).toContain("without an account today");
+    expect(now).not.toMatch(/My meals/);
+    const later = faqItems(true, true)
+      .map((i) => i.answer)
+      .join(" ");
+    expect(later).toContain("a free account gives you 5 credits every month");
+    expect(later).toContain("My meals");
+  });
+
+  it("answers the medical question with the disclaimer's points", () => {
+    const medical = faqItems().find((i) => i.question === "Is Rootplate medical advice?")!;
+    expect(medical.answer).toBe(`No. ${ESTIMATES_NOTE}`);
   });
 });
