@@ -67,6 +67,7 @@ describe("the FAQ", () => {
       .map((i) => i.answer)
       .join(" ");
     expect(later).toContain("a free account gives you 5 credits every month");
+    expect(later).toContain("the Free plan’s limit of 10 meals");
     expect(later).toContain("My meals");
   });
 

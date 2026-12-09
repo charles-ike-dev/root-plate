@@ -2,6 +2,7 @@ import { Icon } from "@/components/icons";
 import { ESTIMATES_NOTE } from "@/components/landing/AboutEstimates";
 import { LandingBlock } from "@/components/landing/LandingBlock";
 import { PLANS } from "@/lib/billing";
+import { accountAnswer } from "@/lib/plans";
 import { MEALS_HISTORY_READY, SIGN_UP_READY } from "@/lib/site";
 
 /**
@@ -11,7 +12,6 @@ import { MEALS_HISTORY_READY, SIGN_UP_READY } from "@/lib/site";
  * never kept: GUEST_PHOTO_RETENTION_HOURS), not Figma's placeholder.
  */
 export function faqItems(accounts = SIGN_UP_READY, history = MEALS_HISTORY_READY) {
-  const credits = PLANS.free.monthlyCredits;
   return [
     {
       question: "How accurate are the calories?",
@@ -20,9 +20,7 @@ export function faqItems(accounts = SIGN_UP_READY, history = MEALS_HISTORY_READY
     },
     {
       question: "Do I need an account?",
-      answer: accounts
-        ? `Not for your first meal. You can analyse one meal free without an account, to see how it works. After that, a free account gives you ${credits} credits every month.`
-        : `No. You can analyse a meal without an account today. Free accounts, with ${credits} credits every month, are coming soon.`,
+      answer: accountAnswer(accounts),
     },
     {
       question: "Is Rootplate medical advice?",
@@ -35,7 +33,14 @@ export function faqItems(accounts = SIGN_UP_READY, history = MEALS_HISTORY_READY
         "Your photo is sent to our AI provider so the meal can be analysed.",
         "Without an account we don’t keep it after the analysis: only your browser keeps a copy, until you start another meal.",
         ...(accounts && history
-          ? ["With an account, it is saved with the meal in My meals until you delete it."]
+          ? [
+              // As the privacy policy says: the Free plan's history limit removes old meals too.
+              `With an account, it is saved with the meal in My meals until you delete it${
+                PLANS.free.historyLimit === null
+                  ? ""
+                  : `, or the Free plan’s limit of ${PLANS.free.historyLimit} meals removes it`
+              }.`,
+            ]
           : []),
       ].join(" "),
     },

@@ -12,8 +12,10 @@ const link =
  * shared parts: the wordmark, the legal links (LEGAL_LINKS: Privacy policy, Terms, Refund
  * policy, once the pages exist), the support address (once it is set) and the health
  * disclaimer (DISCLAIMER_TEXT). It stands in for the shell's SiteFooter on this page
- * (globals.css hides that one here), so the disclaimer isn't shown twice, and unlike it
- * shows on phones too, as the mobile frame does. Links stack on phones.
+ * (globals.css hides that one here, through :has(), so a browser without it shows both),
+ * so the disclaimer isn't shown twice, and unlike it shows on phones too, as the mobile
+ * frame does. Links stack on phones. The copyright line is the design's (year and holder
+ * for the owner to confirm with the company details, ROO-113).
  */
 export function LandingFooter() {
   return (
@@ -41,7 +43,8 @@ export function LandingFooter() {
                     </Link>
                   </li>
                 ))}
-              {SUPPORT_EMAIL && (
+              {/* As site.ts says: nothing shows the address before the legal pages ship. */}
+              {LEGAL_PAGES_READY && SUPPORT_EMAIL && (
                 <li>
                   <a href={`mailto:${SUPPORT_EMAIL}`} className={link}>
                     Contact

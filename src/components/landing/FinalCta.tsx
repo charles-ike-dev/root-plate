@@ -1,6 +1,7 @@
 import { Button } from "@/components/Button";
 import { CameraIcon } from "@/components/icons";
 import { START_HREF } from "@/components/landing/sections";
+import { freeTryLine } from "@/lib/plans";
 
 /**
  * "Final call to action" (Figma, ROO-117 · 56.4): a green band with the closing line and
@@ -15,7 +16,7 @@ export function FinalCta() {
           <h2 id="final-cta-title" className="text-h2 lg:text-display">
             Start with your next meal
           </h2>
-          <p className="text-body">It takes about a minute, and your first analysis is free.</p>
+          <p className="text-body">{freeTryLine()}</p>
           <Button href={START_HREF} variant="secondary" icon={<CameraIcon />}>
             Analyse a meal
           </Button>
