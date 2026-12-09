@@ -19,6 +19,16 @@ describe("the site's address", () => {
     expect(siteUrl({}).href).toBe("http://localhost:3000/");
   });
 
+  it("keeps a Vercel preview's links on the preview", () => {
+    const env = {
+      VERCEL_ENV: "preview",
+      VERCEL_URL: "rootplate-git-x.vercel.app",
+      NEXT_PUBLIC_SITE_URL: "https://rootplate.example",
+    };
+    expect(siteUrl(env).href).toBe("https://rootplate-git-x.vercel.app/");
+    expect(siteUrl({ ...env, VERCEL_ENV: "production" }).href).toBe("https://rootplate.example/");
+  });
+
   it("ignores anything that isn't an http(s) address", () => {
     for (const bad of ["rootplate.example", "javascript:alert(1)", "ftp://x.example", " "]) {
       expect(siteUrl({ NEXT_PUBLIC_SITE_URL: bad }).href).toBe("http://localhost:3000/");
@@ -52,6 +62,7 @@ describe("private pages", () => {
   it("send noindex: the admin page, and the landing page until it moves to /", () => {
     expect(NOINDEX).toEqual({ index: false, follow: false });
     expect(adminMetadata.robots).toBe(NOINDEX);
-    expect(welcomeMetadata.robots).toBe(NOINDEX);
+    // The landing page's links are still followed.
+    expect(welcomeMetadata.robots).toEqual({ index: false, follow: true });
   });
 });

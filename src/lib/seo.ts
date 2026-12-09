@@ -4,11 +4,23 @@ import type { Metadata } from "next";
  * Search and sharing (ROO-118 · 56.5).
  *
  * The site's own address, for every absolute URL (metadataBase, the sitemap, robots.txt):
- * NEXT_PUBLIC_SITE_URL (the production domain, decided in ROO-122; read when building),
- * else Vercel's production address, else this machine. Only an http(s) origin is taken.
+ * on a Vercel preview its own address (VERCEL_URL), so a preview's links stay on it; else
+ * NEXT_PUBLIC_SITE_URL (the production domain, decided in ROO-122); else Vercel's
+ * production address; else this machine. Only an http(s) origin is taken.
+ *
+ * The variables are read by name (BUILD_ENV), so Next puts NEXT_PUBLIC_SITE_URL's value
+ * in at build time: the prerendered pages and the startup check see the same address.
  */
-export function siteUrl(env: Record<string, string | undefined> = process.env): URL {
+const BUILD_ENV = {
+  NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+  VERCEL_ENV: process.env.VERCEL_ENV,
+  VERCEL_URL: process.env.VERCEL_URL,
+  VERCEL_PROJECT_PRODUCTION_URL: process.env.VERCEL_PROJECT_PRODUCTION_URL,
+};
+
+export function siteUrl(env: Record<string, string | undefined> = BUILD_ENV): URL {
   for (const candidate of [
+    env.VERCEL_ENV === "preview" && env.VERCEL_URL ? `https://${env.VERCEL_URL.trim()}` : "",
     env.NEXT_PUBLIC_SITE_URL?.trim(),
     env.VERCEL_PROJECT_PRODUCTION_URL && `https://${env.VERCEL_PROJECT_PRODUCTION_URL.trim()}`,
   ]) {

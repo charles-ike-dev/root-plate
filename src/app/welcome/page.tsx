@@ -8,7 +8,6 @@ import { LandingFooter } from "@/components/landing/LandingFooter";
 import { LandingHero } from "@/components/landing/LandingHero";
 import { LandingNav } from "@/components/landing/LandingNav";
 import { Pricing } from "@/components/landing/Pricing";
-import { NOINDEX } from "@/lib/seo";
 import { SITE_TITLE } from "@/lib/site";
 
 /**
@@ -21,7 +20,8 @@ import { SITE_TITLE } from "@/lib/site";
  */
 export const metadata: Metadata = {
   title: { absolute: SITE_TITLE },
-  robots: NOINDEX,
+  // Kept out of results until it moves to /, but its links (to /, the legal pages) are followed.
+  robots: { index: false, follow: true },
 };
 
 export default function WelcomePage() {

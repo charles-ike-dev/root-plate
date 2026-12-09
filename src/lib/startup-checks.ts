@@ -107,7 +107,7 @@ export function warnSettings() {
   const site = siteUrl();
   if (site.protocol !== "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(site.hostname)) {
     console.warn(
-      "[setup] NEXT_PUBLIC_SITE_URL isn't the site's https:// address: shared links and the sitemap point at localhost.",
+      `[setup] Shared links and the sitemap use ${site.origin}: set NEXT_PUBLIC_SITE_URL to the site's https:// address when building.`,
     );
   }
   // Before a feature sends email, its setup is only a warning (EMAIL_REQUIRED).
