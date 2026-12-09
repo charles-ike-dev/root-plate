@@ -35,8 +35,10 @@ export const SIGN_UP_READY = false;
 export const CHECKOUT_READY = false;
 
 /**
- * The footer's links to the legal pages wait for the pages themselves (ROO-112 · 57),
- * which turns this on, so the footer never links to a page that isn't there.
+ * The legal pages (ROO-112 · 57) and every link to them wait for the owner's final texts
+ * (src/content/legal: company details, dates; NEXT_PUBLIC_SUPPORT_EMAIL set in CI and
+ * playwright.config.ts too). Turn this on then: until it is, the pages answer 404, and
+ * once it is a draft fails the build.
  */
 export const LEGAL_PAGES_READY = false;
 

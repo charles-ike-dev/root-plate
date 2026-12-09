@@ -4,23 +4,26 @@ import type { ReactNode } from "react";
 /**
  * The Markdown the legal texts use (src/content/legal), drawn as React elements, so no
  * text can inject HTML (ROO-112 · 57): "## " and "### " headings, "- " (or "* ") and
- * "1. " lists (an item may wrap onto more lines; a blank line between items keeps one
- * list), paragraphs (lines joined), **bold** and [links](https://…, mailto:…, /a-page).
- * A heading or list may follow a paragraph without a blank line. Anything else stays
- * plain text. Each "## " heading starts a section, as in the Figma template.
+ * "1. " lists (an item may wrap onto more lines, or go on after a blank line when
+ * indented; a blank line between items keeps one list; a numbered list keeps its first
+ * number), paragraphs (lines joined), **bold**, *italics*, \* escapes and
+ * [links](https://…, mailto:…, /a-page). A heading, a bullet or a list starting at 1 may
+ * follow a paragraph without a blank line. Anything else stays plain text. Each "## "
+ * heading starts a section, as in the Figma template.
  */
 
 type Block =
   | { kind: "p"; lines: string[] }
   | { kind: "h3"; text: string }
-  | { kind: "ul" | "ol"; items: string[] };
+  | { kind: "ul"; items: string[] }
+  | { kind: "ol"; items: string[]; start: number };
 
 type Section = { heading?: string; blocks: Block[] };
 
 const H2 = /^##\s+(.+)$/;
 const H3 = /^###\s+(.+)$/;
-const BULLET = /^[-*]\s+(.*)$/;
-const NUMBERED = /^\d+[.)]\s+(.*)$/;
+const BULLET = /^[-*]\s+(\S.*)$/;
+const NUMBERED = /^(\d{1,9})[.)]\s+(\S.*)$/;
 
 /** The text as sections of blocks, line by line. */
 export function parseMarkdown(source: string): Section[] {
@@ -36,24 +39,33 @@ export function parseMarkdown(source: string): Section[] {
       if (open?.kind === "p") open = null; // a paragraph ends; a list may go on
       continue;
     }
+    const indented = /^\s/.test(raw);
     const h2 = line.match(H2);
     const h3 = line.match(H3);
-    const item = line.match(BULLET) ?? line.match(NUMBERED);
-    const kind = line.match(BULLET) ? "ul" : "ol";
+    const bullet = line.match(BULLET);
+    const numbered = line.match(NUMBERED);
+    // Inside a paragraph, only a bullet or a list starting at 1 begins a list (as in
+    // CommonMark): a wrapped line such as "2026. From then on" stays in the paragraph.
+    const startsList = bullet || (numbered && (open?.kind !== "p" || numbered[1] === "1"));
     if (h2) {
       sections.push({ heading: h2[1], blocks: [] });
       open = null;
     } else if (h3) {
       blocks().push({ kind: "h3", text: h3[1] });
       open = null;
-    } else if (item) {
-      if (open && open.kind === kind) open.items.push(item[1]);
+    } else if (startsList) {
+      const text = bullet ? bullet[1] : numbered![2];
+      const kind = bullet ? "ul" : "ol";
+      if (open && open.kind === kind) open.items.push(text);
       else {
-        open = { kind, items: [item[1]] };
+        open =
+          kind === "ul"
+            ? { kind, items: [text] }
+            : { kind, items: [text], start: Number(numbered![1]) };
         blocks().push(open);
       }
-    } else if (open && open.kind !== "p" && !blank) {
-      // A wrapped list item: the rest of the item before.
+    } else if (open && open.kind !== "p" && (!blank || indented)) {
+      // A wrapped list item, or (indented after a blank line) more of the same item.
       open.items[open.items.length - 1] += ` ${line}`;
     } else if (open?.kind === "p") {
       open.lines.push(line);
@@ -94,52 +106,68 @@ function renderBlock(block: Block, key: number): ReactNode {
       </p>
     );
   }
-  const List = block.kind;
-  return (
-    <List
+  const items = block.items.map((text, i) => <li key={i}>{inline(text)}</li>);
+  const classes = "flex flex-col gap-1 pl-5 text-body text-muted";
+  return block.kind === "ul" ? (
+    <ul key={key} className={`${classes} list-disc`}>
+      {items}
+    </ul>
+  ) : (
+    <ol
       key={key}
-      className={`flex flex-col gap-1 pl-5 text-body text-muted ${List === "ul" ? "list-disc" : "list-decimal"}`}
+      start={block.start === 1 ? undefined : block.start}
+      className={`${classes} list-decimal`}
     >
-      {block.items.map((text, i) => (
-        <li key={i}>{inline(text)}</li>
-      ))}
-    </List>
+      {items}
+    </ol>
   );
 }
 
-/** A link target the texts may use: a web or mail address, or a page of the site. */
-const SAFE_HREF = /^(https:\/\/|mailto:|\/(?!\/))/i;
+/**
+ * A link target the texts may use: a web or mail address, or a page of the site (a path,
+ * never "//host" or "/\host", which browsers open as another site).
+ */
+const SAFE_HREF = /^(https:\/\/|mailto:|\/(?![/\\]))/i;
 
 const LINK_CLASSES =
   "rounded text-brand-strong underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
-/** **bold** (which may hold links) and [text](href "title") in a line; the rest as text. */
+/**
+ * A line's inline Markdown: \* escapes, **bold** and *italics* (either may hold links),
+ * and [text](href "title"); the rest as text.
+ */
 export function inline(text: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const pattern = /\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+  const pattern =
+    /\\([\\*_[\]()`])|\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|\*([^*\s](?:[^*]*[^*\s])?)\*/g;
   let last = 0;
   for (const m of text.matchAll(pattern)) {
     if (m.index > last) out.push(text.slice(last, m.index));
-    if (m[1] !== undefined) {
+    const [, escaped, bold, label, href, italic] = m;
+    if (escaped !== undefined) {
+      out.push(escaped);
+    } else if (bold !== undefined) {
       out.push(
         <strong key={m.index} className="font-semibold text-ink">
-          {inline(m[1])}
+          {inline(bold)}
         </strong>,
       );
-    } else if (SAFE_HREF.test(m[3])) {
+    } else if (italic !== undefined) {
+      out.push(<em key={m.index}>{inline(italic)}</em>);
+    } else if (SAFE_HREF.test(href)) {
       out.push(
-        m[3].startsWith("/") ? (
-          <Link key={m.index} href={m[3]} className={LINK_CLASSES}>
-            {m[2]}
+        href.startsWith("/") ? (
+          <Link key={m.index} href={href} className={LINK_CLASSES}>
+            {inline(label)}
           </Link>
         ) : (
-          <a key={m.index} href={m[3]} className={LINK_CLASSES}>
-            {m[2]}
+          <a key={m.index} href={href} className={LINK_CLASSES}>
+            {inline(label)}
           </a>
         ),
       );
     } else {
-      out.push(m[2]); // an address the texts may not use: its words only
+      out.push(...inline(label)); // an address the texts may not use: its words only
     }
     last = m.index + m[0].length;
   }

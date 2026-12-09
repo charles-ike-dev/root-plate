@@ -16,7 +16,9 @@ for (const [url, title] of [
     expect(await page.getByRole("main").getByRole("heading", { level: 2 }).count()).toBeGreaterThan(
       3,
     );
-    // Not indexed while they are drafts.
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    // Not indexed while they are drafts (LEGAL_PAGES_READY off: the page is only shown here,
+    // in the browser tests' build); once live, nothing stops them being indexed.
+    const robots = page.locator('meta[name="robots"]');
+    if (await robots.count()) await expect(robots).toHaveAttribute("content", /noindex/);
   });
 }

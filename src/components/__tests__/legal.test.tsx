@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { legalPagesShown } from "@/components/legal/LegalPage";
 import { Markdown } from "@/components/legal/Markdown";
 import { legalText, type LegalPage } from "@/lib/legal";
+import { LEGAL_PAGES_READY } from "@/lib/site";
 
 /* The legal pages (ROO-112): their Markdown, drawn without HTML from the texts. */
 
@@ -60,6 +61,26 @@ describe("the legal texts' Markdown", () => {
     expect(out).toContain(">Email us.</p>");
   });
 
+  it("keeps a numbered list's first number, and an indented line after a blank in its item", () => {
+    const out = html(lines("3. Cancel", "", "   in Account settings.", "", "4. Wait"));
+    expect(out).toMatch(
+      /<ol start="3"[^>]*><li>Cancel in Account settings\.<\/li><li>Wait<\/li><\/ol>/,
+    );
+  });
+
+  it("keeps a wrapped line that starts with a number or dash word in its paragraph", () => {
+    const out = html(lines("The policy changed in", "2026. From then on we keep less."));
+    expect(out).toContain(">The policy changed in 2026. From then on we keep less.</p>");
+    expect(out).not.toContain("<ol");
+  });
+
+  it("draws italics and escapes, and bold in a link's words", () => {
+    const out = html("we *never* sell \\*stars\\* [**our terms**](/terms)");
+    expect(out).toContain("<em>never</em>");
+    expect(out).toContain(" *stars* ");
+    expect(out).toMatch(/<a [^>]*href="\/terms"[^>]*><strong[^>]*>our terms<\/strong><\/a>/);
+  });
+
   it("links inside bold, with a title, and in any letter case", () => {
     const out = html(
       '**Read our [Refund policy](/refunds).** [Site](HTTPS://x.example "Rootplate") [Mail](Mailto:a@x.example)',
@@ -73,13 +94,14 @@ describe("the legal texts' Markdown", () => {
 
   it("links only to web, mail and site addresses, and never lets HTML through", () => {
     const out = html(
-      "[Mail us](mailto:help@x.example), [our terms](/terms), [site](https://x.example), [bad](javascript:alert(1)), [far](//evil.example) <img src=x onerror=alert(1)>",
+      "[Mail us](mailto:help@x.example), [our terms](/terms), [site](https://x.example), [bad](javascript:alert(1)), [far](//evil.example) [back](/\\evil.example) <img src=x onerror=alert(1)>",
     );
     expect(out).toContain('href="mailto:help@x.example"');
     expect(out).toContain('href="/terms"');
     expect(out).toContain('href="https://x.example"');
     expect(out).not.toContain("javascript:");
     expect(out).not.toContain('href="//evil.example"');
+    expect(out).not.toContain('href="/\\evil.example"');
     expect(out).not.toContain("<img");
     expect(out).toContain("&lt;img");
   });
@@ -97,9 +119,8 @@ describe("the legal texts' Markdown", () => {
 
 describe("the legal pages", () => {
   it("stay hidden (404) until the real texts are in, but in the browser tests' build", () => {
-    // LEGAL_PAGES_READY is off until the owner's texts are in.
     vi.stubEnv("E2E_DEV_PAGES", "");
-    expect(legalPagesShown()).toBe(false);
+    expect(legalPagesShown()).toBe(LEGAL_PAGES_READY);
     vi.stubEnv("E2E_DEV_PAGES", "1");
     expect(legalPagesShown()).toBe(true);
     vi.unstubAllEnvs();
