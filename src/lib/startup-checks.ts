@@ -104,7 +104,8 @@ export function warnSettings() {
   // Shared links and the sitemap need the site's own address (ROO-118).
   // A warning, not a health problem: the site works, only its shared links don't. Caught
   // whether the address is missing or isn't one (siteUrl falls back to localhost).
-  if (siteUrl().hostname === "localhost") {
+  const site = siteUrl();
+  if (site.protocol !== "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(site.hostname)) {
     console.warn(
       "[setup] NEXT_PUBLIC_SITE_URL isn't the site's https:// address: shared links and the sitemap point at localhost.",
     );

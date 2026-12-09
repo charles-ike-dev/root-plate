@@ -208,8 +208,9 @@ The app is hosted on Vercel (the owner's choice, ROO-122). `vercel.json` sets th
    | `CRON_SECRET`                               | `openssl rand -hex 32`          | (not needed: cron jobs run on production only) |
    | `RESEND_API_KEY`, `EMAIL_FROM`              | the production key and sender   | a second key, or `EMAIL_PREVIEW=1`             |
    | `NEXT_PUBLIC_SUPPORT_EMAIL`                 | the support address             | the same                                       |
+   | `NEXT_PUBLIC_SITE_URL`                      | `https://<domain>`              | (not needed: previews use their own address)   |
 
-   Optional ones (`ANTHROPIC_MODEL`, the rate limits) as in the table above. `SUPABASE_URL` and `NEXT_PUBLIC_SUPPORT_EMAIL` are also read when building, and Vercel gives a build the same variables, so nothing more is needed. Never set `ALLOW_EMBEDDED_DATABASE`.
+   Optional ones (`ANTHROPIC_MODEL`, the rate limits) as in the table above. `SUPABASE_URL`, `NEXT_PUBLIC_SUPPORT_EMAIL` and `NEXT_PUBLIC_SITE_URL` are also read when building, and Vercel gives a build the same variables, so nothing more is needed. Never set `ALLOW_EMBEDDED_DATABASE`.
 
 6. **Domain:** Settings > Domains: add the domain and set the DNS records Vercel shows. HTTPS certificates are automatic.
 7. **Logs:** the `[ai]` log lines carry meal ids and visitor keys, so the privacy policy's 30 days for server logs must hold: Vercel's own runtime logs are kept for less than that; a log drain added later must be set to 30 days at most.
