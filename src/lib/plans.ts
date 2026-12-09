@@ -36,7 +36,9 @@ export type PlanCard = {
   /** "5 credits every month". */
   credits: string;
   benefits: string[];
-  /** A badge, such as "Most popular". */
+  /** The plan the design leads with (Plus): its card gets the brand border. */
+  featured: boolean;
+  /** "Most popular", once the plan can be bought (a claim the page can't make before). */
   badge?: string;
 };
 
@@ -61,7 +63,10 @@ const history = (plan: Plan) =>
     ? []
     : [
         plan.historyLimit === null
-          ? "Unlimited My meals history"
+          ? // Said against Free's limit, so "Everything in Free" doesn't include it.
+            PLANS.free.historyLimit === null
+            ? "Unlimited My meals history"
+            : `Unlimited My meals history, not just the last ${PLANS.free.historyLimit}`
           : `My meals keeps your last ${plan.historyLimit} meals`,
       ];
 
@@ -132,7 +137,8 @@ export function planCards(accounts = SIGN_UP_READY): PlanCard[] {
           [...benefits(plan, true), ...(guest > 0 ? [comingCredits] : [])]
         : // Plus states the rollover itself while Free is shown as a guest's offer.
           benefits(plan, plan.id === "plus" && !accounts),
-      ...(plan.id === "plus" ? { badge: "Most popular" } : {}),
+      featured: plan.id === "plus",
+      ...(plan.id === "plus" && BUYING_READY ? { badge: "Most popular" } : {}),
     };
   });
 }
@@ -172,9 +178,13 @@ export function packsNote(ready = BUYING_READY, accounts = SIGN_UP_READY): strin
 }
 
 /** The line under the heading: what an analysis costs, and the free try. */
-export function pricingIntro(): string {
+export function pricingIntro(accounts = SIGN_UP_READY): string {
   const n = CREDIT_RULES.perAnalysis;
-  const cost = `Each meal analysis uses ${n} credit${n === 1 ? "" : "s"}.`;
+  const per = `${n} credit${n === 1 ? "" : "s"}`;
+  // Before accounts there are no credits (nor a guest limit) yet: say when they start.
+  if (!accounts)
+    return `Try it free now, with no account. Once accounts open, each meal analysis uses ${per}.`;
+  const cost = `Each meal analysis uses ${per}.`;
   const guest = CREDIT_RULES.guestFreeAnalyses;
   if (guest < 1) return cost;
   const free = guest === 1 ? "your first meal" : `your first ${guest} meals`;

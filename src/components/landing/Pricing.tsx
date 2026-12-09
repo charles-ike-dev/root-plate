@@ -76,7 +76,9 @@ export function Pricing() {
             aria-labelledby={`landing-plan-${plan.id}`}
             className={`flex flex-1 flex-col items-start gap-4 rounded-3xl bg-surface shadow-card ${
               // The featured card's 2px border takes a pixel of its padding, so both line up.
-              plan.badge ? "border-2 border-brand p-[calc(1.5rem-1px)]" : "border border-line p-6"
+              plan.featured
+                ? "border-2 border-brand p-[calc(1.5rem-1px)]"
+                : "border border-line p-6"
             }`}
           >
             <div className="flex w-full items-center gap-2">
@@ -101,7 +103,7 @@ export function Pricing() {
               {plan.benefits.map((line) => (
                 <li key={line} className="flex items-start gap-2 text-small text-ink">
                   {/* A list marker drawn as Figma does (a plain tick), not a status report. */}
-                  <CheckIcon className="size-4 shrink-0 text-good" />
+                  <CheckIcon className="mt-0.5 size-4 shrink-0 text-good" />
                   {line}
                 </li>
               ))}

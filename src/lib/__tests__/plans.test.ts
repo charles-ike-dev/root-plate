@@ -21,9 +21,11 @@ describe("plan cards", () => {
       price: formatPrice(PLANS.plus.monthlyPrice!),
       per: "a month",
       credits: "100 credits every month",
-      badge: "Most popular",
+      featured: true,
     });
     expect(plus.price).toBe("$4.99"); // in US dollars
+    // No "Most popular" before Plus can be bought.
+    expect(plus.badge).toBeUndefined();
   });
 
   it("take Plus's history from its rules, and the rollover (every plan's) from the credit rules", () => {
@@ -81,8 +83,11 @@ describe("the notes", () => {
   });
 
   it("say what an analysis costs and that the first is free", () => {
-    expect(pricingIntro()).toBe(
+    expect(pricingIntro(true)).toBe(
       "Each meal analysis uses 1 credit. Try your first meal free, with no account.",
+    );
+    expect(pricingIntro(false)).toBe(
+      "Try it free now, with no account. Once accounts open, each meal analysis uses 1 credit.",
     );
   });
 });

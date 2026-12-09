@@ -211,7 +211,8 @@ test("the pricing block shows both plans in US dollars, with buttons that go som
     .filter({ has: page.getByRole("heading", { name: "Plus" }) });
   await expect(free).toContainText("$0");
   await expect(plus).toContainText("$4.99");
-  await expect(plus).toContainText("Most popular");
+  // No "Most popular" claim before Plus can be bought.
+  await expect(plus).not.toContainText("Most popular");
   // Until sign-up exists (ROO-66, SIGN_UP_READY): Free starts the guest analysis, Plus isn't offered yet.
   await expect(free.getByRole("link", { name: "Try it free" })).toHaveAttribute("href", "/");
   // A Button with an href is a link: neither role may offer Plus yet.
