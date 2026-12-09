@@ -223,7 +223,8 @@ html:has([data-landing-nav]) {
 [data-landing-section] {
   scroll-margin-top: 3.8125rem;
 }
-html:has([data-landing-nav]) [data-landing-section] {
+html:has([data-landing-nav]) [data-landing-section],
+html:has([data-landing-nav]) [data-section] {
   scroll-margin-top: 0;
 }
 

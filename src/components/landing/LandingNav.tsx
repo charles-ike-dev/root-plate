@@ -22,7 +22,7 @@ export function LandingNav() {
       data-landing-nav
       className="sticky top-0 z-10 h-[var(--landing-bar,3.8125rem)] border-b border-line bg-bg"
     >
-      <div className="mx-auto flex h-full w-full max-w-page items-center justify-between gap-10 px-4 lg:px-8 xl:px-0">
+      <div className="mx-auto flex h-full w-full max-w-page items-center justify-between gap-4 px-4 sm:gap-10 lg:px-8 xl:px-0">
         <SectionLink id="top" className={`flex rounded-lg ${focus}`}>
           {/* 28px at every width: the landing frames, unlike the app's header, keep it. */}
           <Wordmark variant="quiet" className="text-wordmark-lg text-brand" />

@@ -15,7 +15,8 @@ const REASSURANCE = ["First analysis free", "No account needed to try", "Works o
  * 800 by 1328 pixels): 400 by 664 around a 328 by 592 phone, so it sits in a box the phone's size, overhanging
  * by its shadow (36px at the sides, 12 above, 60 below), in percentages, so on a screen
  * narrower than the phone it shrinks with its box. With the box sized by its aspect
- * ratio, nothing moves while it loads. The page clips the shadow's sideways overhang.
+ * ratio, nothing moves while it loads. The page clips the shadow's sideways overhang
+ * (on phones, and its last few pixels from 1024 to 1279px, where the gutter is 32px).
  */
 export function LandingHero() {
   return (

@@ -66,7 +66,8 @@ export function SectionLink({
       className={className}
       data-ready={ready || undefined}
       onNavigate={() =>
-        // After the navigation is committed.
+        // In the next frame: the block scrolls and takes focus as the address changes
+        // (Next commits the new hash in a transition, which may land a moment later).
         requestAnimationFrame(() => {
           const block = document.getElementById(id);
           block?.scrollIntoView({ behavior: scrollBehavior() });
