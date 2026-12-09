@@ -3,7 +3,7 @@ import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { metadata as adminMetadata } from "@/app/admin/corrections/layout";
 import { metadata as welcomeMetadata } from "@/app/welcome/page";
-import { NOINDEX, PRIVATE_PATHS, siteUrl } from "@/lib/seo";
+import { DISALLOWED_PATHS, NOINDEX, siteUrl } from "@/lib/seo";
 import { LEGAL_PAGES_READY } from "@/lib/site";
 
 /* Search and sharing (ROO-118). */
@@ -32,16 +32,18 @@ describe("sitemap.xml", () => {
     expect(urls[0]).toBe("/");
     expect(urls.length).toBe(LEGAL_PAGES_READY ? 4 : 1);
     for (const path of urls) {
-      expect(PRIVATE_PATHS.some((p) => path.startsWith(p))).toBe(false);
+      for (const p of ["/admin", "/api", "/account", "/billing", "/meals", "/s/", "/welcome"]) {
+        expect(path.startsWith(p)).toBe(false);
+      }
     }
   });
 });
 
 describe("robots.txt", () => {
-  it("keeps crawlers out of the private paths and points at the sitemap", () => {
+  it("keeps crawlers out of the API only, so they can read private pages' noindex", () => {
     const { rules, sitemap: map } = robots();
-    expect(rules).toMatchObject({ userAgent: "*", allow: "/", disallow: PRIVATE_PATHS });
-    for (const p of ["/admin", "/account", "/s/", "/api/"]) expect(PRIVATE_PATHS).toContain(p);
+    expect(rules).toMatchObject({ userAgent: "*", allow: "/", disallow: ["/api/"] });
+    expect(DISALLOWED_PATHS).toEqual(["/api/"]);
     expect(map).toBe(new URL("/sitemap.xml", siteUrl()).href);
   });
 });

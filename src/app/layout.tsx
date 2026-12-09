@@ -25,15 +25,11 @@ export const metadata: Metadata = {
   applicationName: "Rootplate",
   description: DESCRIPTION,
   // How a shared link looks (ROO-118): the image is app/opengraph-image.tsx, which X uses too.
-  openGraph: {
-    type: "website",
-    siteName: "Rootplate",
-    locale: "en_GB",
-    title: SITE_TITLE,
-    description: DESCRIPTION,
-    url: "/",
-  },
-  twitter: { card: "summary_large_image", title: SITE_TITLE, description: DESCRIPTION },
+  // No title or url here: every page inherits this block, and a fixed one would label
+  // every shared page as the home page. Without them, sites read the page's own <title>
+  // and address; a page that is shared on purpose (results, /s/) sets its own.
+  openGraph: { type: "website", siteName: "Rootplate", locale: "en_GB", description: DESCRIPTION },
+  twitter: { card: "summary_large_image", description: DESCRIPTION },
 };
 
 export const viewport: Viewport = {

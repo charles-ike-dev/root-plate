@@ -262,7 +262,9 @@ test("a shared link shows the title, text and image; private pages ask not to be
   await page.goto("/");
   const meta = (key: string) =>
     page.locator(`meta[property="${key}"], meta[name="${key}"]`).first();
-  await expect(meta("og:title")).toHaveAttribute("content", /Good health starts from your plate/);
+  // The title is the page's own <title> (the shared Open Graph block has none, see layout).
+  await expect(page).toHaveTitle(/Good health starts from your plate/);
+  await expect(meta("og:title")).toHaveCount(0);
   await expect(meta("og:description")).toHaveAttribute("content", /photo of a meal/);
   await expect(meta("twitter:card")).toHaveAttribute("content", "summary_large_image");
   const image = await meta("og:image").getAttribute("content");

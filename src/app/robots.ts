@@ -1,14 +1,14 @@
 import type { MetadataRoute } from "next";
-import { PRIVATE_PATHS, siteUrl } from "@/lib/seo";
+import { DISALLOWED_PATHS, siteUrl } from "@/lib/seo";
 
 /**
- * /robots.txt (ROO-118): crawl the public site, leave the private paths alone, and find
- * the sitemap. Private pages also send noindex themselves (NOINDEX in lib/seo.ts), which
- * is what keeps them out of results if a link to one is found elsewhere.
+ * /robots.txt (ROO-118): crawl the site but the API, and find the sitemap. Private pages
+ * keep themselves out of results with noindex (NOINDEX in lib/seo.ts), which crawlers
+ * can only read on a page they may fetch, so they aren't blocked here.
  */
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: { userAgent: "*", allow: "/", disallow: PRIVATE_PATHS },
+    rules: { userAgent: "*", allow: "/", disallow: DISALLOWED_PATHS },
     sitemap: new URL("/sitemap.xml", siteUrl()).href,
   };
 }

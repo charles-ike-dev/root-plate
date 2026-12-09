@@ -5,6 +5,7 @@ import { describeDatabase } from "@/db/url";
 import { adminKeyProblem } from "./admin";
 import { cronSecretProblem } from "./cron";
 import { EMAIL_REQUIRED, emailProblem } from "@/lib/email";
+import { siteUrl } from "@/lib/seo";
 import { OLD_DAY_FILE, USAGE_KEEP_DAYS } from "./ai-usage";
 import { photoLinkProblem, photoStorageProblem } from "./photo-storage";
 
@@ -101,9 +102,11 @@ export function warnSettings() {
   if (process.env.NODE_ENV !== "production") return;
   for (const problem of settingProblems()) console.error(`[setup] ${problem}`);
   // Shared links and the sitemap need the site's own address (ROO-118).
-  if (!process.env.NEXT_PUBLIC_SITE_URL && !process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+  // A warning, not a health problem: the site works, only its shared links don't. Caught
+  // whether the address is missing or isn't one (siteUrl falls back to localhost).
+  if (siteUrl().hostname === "localhost") {
     console.warn(
-      "[setup] NEXT_PUBLIC_SITE_URL is not set: shared links and the sitemap point at localhost.",
+      "[setup] NEXT_PUBLIC_SITE_URL isn't the site's https:// address: shared links and the sitemap point at localhost.",
     );
   }
   // Before a feature sends email, its setup is only a warning (EMAIL_REQUIRED).

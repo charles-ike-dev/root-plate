@@ -22,7 +22,9 @@ const MUTED = "#5f6863";
 const font = (weight: string) =>
   readFile(join(process.cwd(), "src/assets/og-fonts", `PlusJakartaSans-${weight}.ttf`));
 
-// Read when the module loads, as the docs do: the image then stays static (built once).
+// Read when the module loads, as the docs do: the image then stays static (built once,
+// where src/ is at hand). Were it ever drawn per request on a host, the fonts would have
+// to be traced into the function (e.g. read through new URL(..., import.meta.url)).
 const [regular, extraBold] = await Promise.all([font("Regular"), font("ExtraBold")]);
 
 export default function OpengraphImage() {

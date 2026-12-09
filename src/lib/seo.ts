@@ -27,8 +27,13 @@ export function siteUrl(env: Record<string, string | undefined> = process.env): 
  * For every page that mustn't appear in search results: the admin pages, and once they
  * exist account, billing, My meals and shared results (`/s/[token]`). Set it in the
  * page's or layout's metadata: `export const metadata = { robots: NOINDEX }`.
+ *
+ * This, not robots.txt, is what keeps them out: a crawler must be able to fetch a page to
+ * read its noindex (one blocked by robots.txt can still be listed from a link elsewhere),
+ * and link previews (X's, Facebook's) obey robots.txt too, so a blocked shared result
+ * would show no preview.
  */
 export const NOINDEX: Metadata["robots"] = { index: false, follow: false };
 
-/** Paths robots.txt asks crawlers to leave alone (private, or not pages at all). */
-export const PRIVATE_PATHS = ["/admin", "/api/", "/account", "/billing", "/meals", "/s/"];
+/** What robots.txt keeps crawlers out of: what isn't pages at all (the API). */
+export const DISALLOWED_PATHS = ["/api/"];
