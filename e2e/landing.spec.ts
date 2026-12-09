@@ -159,3 +159,15 @@ test("the hero image keeps its place while it loads", async ({ page }) => {
   await expect(image).not.toHaveJSProperty("naturalWidth", 0); // loaded, not broken
   expect(await box.boundingBox()).toEqual(before);
 });
+
+test("the feature cards stack in one column on phones, three to a row on desktop", async ({
+  page,
+}, info) => {
+  await open(page);
+  const cards = page.locator("#features li");
+  await expect(cards).toHaveCount(6);
+  const lefts = new Set(
+    await cards.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().x))),
+  );
+  expect(lefts.size).toBe(info.project.name === "desktop" ? 3 : 1);
+});

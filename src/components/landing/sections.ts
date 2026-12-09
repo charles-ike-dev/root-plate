@@ -2,7 +2,7 @@
  * The landing page's blocks that the navigation links to (Figma "Desktop / Landing
  * page", ROO-110 · 56), in page order. Each block is a `<section id={id}>`. Not
  * "about-the-estimates": that id is the in-content disclaimer's (components/Disclaimer),
- * which the estimates block shows on phones.
+ * which the app's header links to.
  */
 export const LANDING_SECTIONS = [
   { id: "how-it-works", label: "How it works" },
