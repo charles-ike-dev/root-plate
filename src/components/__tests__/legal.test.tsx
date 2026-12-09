@@ -1,11 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { legalPagesShown } from "@/components/legal/LegalPage";
 import { Markdown } from "@/components/legal/Markdown";
 import { legalText, type LegalPage } from "@/lib/legal";
 import { LEGAL_PAGES_READY } from "@/lib/site";
 
 /* The legal pages (ROO-112): their Markdown, drawn without HTML from the texts. */
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const html = (source: string) => renderToStaticMarkup(<Markdown source={source} />);
 const lines = (...l: string[]) => l.join("\n");
@@ -68,6 +72,14 @@ describe("the legal texts' Markdown", () => {
     );
   });
 
+  it("keeps a wrapped line that starts with a year in its bullet", () => {
+    const out = html(lines("- Prices change from 1 May", "2027. After that, renewals cost more."));
+    expect(out).toMatch(
+      /<li>Prices change from 1 May 2027\. After that, renewals cost more\.<\/li>/,
+    );
+    expect(out).not.toContain("<ol");
+  });
+
   it("keeps a wrapped line that starts with a number or dash word in its paragraph", () => {
     const out = html(lines("The policy changed in", "2026. From then on we keep less."));
     expect(out).toContain(">The policy changed in 2026. From then on we keep less.</p>");
@@ -123,6 +135,5 @@ describe("the legal pages", () => {
     expect(legalPagesShown()).toBe(LEGAL_PAGES_READY);
     vi.stubEnv("E2E_DEV_PAGES", "1");
     expect(legalPagesShown()).toBe(true);
-    vi.unstubAllEnvs();
   });
 });

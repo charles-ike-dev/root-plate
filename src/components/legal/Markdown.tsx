@@ -1,5 +1,6 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import { SAFE_HREF } from "@/lib/legal";
 
 /**
  * The Markdown the legal texts use (src/content/legal), drawn as React elements, so no
@@ -8,8 +9,9 @@ import type { ReactNode } from "react";
  * indented; a blank line between items keeps one list; a numbered list keeps its first
  * number), paragraphs (lines joined), **bold**, *italics*, \* escapes and
  * [links](https://…, mailto:…, /a-page). A heading, a bullet or a list starting at 1 may
- * follow a paragraph without a blank line. Anything else stays plain text. Each "## "
- * heading starts a section, as in the Figma template.
+ * follow a paragraph without a blank line. Anything else stays plain text: no nested
+ * lists, "# " or "#### " headings, "+ " bullets, rules (---) or underlined headings.
+ * Each "## " heading starts a section, as in the Figma template.
  */
 
 type Block =
@@ -44,9 +46,16 @@ export function parseMarkdown(source: string): Section[] {
     const h3 = line.match(H3);
     const bullet = line.match(BULLET);
     const numbered = line.match(NUMBERED);
-    // Inside a paragraph, only a bullet or a list starting at 1 begins a list (as in
-    // CommonMark): a wrapped line such as "2026. From then on" stays in the paragraph.
-    const startsList = bullet || (numbered && (open?.kind !== "p" || numbered[1] === "1"));
+    // A numbered line is the next item of a numbered list, or starts one where nothing is
+    // open; after a paragraph (or a bullet list, past a blank line) only from 1, as in
+    // CommonMark. Otherwise it is wrapped text: "2026. From then on" in a paragraph or a
+    // bullet stays there.
+    const numberedItem =
+      numbered &&
+      (!open ||
+        open.kind === "ol" ||
+        (numbered[1] === "1" && (open.kind === "p" || (open.kind === "ul" && blank))));
+    const startsList = bullet || numberedItem;
     if (h2) {
       sections.push({ heading: h2[1], blocks: [] });
       open = null;
@@ -123,12 +132,6 @@ function renderBlock(block: Block, key: number): ReactNode {
   );
 }
 
-/**
- * A link target the texts may use: a web or mail address, or a page of the site (a path,
- * never "//host" or "/\host", which browsers open as another site).
- */
-const SAFE_HREF = /^(https:\/\/|mailto:|\/(?![/\\]))/i;
-
 const LINK_CLASSES =
   "rounded text-brand-strong underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
@@ -167,7 +170,8 @@ export function inline(text: string): ReactNode[] {
         ),
       );
     } else {
-      out.push(...inline(label)); // an address the texts may not use: its words only
+      // An address the texts may not use (the build refuses it once live): its words only.
+      out.push(<Fragment key={m.index}>{inline(label)}</Fragment>);
     }
     last = m.index + m[0].length;
   }

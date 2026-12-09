@@ -15,10 +15,18 @@ import { LEGAL_PAGES_READY } from "@/lib/site";
  */
 export const legalPagesShown = () => LEGAL_PAGES_READY || process.env.E2E_DEV_PAGES === "1";
 
-/** A page's metadata: its title, and noindex while it isn't live. */
+/** What each page is, for search results and shared links. */
+const DESCRIPTIONS: Record<Page, string> = {
+  privacy: "What Rootplate collects, how your meal photos are used, and your rights.",
+  terms: "The terms for using Rootplate, its estimates, accounts and payments.",
+  refunds: "How to cancel Plus and when you can get your money back.",
+};
+
+/** A page's metadata: its title and description, and noindex while it isn't live. */
 export function legalMetadata(page: Page): Metadata {
   return {
     title: legalText(page).title,
+    description: DESCRIPTIONS[page],
     ...(LEGAL_PAGES_READY ? {} : { robots: NOINDEX }),
   };
 }

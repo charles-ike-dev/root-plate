@@ -79,7 +79,10 @@ export const SUPPORT_EMAIL = supportEmail(process.env.NEXT_PUBLIC_SUPPORT_EMAIL)
 /** The address, trimmed, if it looks like one; otherwise "" (not set). */
 function supportEmail(value: string | undefined) {
   const address = value?.trim() ?? "";
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ? address : "";
+  // Strict: it is shown in the legal texts' Markdown and in mailto: links as it is.
+  return /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(address)
+    ? address
+    : "";
 }
 
 /** The landing footer's last line (the design's): year and holder for the owner to confirm with the company details (ROO-113), and to update each year. */

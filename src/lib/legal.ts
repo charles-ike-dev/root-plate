@@ -18,9 +18,18 @@ export type LegalText = { title: string; lastUpdated: string; body: string };
 
 /** Values the app fills in, so the texts always match the code. */
 const FILLED = new Map([
+  // A plain address (site.ts only takes letters, digits and . _ % + -), so it reads the same
+  // as Markdown, in text and in a mailto: link.
   ["SUPPORT_EMAIL", SUPPORT_EMAIL],
   ["SHARE_LINK_DAYS", String(SHARE_LINK_DAYS)],
 ]);
+
+/**
+ * A link target the texts may use (components/legal/Markdown links nothing else): a web
+ * or mail address, or a page of the site (a path, never "//host" or "/\\host", which
+ * browsers open as another site).
+ */
+export const SAFE_HREF = /^(https:\/\/|mailto:|\/(?![/\\]))/i;
 
 /** Reads one legal text, ready to show. A draft throws once the pages are live. */
 export function legalText(page: LegalPage): LegalText {
@@ -77,6 +86,12 @@ export function draftReasons({ lastUpdated, body }: LegalText): string[] {
   if (body.includes("<!--")) reasons.push("an editor's note has no closing -->");
   const brackets = new Set(withoutMarkdownBrackets(body).match(/\[[^\]]*\]/g));
   if (brackets.size) reasons.push(`placeholder text: ${[...brackets].join(", ")}`);
+  // A link the page would show as words only (http:, #anchor, tel:, a relative address).
+  const targets = [...body.matchAll(/\]\(([^)\s]+)/g)].map((m) => m[1]);
+  const unsafe = targets.filter((t) => !SAFE_HREF.test(t) && !/^mailto:\{\{/.test(t));
+  if (unsafe.length) {
+    reasons.push(`links the pages can't use (https:, mailto: or /a-page): ${unsafe.join(", ")}`);
+  }
   return reasons;
 }
 
