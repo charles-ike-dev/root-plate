@@ -72,6 +72,12 @@ for (const scheme of ["light", "dark"] as const) {
       await check(page, "review", scheme);
     });
 
+    test("the landing page", async ({ page }) => {
+      await page.goto("/welcome");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await check(page, "landing", scheme);
+    });
+
     test.describe("on a first visit", () => {
       // Nothing dismissed, so the cookie notice shows too.
       test.use({ storageState: { cookies: [], origins: [] } });

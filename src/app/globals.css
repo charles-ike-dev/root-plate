@@ -202,6 +202,32 @@ body {
   color: var(--ink);
 }
 
+/*
+ * The landing page's sticky bar (components/landing/LandingNav.tsx): one height, which
+ * the bar takes and the page scrolls clear of, for section links and for keyboard focus
+ * alike (WCAG 2.4.11: a focused control is never hidden under it).
+ */
+/* In rem (61px and 73px at the default size), as the bar's buttons are: with a larger
+   default font size the bar grows with them, rather than its contents spilling out. */
+html:has([data-landing-nav]) {
+  --landing-bar: 3.8125rem;
+  scroll-padding-top: var(--landing-bar);
+}
+@media (width >= 64rem) {
+  html:has([data-landing-nav]) {
+    --landing-bar: 4.5625rem;
+  }
+}
+/* Without :has(), the blocks at least land below the bar (at its least); with it, the
+   page's scroll padding does that instead (the two would add up). */
+[data-landing-section] {
+  scroll-margin-top: 3.8125rem;
+}
+html:has([data-landing-nav]) [data-landing-section],
+html:has([data-landing-nav]) [data-section] {
+  scroll-margin-top: 0;
+}
+
 ::selection {
   background: var(--brand-soft);
 }

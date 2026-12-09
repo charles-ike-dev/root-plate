@@ -1,0 +1,161 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/** Opens the landing page and waits until it has hydrated (its links are client links). */
+async function open(page: Page) {
+  await page.goto("/welcome");
+  await page.waitForSelector("header a[data-ready]");
+}
+
+/* The landing page's navigation and hero (ROO-114 · 56.1), at /welcome for now. */
+
+// Scrolling jumps rather than glides, so positions can be measured at once.
+test.use({ reducedMotion: "reduce" });
+
+const SECTIONS = [
+  ["How it works", "how-it-works"],
+  ["Features", "features"],
+  ["Pricing", "pricing"],
+  ["About the estimates", "estimates"],
+  ["FAQ", "faq"],
+] as const;
+
+test("the headline is the page's only h1", async ({ page }) => {
+  await open(page);
+  await expect(page.locator("h1")).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Good health starts from your plate.",
+  );
+});
+
+test("each section link scrolls to its block, clear of the sticky navigation", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "The section links show on desktop only.");
+  await open(page);
+  // Room below the last block, so every block can reach the top.
+  await page.addStyleTag({ content: "main { padding-bottom: 100vh }" });
+  const nav = page.getByRole("navigation", { name: "Sections" });
+  const bar = (await page.locator("header").boundingBox())!;
+  for (const [label, id] of SECTIONS) {
+    await nav.getByRole("link", { name: label }).click();
+    await expect(page).toHaveURL(new RegExp(`#${id}$`));
+    const heading = page.locator(`#${id} h2`);
+    await expect(heading).toBeInViewport();
+    // Its top just below the bar (the page's scroll padding is the bar's height).
+    const box = (await page.locator(`#${id}`).boundingBox())!;
+    expect(Math.abs(box.y - bar.height), label).toBeLessThan(2);
+  }
+});
+
+test("a control reached with the keyboard is never under the sticky bar", async ({ page }) => {
+  await open(page);
+  await page.addStyleTag({ content: "main { padding-bottom: 100vh }" });
+  const before = page.getByRole("link", { name: "Analyse a meal" });
+  const button = page.getByRole("link", { name: "See how it works" });
+  // Focus just before it, then the page scrolled so it sits just under the bar (on screen,
+  // covered), then Tab: the browser must scroll it clear of the bar.
+  await before.evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+  const top = await button.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  await page.evaluate((y) => window.scrollTo(0, y - 10), top);
+  await page.keyboard.press("Tab");
+  await expect(button).toBeFocused();
+  const bar = (await page.locator("header").boundingBox())!;
+  const box = (await button.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+});
+
+test("'See how it works' scrolls to How it works and takes focus there", async ({ page }) => {
+  await open(page);
+  await page.getByRole("link", { name: "See how it works" }).click();
+  await expect(page).toHaveURL(/#how-it-works$/);
+  await expect(page.locator("#how-it-works h2")).toBeInViewport();
+  await expect(page.locator("#how-it-works")).toBeFocused();
+});
+
+test("a section link clicked again scrolls again; a new-tab click leaves focus alone", async ({
+  page,
+}) => {
+  await open(page);
+  const link = page.getByRole("link", { name: "See how it works" });
+  await link.click();
+  await expect(page.locator("#how-it-works h2")).toBeInViewport();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await link.click();
+  await expect(page.locator("#how-it-works h2")).toBeInViewport();
+  await expect(page.locator("#how-it-works")).toBeFocused();
+  // The wordmark goes back to the top.
+  await page.getByRole("banner").getByRole("link").first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
+  // A click that opens a new tab doesn't move focus here.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await link.focus();
+  const [opened] = await Promise.all([
+    page.context().waitForEvent("page"),
+    link.click({ modifiers: ["ControlOrMeta"] }),
+  ]);
+  await opened.close();
+  await expect(link).toBeFocused();
+});
+
+test("a block reached from the keyboard shows a focus ring", async ({ page }) => {
+  await open(page);
+  await page.getByRole("link", { name: "See how it works" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#how-it-works")).toBeFocused();
+  await expect(page.locator("#how-it-works")).toHaveCSS("outline-style", "solid");
+});
+
+test("Back from the analysis onto a section shows the landing page again", async ({ page }) => {
+  await open(page);
+  await page.getByRole("link", { name: "See how it works" }).click();
+  await expect(page).toHaveURL(/#how-it-works$/);
+  await page.getByRole("link", { name: "Try it free" }).click();
+  await page.waitForSelector("main[data-ready]");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/welcome#how-it-works$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Good health starts from your plate.",
+  );
+  // Where the reader was: the block in the address.
+  await expect(page.locator("#how-it-works h2")).toBeInViewport();
+});
+
+test("'Analyse a meal' and 'Try it free' start the guest analysis; no 'Sign in' yet", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(page.getByRole("link", { name: "Try it free" })).toHaveAttribute("href", "/");
+  // The sign-in page doesn't exist yet (SIGN_IN_READY, ROO-67).
+  await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Analyse a meal" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.waitForSelector("main[data-ready]");
+  await expect(
+    page.getByRole("button", { name: /No photo\? Answer a few questions/ }),
+  ).toBeVisible();
+});
+
+test("the hero image keeps its place while it loads", async ({ page }) => {
+  // Hold the image back, so its box is measured before it arrives.
+  let release = () => {};
+  const held = new Promise<void>((go) => (release = go));
+  await page.route("**/_next/image**", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/welcome", { waitUntil: "domcontentloaded" });
+  const image = page.getByRole("img", { name: /Rootplate on a phone/ });
+  const box = page.locator("main img").first().locator("..");
+  // Measured once the page's styles and font apply (they size and place the box), the
+  // image still held.
+  await expect(box).toHaveCSS("aspect-ratio", "328 / 592");
+  await page.evaluate(() => document.fonts.ready);
+  const before = (await box.boundingBox())!;
+  const width = Math.min(328, page.viewportSize()!.width - 32);
+  expect(Math.round(before.width)).toBe(width);
+  expect(Math.round(before.height)).toBe(Math.round((width * 592) / 328));
+  release();
+  await expect(image).toHaveJSProperty("complete", true);
+  await expect(image).not.toHaveJSProperty("naturalWidth", 0); // loaded, not broken
+  expect(await box.boundingBox()).toEqual(before);
+});

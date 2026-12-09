@@ -22,7 +22,7 @@ async function watchViolations(page: Page) {
 }
 
 test("every page and API answer carries the security headers", async ({ request }) => {
-  for (const url of ["/", "/analyse/questions", "/admin/corrections"]) {
+  for (const url of ["/", "/analyse/questions", "/admin/corrections", "/welcome"]) {
     const headers = (await request.get(url)).headers();
     expect(headers["content-security-policy"], url).toContain("frame-ancestors 'none'");
     expect(headers["content-security-policy"], url).toContain("object-src 'none'");
@@ -40,7 +40,7 @@ test("every page and API answer carries the security headers", async ({ request 
   expect(api.headers()["content-security-policy"]).toBeTruthy();
 });
 
-test("both journeys, the admin page and the components run with no policy errors", async ({
+test("both journeys, the admin page, the components and the landing page run with no policy errors", async ({
   page,
 }) => {
   const violations = await watchViolations(page);
@@ -66,6 +66,12 @@ test("both journeys, the admin page and the components run with no policy errors
 
   await page.goto("/dev-components");
   await expect(page.getByRole("main")).toBeVisible();
+
+  // The landing page, its hero image included.
+  await page.goto("/welcome");
+  const hero = page.getByRole("img", { name: /Rootplate on a phone/ });
+  await expect(hero).toHaveJSProperty("complete", true);
+  await expect(hero).not.toHaveJSProperty("naturalWidth", 0); // loaded, not broken
 
   expect(violations).toEqual([]);
 });
