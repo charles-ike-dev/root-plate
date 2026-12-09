@@ -1,5 +1,6 @@
 import {
   CREDIT_PACKS,
+  CURRENCY,
   CREDIT_RULES,
   PAYMENT_METHODS,
   PLANS,
@@ -9,7 +10,7 @@ import {
   type Plan,
   type PlanId,
 } from "./billing";
-import { RESULTS_SHARING_READY, WEEKLY_SUMMARY_READY } from "./site";
+import { MEALS_HISTORY_READY, RESULTS_SHARING_READY, WEEKLY_SUMMARY_READY } from "./site";
 
 /**
  * The plans as people read them (ROO-116 · 56.3): name, price, credits and benefits, built
@@ -29,6 +30,13 @@ export type PlanCard = {
   /** A badge, such as "Most popular". */
   badge?: string;
 };
+
+/** A whole amount in the billing currency, without cents: "$0". */
+const wholeAmount = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: CURRENCY,
+  minimumFractionDigits: 0,
+});
 
 const months = (n: number) => (n === 1 ? "one month" : `${n} months`);
 
@@ -52,9 +60,12 @@ function benefits(plan: Plan): string[] {
   }
   return [
     "Everything in Free",
-    plan.historyLimit === null
-      ? "Unlimited My meals history"
-      : `My meals keeps your last ${plan.historyLimit} meals`,
+    // Once My meals exists.
+    ...(!MEALS_HISTORY_READY
+      ? []
+      : plan.historyLimit === null
+        ? ["Unlimited My meals history"]
+        : [`My meals keeps your last ${plan.historyLimit} meals`]),
     ...(WEEKLY_SUMMARY_READY ? ["Weekly summary of what you eat"] : []),
   ];
 }
@@ -64,9 +75,9 @@ export function planCards(): PlanCard[] {
     id: plan.id,
     name: plan.name,
     // A free plan reads "$0", not "$0.00".
-    price: plan.monthlyPrice === null ? "$0" : formatPrice(plan.monthlyPrice),
+    price: plan.monthlyPrice === null ? wholeAmount.format(0) : formatPrice(plan.monthlyPrice),
     per: plan.monthlyPrice === null ? "for ever" : "a month",
-    credits: `${plan.monthlyCredits} credits every month`,
+    credits: `${plan.monthlyCredits} credit${plan.monthlyCredits === 1 ? "" : "s"} every month`,
     benefits: benefits(plan),
     ...(plan.id === "plus" ? { badge: "Most popular" } : {}),
   }));

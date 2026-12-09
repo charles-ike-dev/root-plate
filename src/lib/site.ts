@@ -19,6 +19,15 @@ export const RESULTS_SHARING_READY = false;
 /** Plus's weekly summary waits for its own ticket, which turns this on. */
 export const WEEKLY_SUMMARY_READY = false;
 
+/** My meals (saved history, ROO-58 · 39) waits for its ticket, which turns this on. */
+export const MEALS_HISTORY_READY = false;
+
+/**
+ * Links to Create account wait for the sign-up page (ROO-66 · 33), which turns this on,
+ * apart from SIGN_IN_READY, so neither page is linked before it exists.
+ */
+export const SIGN_UP_READY = false;
+
 /**
  * The footer's links to the legal pages wait for the pages themselves (ROO-112 · 57),
  * which turns this on, so the footer never links to a page that isn't there.

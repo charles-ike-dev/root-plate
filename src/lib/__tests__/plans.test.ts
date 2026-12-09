@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { CREDIT_PACKS, CREDIT_RULES, PLANS, formatPrice } from "@/lib/billing";
+import { CREDIT_PACKS, CREDIT_RULES, PLANS, formatPrice, methodsFor } from "@/lib/billing";
 import { packsNote, paymentMethodsText, planCards, pricingIntro } from "@/lib/plans";
-import { RESULTS_SHARING_READY, WEEKLY_SUMMARY_READY } from "@/lib/site";
+import { MEALS_HISTORY_READY, RESULTS_SHARING_READY, WEEKLY_SUMMARY_READY } from "@/lib/site";
 
 /* The plans as people read them (ROO-116): every number comes from billing.ts. */
 
@@ -29,7 +29,7 @@ describe("plan cards", () => {
   it("take Plus's history from its rules, and the rollover (every plan's) from the credit rules", () => {
     const [free, plus] = planCards();
     expect(PLANS.plus.historyLimit).toBe(null);
-    expect(plus.benefits).toContain("Unlimited My meals history");
+    expect(plus.benefits.includes("Unlimited My meals history")).toBe(MEALS_HISTORY_READY);
     expect(CREDIT_RULES.planCreditRolloverMonths).toBe(1);
     // On Free, which Plus's "Everything in Free" carries over.
     expect(free.benefits).toContain("Unused credits roll over for one month");
@@ -47,8 +47,10 @@ describe("the notes", () => {
   it("name the cheapest pack, and only the ways to pay checkout offers", () => {
     const cheapest = Math.min(...CREDIT_PACKS.map((p) => p.price));
     expect(packsNote()).toBe(
-      `Need a few more? Credit packs start at ${formatPrice(cheapest)} and never expire. Pay by card or crypto.`,
+      `Need a few more? Credit packs start at ${formatPrice(cheapest)} and never expire. Pay by ${paymentMethodsText(methodsFor("pack"))}.`,
     );
+    // Today: no PayPal until it's confirmed on the Stripe account.
+    expect(paymentMethodsText(methodsFor("pack"))).toBe("card or crypto");
     expect(paymentMethodsText(["card", "paypal", "crypto"])).toBe("card, PayPal or crypto");
     expect(paymentMethodsText(["card"])).toBe("card");
   });

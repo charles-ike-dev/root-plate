@@ -3,16 +3,16 @@ import { CheckIcon, Icon } from "@/components/icons";
 import { LandingBlock } from "@/components/landing/LandingBlock";
 import { START_HREF } from "@/components/landing/sections";
 import { packsNote, planCards, pricingIntro, type PlanCard } from "@/lib/plans";
-import { SIGN_IN_READY } from "@/lib/site";
+import { SIGN_UP_READY } from "@/lib/site";
 
 /**
- * Each plan's button. Free creates an account, or until sign-up exists (ROO-67) starts
+ * Each plan's button. Free creates an account, or until sign-up exists (ROO-66) starts
  * the guest analysis; Plus goes to Create account and then checkout (the sign-up page
  * reads the plan), and until then is shown but not offered.
  */
 function PlanButton({ plan }: { plan: PlanCard }) {
   if (plan.id === "free") {
-    return SIGN_IN_READY ? (
+    return SIGN_UP_READY ? (
       <Button href="/sign-up" variant="secondary" className="w-full">
         Create a free account
       </Button>
@@ -22,7 +22,7 @@ function PlanButton({ plan }: { plan: PlanCard }) {
       </Button>
     );
   }
-  if (SIGN_IN_READY) {
+  if (SIGN_UP_READY) {
     return (
       <Button href="/sign-up?plan=plus" className="w-full">
         Get Plus
