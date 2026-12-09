@@ -34,7 +34,7 @@ export function AboutEstimates() {
             id={DISCLAIMER_SECTION}
             data-section={DISCLAIMER_SECTION}
             // Clear of the bar without :has() (the page's scroll padding does it otherwise).
-            className="scroll-mt-16 text-body"
+            className="scroll-mt-[3.8125rem] text-body lg:scroll-mt-[4.5625rem]"
           >
             {ESTIMATES_NOTE}
           </p>

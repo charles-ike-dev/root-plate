@@ -16,7 +16,9 @@ const FEATURES: { icon: IconName; title: string; text: string }[] = [
   {
     icon: "list",
     title: "Every food, broken down",
-    text: "See each food on the plate with its portion, calories, protein, carbs, fat, fibre, sugar and salt.",
+    // What the result shows: each food's portion and calories, the nutrients as the meal's
+    // totals (Figma said each food had them all).
+    text: "See each food on the plate with its portion and calories, and the meal's protein, carbs, fat, fibre, sugar and salt.",
   },
   {
     icon: "utensils",
