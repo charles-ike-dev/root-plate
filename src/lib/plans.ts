@@ -10,7 +10,12 @@ import {
   type Plan,
   type PlanId,
 } from "./billing";
-import { MEALS_HISTORY_READY, RESULTS_SHARING_READY, WEEKLY_SUMMARY_READY } from "./site";
+import {
+  MEALS_HISTORY_READY,
+  RESULTS_SHARING_READY,
+  SIGN_UP_READY,
+  WEEKLY_SUMMARY_READY,
+} from "./site";
 
 /**
  * The plans as people read them (ROO-116 · 56.3): name, price, credits and benefits, built
@@ -46,6 +51,16 @@ const rollover = () => {
   return n > 0 ? [`Unused credits roll over for ${months(n)}`] : [];
 };
 
+/** The plan's My meals history, once My meals exists. */
+const history = (plan: Plan) =>
+  !MEALS_HISTORY_READY
+    ? []
+    : [
+        plan.historyLimit === null
+          ? "Unlimited My meals history"
+          : `My meals keeps your last ${plan.historyLimit} meals`,
+      ];
+
 /** What each plan gives, beyond its credits, from its rules where billing.ts has them. */
 function benefits(plan: Plan): string[] {
   if (plan.id === "free") {
@@ -54,18 +69,14 @@ function benefits(plan: Plan): string[] {
       "Health score, compatibility and pairings",
       // Only once results can be emailed and shared (44.1, 45.1).
       ...(RESULTS_SHARING_READY ? ["Email and share your results"] : []),
+      ...history(plan),
       // Every plan's monthly credits roll over (the terms say so too); Figma had it on Plus.
       ...rollover(),
     ];
   }
   return [
     "Everything in Free",
-    // Once My meals exists.
-    ...(!MEALS_HISTORY_READY
-      ? []
-      : plan.historyLimit === null
-        ? ["Unlimited My meals history"]
-        : [`My meals keeps your last ${plan.historyLimit} meals`]),
+    ...history(plan),
     ...(WEEKLY_SUMMARY_READY ? ["Weekly summary of what you eat"] : []),
   ];
 }
@@ -97,13 +108,21 @@ export function paymentMethodsText(methods: readonly PaymentMethod[] = PAYMENT_M
     : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
 }
 
-/** The line under the plans: the cheapest credit pack, and how to pay for one ("" if none). */
-export function packsNote(): string {
+/**
+ * The line under the plans: the cheapest credit pack, and how to pay for one ("" if
+ * none). Packs are bought with an account, so until sign-up exists it says they're coming.
+ */
+export function packsNote(ready = SIGN_UP_READY): string {
   const methods = methodsFor("pack");
   if (!CREDIT_PACKS.length || !methods.length) return "";
-  const cheapest = Math.min(...CREDIT_PACKS.map((p) => p.price));
+  const from = formatPrice(Math.min(...CREDIT_PACKS.map((p) => p.price)));
+  const pay = paymentMethodsText(methods);
+  if (!ready) {
+    const lasting = CREDIT_RULES.packCreditsExpire ? "" : " that never expire";
+    return `Coming with accounts: credit packs from ${from}${lasting}, paid by ${pay}.`;
+  }
   const expiry = CREDIT_RULES.packCreditsExpire ? "" : " and never expire";
-  return `Need a few more? Credit packs start at ${formatPrice(cheapest)}${expiry}. Pay by ${paymentMethodsText(methods)}.`;
+  return `Need a few more? Credit packs start at ${from}${expiry}. Pay by ${pay}.`;
 }
 
 /** The line under the heading: what an analysis costs, and the free try. */

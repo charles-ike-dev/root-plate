@@ -46,8 +46,13 @@ describe("plan cards", () => {
 describe("the notes", () => {
   it("name the cheapest pack, and only the ways to pay checkout offers", () => {
     const cheapest = Math.min(...CREDIT_PACKS.map((p) => p.price));
-    expect(packsNote()).toBe(
-      `Need a few more? Credit packs start at ${formatPrice(cheapest)} and never expire. Pay by ${paymentMethodsText(methodsFor("pack"))}.`,
+    const pay = paymentMethodsText(methodsFor("pack"));
+    expect(packsNote(true)).toBe(
+      `Need a few more? Credit packs start at ${formatPrice(cheapest)} and never expire. Pay by ${pay}.`,
+    );
+    // Before accounts exist, packs can't be bought yet: the note says they're coming.
+    expect(packsNote(false)).toBe(
+      `Coming with accounts: credit packs from ${formatPrice(cheapest)} that never expire, paid by ${pay}.`,
     );
     // Today: no PayPal until it's confirmed on the Stripe account.
     expect(paymentMethodsText(methodsFor("pack"))).toBe("card or crypto");

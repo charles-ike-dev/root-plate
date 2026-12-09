@@ -212,7 +212,7 @@ test("the pricing block shows both plans in US dollars, with buttons that go som
   await expect(free).toContainText("$0");
   await expect(plus).toContainText("$4.99");
   await expect(plus).toContainText("Most popular");
-  // Until sign-up exists (ROO-67): Free starts the guest analysis, Plus isn't offered yet.
+  // Until sign-up exists (ROO-66, SIGN_UP_READY): Free starts the guest analysis, Plus isn't offered yet.
   await expect(free.getByRole("link", { name: "Try it free" })).toHaveAttribute("href", "/");
   await expect(plus.getByRole("button", { name: "Get Plus" })).toBeDisabled();
 });

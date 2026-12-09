@@ -46,6 +46,7 @@ function PlanButton({ plan }: { plan: PlanCard }) {
  * desktop and stacked on phones, from lib/plans.ts (billing.ts's prices, in US dollars).
  */
 export function Pricing() {
+  const note = packsNote();
   return (
     <LandingBlock
       id="pricing"
@@ -63,8 +64,9 @@ export function Pricing() {
           <li
             key={plan.id}
             aria-labelledby={`landing-plan-${plan.id}`}
-            className={`flex flex-1 flex-col items-start gap-4 rounded-3xl bg-surface p-6 shadow-card ${
-              plan.badge ? "border-2 border-brand" : "border border-line"
+            className={`flex flex-1 flex-col items-start gap-4 rounded-3xl bg-surface shadow-card ${
+              // The featured card's 2px border takes a pixel of its padding, so both line up.
+              plan.badge ? "border-2 border-brand p-[calc(1.5rem-1px)]" : "border border-line p-6"
             }`}
           >
             <div className="flex w-full items-center gap-2">
@@ -98,7 +100,7 @@ export function Pricing() {
           </li>
         ))}
       </ul>
-      {packsNote() && <p className="text-center text-small text-muted">{packsNote()}</p>}
+      {note && <p className="text-center text-small text-muted">{note}</p>}
     </LandingBlock>
   );
 }
