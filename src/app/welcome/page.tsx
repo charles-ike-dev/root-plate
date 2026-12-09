@@ -8,6 +8,7 @@ import { LandingFooter } from "@/components/landing/LandingFooter";
 import { LandingHero } from "@/components/landing/LandingHero";
 import { LandingNav } from "@/components/landing/LandingNav";
 import { Pricing } from "@/components/landing/Pricing";
+import { NOINDEX } from "@/lib/seo";
 import { SITE_TITLE } from "@/lib/site";
 
 /**
@@ -20,7 +21,7 @@ import { SITE_TITLE } from "@/lib/site";
  */
 export const metadata: Metadata = {
   title: { absolute: SITE_TITLE },
-  robots: { index: false },
+  robots: NOINDEX,
 };
 
 export default function WelcomePage() {

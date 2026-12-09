@@ -4,6 +4,7 @@ import "./globals.css";
 import { ToastProvider } from "@/components/Toast";
 import { SiteFooter } from "@/components/shell/SiteFooter";
 import { CookieNotice } from "@/components/shell/CookieNotice";
+import { siteUrl } from "@/lib/seo";
 import { COOKIE_NOTICE_SCRIPT, SITE_TITLE, TITLE_SUFFIX } from "@/lib/site";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -11,14 +12,28 @@ const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
 });
 
+const DESCRIPTION =
+  "Good health starts from your plate. Snap a photo of a meal and get its ingredients, calories, nutrients, health score and pairings.";
+
 export const metadata: Metadata = {
+  // Absolute URLs (the shared image, canonical links) are built on the site's address.
+  metadataBase: siteUrl(),
   title: {
     default: SITE_TITLE,
     template: `%s${TITLE_SUFFIX}`,
   },
   applicationName: "Rootplate",
-  description:
-    "Good health starts from your plate. Snap a photo of a meal and get its ingredients, calories, nutrients, health score and pairings.",
+  description: DESCRIPTION,
+  // How a shared link looks (ROO-118): the image is app/opengraph-image.tsx, which X uses too.
+  openGraph: {
+    type: "website",
+    siteName: "Rootplate",
+    locale: "en_GB",
+    title: SITE_TITLE,
+    description: DESCRIPTION,
+    url: "/",
+  },
+  twitter: { card: "summary_large_image", title: SITE_TITLE, description: DESCRIPTION },
 };
 
 export const viewport: Viewport = {

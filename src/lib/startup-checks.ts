@@ -100,6 +100,12 @@ export function settingProblems(): string[] {
 export function warnSettings() {
   if (process.env.NODE_ENV !== "production") return;
   for (const problem of settingProblems()) console.error(`[setup] ${problem}`);
+  // Shared links and the sitemap need the site's own address (ROO-118).
+  if (!process.env.NEXT_PUBLIC_SITE_URL && !process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    console.warn(
+      "[setup] NEXT_PUBLIC_SITE_URL is not set: shared links and the sitemap point at localhost.",
+    );
+  }
   // Before a feature sends email, its setup is only a warning (EMAIL_REQUIRED).
   const email = emailProblem();
   if (email && !EMAIL_REQUIRED) console.warn(`[setup] ${email}`);
