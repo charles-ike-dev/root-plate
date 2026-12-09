@@ -1,14 +1,15 @@
 /**
  * The landing page's blocks that the navigation links to (Figma "Desktop / Landing
- * page", ROO-110 · 56), in page order. Each block is a `<section id={id}>`. Not
+ * page", ROO-110 · 56), in page order (Figma's nav put Pricing before About the
+ * estimates; the page has them the other way round, and the nav follows the page). Each block is a `<section id={id}>`. Not
  * "about-the-estimates": that id is the in-content disclaimer's (components/Disclaimer),
  * which the app's header links to.
  */
 export const LANDING_SECTIONS = [
   { id: "how-it-works", label: "How it works" },
   { id: "features", label: "Features" },
-  { id: "pricing", label: "Pricing" },
   { id: "estimates", label: "About the estimates" },
+  { id: "pricing", label: "Pricing" },
   { id: "faq", label: "FAQ" },
 ] as const;
 

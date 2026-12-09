@@ -1,5 +1,6 @@
 import { Icon, type IconName } from "@/components/icons";
 import { LandingBlock } from "@/components/landing/LandingBlock";
+import { RESULTS_SHARING_READY } from "@/lib/site";
 
 const FEATURES: { icon: IconName; title: string; text: string }[] = [
   {
@@ -30,7 +31,10 @@ const FEATURES: { icon: IconName; title: string; text: string }[] = [
   {
     icon: "pencil",
     title: "Correct it in seconds",
-    text: "Wrong food or portion? Fix it and the numbers update. Then email or share the results.",
+    text: `Wrong food or portion? Fix it and the numbers update.${
+      // Figma's last sentence, once results can be emailed and shared.
+      RESULTS_SHARING_READY ? " Then email or share the results." : ""
+    }`,
   },
 ];
 

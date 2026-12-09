@@ -15,6 +15,13 @@ const POINTS = [
 ];
 
 describe("the landing page's note on accuracy", () => {
+  it("is checked again whenever the in-app disclaimer changes", () => {
+    // Changed DISCLAIMER_TEXT? Make ESTIMATES_NOTE and POINTS say the same, then update this.
+    expect(DISCLAIMER_TEXT).toBe(
+      "Estimates for general information only. Calories from photos can be off by 20 to 40 per cent. Not medical or nutritional advice, and not a reliable allergen check. Speak to a doctor or registered dietitian for personal guidance.",
+    );
+  });
+
   it("says every point the in-app disclaimer says, in the same words", () => {
     const note = ESTIMATES_NOTE;
     for (const point of POINTS) {

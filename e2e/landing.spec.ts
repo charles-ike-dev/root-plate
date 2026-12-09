@@ -14,8 +14,8 @@ test.use({ reducedMotion: "reduce" });
 const SECTIONS = [
   ["How it works", "how-it-works"],
   ["Features", "features"],
-  ["Pricing", "pricing"],
   ["About the estimates", "estimates"],
+  ["Pricing", "pricing"],
   ["FAQ", "faq"],
 ] as const;
 
@@ -170,4 +170,22 @@ test("the feature cards stack in one column on phones, three to a row on desktop
     await cards.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().x))),
   );
   expect(lefts.size).toBe(info.project.name === "desktop" ? 3 : 1);
+});
+
+test("the navigation lists the blocks in the page's order", async ({ page }) => {
+  await open(page);
+  const onPage = await page
+    .locator("main section[data-landing-section]")
+    .evaluateAll((els) => els.map((el) => el.id));
+  expect(onPage).toEqual(SECTIONS.map(([, id]) => id));
+});
+
+test("'About the estimates' links from elsewhere find the note at every width", async ({
+  page,
+}) => {
+  await page.goto("/welcome#about-the-estimates");
+  const note = page.locator("#about-the-estimates");
+  await expect(note).toBeVisible();
+  await expect(note).toContainText("20 to 40 per cent");
+  await expect(note).toBeInViewport();
 });

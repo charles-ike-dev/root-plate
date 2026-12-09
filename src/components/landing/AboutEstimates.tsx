@@ -1,3 +1,4 @@
+import { DISCLAIMER_SECTION } from "@/components/Disclaimer";
 import { CheckIcon } from "@/components/icons";
 import { LandingBlock } from "@/components/landing/LandingBlock";
 
@@ -27,7 +28,11 @@ export function AboutEstimates() {
           <h2 id="estimates-title" className="text-h2 lg:text-h1">
             Honest about what a photo can tell
           </h2>
-          <p className="text-body">{ESTIMATES_NOTE}</p>
+          {/* The page's disclaimer, at every width: the target of "About the estimates" links
+              from elsewhere (findSection and the fragment), like components/Disclaimer. */}
+          <p id={DISCLAIMER_SECTION} data-section={DISCLAIMER_SECTION} className="text-body">
+            {ESTIMATES_NOTE}
+          </p>
         </div>
         <ul className="flex flex-1 flex-col gap-3">
           {PROMISES.map((line) => (
