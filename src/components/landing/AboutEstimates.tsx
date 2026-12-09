@@ -13,7 +13,8 @@ export const ESTIMATES_NOTE =
 const PROMISES = [
   "Calories shown as a range, never a false exact number",
   "A confidence level on every food we identify",
-  "You can correct anything, and your fixes improve future results",
+  // What the app does (Figma said "anything", and that fixes improve results at once).
+  "You can correct a food’s name or portion, and approved fixes improve future results",
 ];
 
 /**
@@ -23,21 +24,20 @@ const PROMISES = [
 export function AboutEstimates() {
   return (
     <LandingBlock id="estimates" className="pb-12 lg:pb-22">
-      <div className="flex flex-col gap-5 rounded-3xl bg-brand-soft p-6 lg:flex-row lg:items-center lg:gap-16 lg:rounded-[32px] lg:p-14">
+      {/* The page's disclaimer, at every width: the target of "About the estimates" links
+          from elsewhere (findSection and the fragment), like components/Disclaimer; the
+          whole band, so they land on its heading. Clear of the bar without :has() too (the
+          page's scroll padding does it otherwise). */}
+      <div
+        id={DISCLAIMER_SECTION}
+        data-section={DISCLAIMER_SECTION}
+        className="flex scroll-mt-[3.8125rem] flex-col gap-5 rounded-3xl bg-brand-soft p-6 lg:scroll-mt-[4.5625rem] lg:flex-row lg:items-center lg:gap-16 lg:rounded-[32px] lg:p-14"
+      >
         <div className="flex flex-1 flex-col gap-2.5 text-ink">
           <h2 id="estimates-title" className="text-h2 lg:text-h1">
             Honest about what a photo can tell
           </h2>
-          {/* The page's disclaimer, at every width: the target of "About the estimates" links
-              from elsewhere (findSection and the fragment), like components/Disclaimer. */}
-          <p
-            id={DISCLAIMER_SECTION}
-            data-section={DISCLAIMER_SECTION}
-            // Clear of the bar without :has() (the page's scroll padding does it otherwise).
-            className="scroll-mt-[3.8125rem] text-body lg:scroll-mt-[4.5625rem]"
-          >
-            {ESTIMATES_NOTE}
-          </p>
+          <p className="text-body">{ESTIMATES_NOTE}</p>
         </div>
         <ul className="flex flex-1 flex-col gap-3">
           {PROMISES.map((line) => (

@@ -187,5 +187,6 @@ test("'About the estimates' links from elsewhere find the note at every width", 
   const note = page.locator("#about-the-estimates");
   await expect(note).toBeVisible();
   await expect(note).toContainText("20 to 40 per cent");
-  await expect(note).toBeInViewport();
+  // The band's heading shows, not just part of it.
+  await expect(note.getByRole("heading")).toBeInViewport({ ratio: 1 });
 });
