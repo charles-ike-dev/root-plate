@@ -109,7 +109,7 @@ test("Back from the analysis onto a section shows the landing page again", async
   await open(page);
   await page.getByRole("link", { name: "See how it works" }).click();
   await expect(page).toHaveURL(/#how-it-works$/);
-  await page.getByRole("link", { name: "Try it free" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Try it free" }).click();
   await page.waitForSelector("main[data-ready]");
   await page.goBack();
   await expect(page).toHaveURL(/\/welcome#how-it-works$/);
@@ -124,7 +124,10 @@ test("'Analyse a meal' and 'Try it free' start the guest analysis; no 'Sign in' 
   page,
 }) => {
   await open(page);
-  await expect(page.getByRole("link", { name: "Try it free" })).toHaveAttribute("href", "/");
+  await expect(page.getByRole("banner").getByRole("link", { name: "Try it free" })).toHaveAttribute(
+    "href",
+    "/",
+  );
   // The sign-in page doesn't exist yet (SIGN_IN_READY, ROO-67).
   await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
   await page.getByRole("link", { name: "Analyse a meal" }).click();
