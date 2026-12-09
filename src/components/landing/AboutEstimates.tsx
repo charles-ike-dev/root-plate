@@ -13,8 +13,9 @@ export const ESTIMATES_NOTE =
 const PROMISES = [
   "Calories shown as a range, never a false exact number",
   "A confidence level on every food we identify",
-  // What the app does (Figma said "anything", and that fixes improve results at once).
-  "You can correct a food’s name or portion, and approved fixes improve future results",
+  // What the app does: Figma said "anything", and that fixes improve results at once,
+  // but only renamed foods are saved, and help other meals once an admin approves them.
+  "You can correct a food’s name or portion, and approved name fixes improve future results",
 ];
 
 /**
@@ -26,12 +27,13 @@ export function AboutEstimates() {
     <LandingBlock id="estimates" className="pb-12 lg:pb-22">
       {/* The page's disclaimer, at every width: the target of "About the estimates" links
           from elsewhere (findSection and the fragment), like components/Disclaimer; the
-          whole band, so they land on its heading. Clear of the bar without :has() too (the
-          page's scroll padding does it otherwise). */}
+          whole band, so they land on its heading (data-landing-anchor: clear of the bar
+          without :has() too, globals.css). */}
       <div
         id={DISCLAIMER_SECTION}
         data-section={DISCLAIMER_SECTION}
-        className="flex scroll-mt-[3.8125rem] flex-col gap-5 rounded-3xl bg-brand-soft p-6 lg:scroll-mt-[4.5625rem] lg:flex-row lg:items-center lg:gap-16 lg:rounded-[32px] lg:p-14"
+        data-landing-anchor
+        className="flex flex-col gap-5 rounded-3xl bg-brand-soft p-6 lg:flex-row lg:items-center lg:gap-16 lg:rounded-[32px] lg:p-14"
       >
         <div className="flex flex-1 flex-col gap-2.5 text-ink">
           <h2 id="estimates-title" className="text-h2 lg:text-h1">

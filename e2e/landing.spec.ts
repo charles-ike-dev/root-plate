@@ -184,6 +184,13 @@ test("'About the estimates' links from elsewhere find the note at every width", 
   page,
 }) => {
   await page.goto("/welcome#about-the-estimates");
+  // Once the font and the hero image have settled, jump again (they can move the page).
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByRole("img", { name: /Rootplate on a phone/ })).toHaveJSProperty(
+    "complete",
+    true,
+  );
+  await page.evaluate(() => document.getElementById("about-the-estimates")?.scrollIntoView());
   const note = page.locator("#about-the-estimates");
   await expect(note).toBeVisible();
   await expect(note).toContainText("20 to 40 per cent");
