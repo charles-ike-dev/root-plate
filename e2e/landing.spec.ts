@@ -109,7 +109,7 @@ test("Back from the analysis onto a section shows the landing page again", async
   await open(page);
   await page.getByRole("link", { name: "See how it works" }).click();
   await expect(page).toHaveURL(/#how-it-works$/);
-  await page.getByRole("link", { name: "Try it free" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Try it free" }).click();
   await page.waitForSelector("main[data-ready]");
   await page.goBack();
   await expect(page).toHaveURL(/\/welcome#how-it-works$/);
@@ -124,7 +124,10 @@ test("'Analyse a meal' and 'Try it free' start the guest analysis; no 'Sign in' 
   page,
 }) => {
   await open(page);
-  await expect(page.getByRole("link", { name: "Try it free" })).toHaveAttribute("href", "/");
+  await expect(page.getByRole("banner").getByRole("link", { name: "Try it free" })).toHaveAttribute(
+    "href",
+    "/",
+  );
   // The sign-in page doesn't exist yet (SIGN_IN_READY, ROO-67).
   await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
   await page.getByRole("link", { name: "Analyse a meal" }).click();
@@ -196,4 +199,28 @@ test("'About the estimates' links from elsewhere find the note at every width", 
   await expect(note).toContainText("20 to 40 per cent");
   // The band's heading shows, not just part of it.
   await expect(note.getByRole("heading")).toBeInViewport({ ratio: 1 });
+});
+
+test("the pricing block shows both plans in US dollars, with buttons that go somewhere", async ({
+  page,
+}) => {
+  await open(page);
+  const block = page.locator("#pricing");
+  const free = block
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { name: "Free" }) });
+  const plus = block
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { name: "Plus" }) });
+  await expect(free).toContainText("$0");
+  await expect(plus).toContainText("$4.99");
+  // No "Most popular" claim before Plus can be bought.
+  await expect(plus).not.toContainText("Most popular");
+  // Until sign-up exists (ROO-66, SIGN_UP_READY): Free starts the guest analysis, Plus isn't offered yet.
+  await expect(free.getByRole("link", { name: "Try it free" })).toHaveAttribute("href", "/");
+  // A Button with an href is a link: neither role may offer Plus yet.
+  await expect(plus.getByRole("link", { name: "Get Plus" })).toHaveCount(0);
+  await expect(plus.getByRole("button", { name: "Get Plus" })).toHaveCount(0);
+  await expect(plus).toContainText("Plus is coming with accounts");
+  await expect(free).toContainText("Your first meal free, no account needed");
 });
