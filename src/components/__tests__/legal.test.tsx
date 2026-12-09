@@ -1,18 +1,29 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { legalPagesShown } from "@/components/legal/LegalPage";
 import { Markdown } from "@/components/legal/Markdown";
 import { legalText, type LegalPage } from "@/lib/legal";
-import { LEGAL_PAGES_READY } from "@/lib/site";
 
 /* The legal pages (ROO-112): their Markdown, drawn without HTML from the texts. */
 
 const html = (source: string) => renderToStaticMarkup(<Markdown source={source} />);
+const lines = (...l: string[]) => l.join("\n");
 
 describe("the legal texts' Markdown", () => {
   it("draws sections, paragraphs, lists and bold", () => {
     const out = html(
-      "Intro line\nsame paragraph.\n\n## What we collect\n\n- **Your account.** An email\n- Photos\n\n1. One\n2. Two",
+      lines(
+        "Intro line",
+        "same paragraph.",
+        "",
+        "## What we collect",
+        "",
+        "- **Your account.** An email",
+        "- Photos",
+        "",
+        "1. One",
+        "2. Two",
+      ),
     );
     expect(out).toContain('<p class="text-body text-muted">Intro line same paragraph.</p>');
     expect(out).toContain('<h2 class="text-h3 text-ink">What we collect</h2>');
@@ -20,6 +31,44 @@ describe("the legal texts' Markdown", () => {
       /<ul class="[^"]*list-disc[^"]*"><li><strong[^>]*>Your account\.<\/strong> An email<\/li><li>Photos<\/li><\/ul>/,
     );
     expect(out).toMatch(/<ol class="[^"]*list-decimal[^"]*"><li>One<\/li><li>Two<\/li><\/ol>/);
+  });
+
+  it("keeps what follows a ### heading, wrapped list items and loose lists", () => {
+    const out = html(
+      lines(
+        "### Cookies",
+        "We use one essential cookie.",
+        "",
+        "- first item",
+        "  wraps here",
+        "",
+        "- second item",
+      ),
+    );
+    expect(out).toContain(">Cookies</h3>");
+    expect(out).toContain(">We use one essential cookie.</p>");
+    expect(out).toMatch(/<ul [^>]*><li>first item wraps here<\/li><li>second item<\/li><\/ul>/);
+  });
+
+  it("finds a heading or list right after a paragraph, with no blank line", () => {
+    const out = html(
+      lines("Please don’t:", "- upload photos", "- break things", "## Contact us", "Email us."),
+    );
+    expect(out).toContain(">Please don’t:</p>");
+    expect(out).toMatch(/<li>upload photos<\/li><li>break things<\/li>/);
+    expect(out).toContain(">Contact us</h2>");
+    expect(out).toContain(">Email us.</p>");
+  });
+
+  it("links inside bold, with a title, and in any letter case", () => {
+    const out = html(
+      '**Read our [Refund policy](/refunds).** [Site](HTTPS://x.example "Rootplate") [Mail](Mailto:a@x.example)',
+    );
+    expect(out).toMatch(
+      /<strong[^>]*>Read our <a [^>]*href="\/refunds"[^>]*>Refund policy<\/a>\.<\/strong>/,
+    );
+    expect(out).toContain('href="HTTPS://x.example"');
+    expect(out).toContain('href="Mailto:a@x.example"');
   });
 
   it("links only to web, mail and site addresses, and never lets HTML through", () => {
@@ -48,6 +97,11 @@ describe("the legal texts' Markdown", () => {
 
 describe("the legal pages", () => {
   it("stay hidden (404) until the real texts are in, but in the browser tests' build", () => {
-    expect(legalPagesShown()).toBe(LEGAL_PAGES_READY || process.env.E2E_DEV_PAGES === "1");
+    // LEGAL_PAGES_READY is off until the owner's texts are in.
+    vi.stubEnv("E2E_DEV_PAGES", "");
+    expect(legalPagesShown()).toBe(false);
+    vi.stubEnv("E2E_DEV_PAGES", "1");
+    expect(legalPagesShown()).toBe(true);
+    vi.unstubAllEnvs();
   });
 });

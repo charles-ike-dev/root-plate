@@ -41,7 +41,7 @@ export function LegalPage({ page }: { page: Page }) {
     <>
       <GuestHeader />
       <main className="flex-1">
-        <article className="mx-auto flex w-full max-w-180 flex-col gap-7 px-4 py-8 lg:px-0 lg:py-14">
+        <article className="mx-auto flex w-full max-w-legal flex-col gap-7 px-4 py-8 lg:px-0 lg:py-14">
           <header className="flex flex-col gap-1">
             <h1 className="text-h1 text-ink">{title}</h1>
             <p className="text-small text-muted">Last updated: {updated(lastUpdated)}</p>

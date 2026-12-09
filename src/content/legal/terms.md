@@ -11,7 +11,7 @@ as it is: the app fills it in (see privacy.md). Prices and credit rules must
 match src/lib/billing.ts.
 -->
 
-These terms are an agreement between you and {{COMPANY}} ({{COMPANY_DETAILS}}), which runs Rootplate. By using Rootplate you agree to them. Please read them with our Privacy policy and Refund policy.
+These terms are an agreement between you and {{COMPANY}} ({{COMPANY_DETAILS}}), which runs Rootplate. By using Rootplate you agree to them. Please read them with our [Privacy policy](/privacy) and [Refund policy](/refunds).
 
 ## What Rootplate does
 
@@ -39,7 +39,7 @@ Rootplate looks at a photo of a meal, or your answers about it, and estimates it
 - **Plus paid by card (or by PayPal, where checkout offers it for Plus) renews automatically** each month or year until you cancel. You can cancel at any time in Account settings, and you keep Plus until the end of the period you paid for.
 - Plus paid in crypto covers one month and doesn't renew. We'll remind you before it ends.
 - If we change a price, we'll tell you at least 30 days before it applies to your next renewal, so you can cancel first.
-- Refunds follow our Refund policy, and nothing in these terms affects your legal rights as a consumer.
+- Refunds follow our [Refund policy](/refunds), and nothing in these terms affects your legal rights as a consumer.
 
 ## Fair use
 
@@ -72,4 +72,4 @@ These terms are governed by the law of England and Wales. If you live elsewhere 
 
 ## Contact us
 
-Email {{SUPPORT_EMAIL}}.
+Email [{{SUPPORT_EMAIL}}](mailto:{{SUPPORT_EMAIL}}).

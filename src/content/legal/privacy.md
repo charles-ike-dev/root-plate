@@ -60,14 +60,14 @@ Some of them process data outside the UK, for example in the United States. When
 
 ## Your rights
 
-You can ask to see, correct, delete or download your data, or object to how we use it. You can delete saved meals and your whole account yourself in the app. For anything else, email us at {{SUPPORT_EMAIL}} and we'll reply within one month.
+You can ask to see, correct, delete or download your data, or object to how we use it. You can delete saved meals and your whole account yourself in the app. For anything else, email us at [{{SUPPORT_EMAIL}}](mailto:{{SUPPORT_EMAIL}}) and we'll reply within one month.
 
-If you're unhappy with how we handle your data, you can complain to the Information Commissioner's Office (ico.org.uk), although we'd like the chance to put it right first.
+If you're unhappy with how we handle your data, you can complain to the Information Commissioner's Office ([ico.org.uk](https://ico.org.uk)), although we'd like the chance to put it right first.
 
 Rootplate gives general estimates, not medical advice, and it isn't meant for children under 13.
 
 ## Contact us
 
-{{COMPANY}}, {{COMPANY_DETAILS}}. Email: {{SUPPORT_EMAIL}}.
+{{COMPANY}}, {{COMPANY_DETAILS}}. Email: [{{SUPPORT_EMAIL}}](mailto:{{SUPPORT_EMAIL}}).
 
 We'll update this page when anything changes, and change the "Last updated" date at the top. If a change matters, we'll tell you by email or in the app first.
