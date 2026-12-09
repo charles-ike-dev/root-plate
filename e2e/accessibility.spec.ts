@@ -78,6 +78,18 @@ for (const scheme of ["light", "dark"] as const) {
       await check(page, "landing", scheme);
     });
 
+    test("the legal pages", async ({ page }) => {
+      for (const [url, title] of [
+        ["/privacy", "Privacy policy"],
+        ["/terms", "Terms"],
+        ["/refunds", "Refund policy"],
+      ]) {
+        await page.goto(url);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(new RegExp(title));
+        await check(page, url, scheme);
+      }
+    });
+
     test.describe("on a first visit", () => {
       // Nothing dismissed, so the cookie notice shows too.
       test.use({ storageState: { cookies: [], origins: [] } });
