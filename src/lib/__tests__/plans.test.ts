@@ -7,27 +7,27 @@ import { MEALS_HISTORY_READY, RESULTS_SHARING_READY, WEEKLY_SUMMARY_READY } from
 
 describe("plan cards", () => {
   it("show billing.ts's names, prices and credits, Free first", () => {
-    const [free, plus] = planCards();
+    const [free, plus] = planCards(true);
     expect(free).toMatchObject({
       id: "free",
       name: PLANS.free.name,
       price: "$0",
       per: "for ever",
-      credits: `${PLANS.free.monthlyCredits} credits every month`,
+      credits: "5 credits every month",
     });
     expect(plus).toMatchObject({
       id: "plus",
       name: PLANS.plus.name,
       price: formatPrice(PLANS.plus.monthlyPrice!),
       per: "a month",
-      credits: `${PLANS.plus.monthlyCredits} credits every month`,
+      credits: "100 credits every month",
       badge: "Most popular",
     });
     expect(plus.price).toBe("$4.99"); // in US dollars
   });
 
   it("take Plus's history from its rules, and the rollover (every plan's) from the credit rules", () => {
-    const [free, plus] = planCards();
+    const [free, plus] = planCards(true);
     expect(PLANS.plus.historyLimit).toBe(null);
     expect(plus.benefits.includes("Unlimited My meals history")).toBe(MEALS_HISTORY_READY);
     expect(CREDIT_RULES.planCreditRolloverMonths).toBe(1);
@@ -37,9 +37,18 @@ describe("plan cards", () => {
   });
 
   it("promise emailing, sharing and the weekly summary only once they exist", () => {
-    const [free, plus] = planCards();
+    const [free, plus] = planCards(true);
     expect(free.benefits.includes("Email and share your results")).toBe(RESULTS_SHARING_READY);
     expect(plus.benefits.includes("Weekly summary of what you eat")).toBe(WEEKLY_SUMMARY_READY);
+  });
+});
+
+describe("before accounts exist", () => {
+  it("Free offers what a guest gets, and says its monthly credits come with an account", () => {
+    const free = planCards(false)[0];
+    expect(free.credits).toBe("Your first meal free, no account needed");
+    expect(free.benefits).toContain("5 credits every month with a free account, coming soon");
+    expect(free.benefits.join(" ")).not.toMatch(/roll over/);
   });
 });
 

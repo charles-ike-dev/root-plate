@@ -2,13 +2,13 @@ import { Button } from "@/components/Button";
 import { CheckIcon, Icon } from "@/components/icons";
 import { LandingBlock } from "@/components/landing/LandingBlock";
 import { START_HREF } from "@/components/landing/sections";
-import { packsNote, planCards, pricingIntro, type PlanCard } from "@/lib/plans";
+import { BUYING_READY, packsNote, planCards, pricingIntro, type PlanCard } from "@/lib/plans";
 import { SIGN_UP_READY } from "@/lib/site";
 
 /**
  * Each plan's button. Free creates an account, or until sign-up exists (ROO-66) starts
  * the guest analysis; Plus goes to Create account and then checkout (the sign-up page
- * reads the plan), and until then is shown but not offered.
+ * reads the plan) once both exist, and until then says it's coming.
  */
 function PlanButton({ plan }: { plan: PlanCard }) {
   if (plan.id === "free") {
@@ -22,22 +22,18 @@ function PlanButton({ plan }: { plan: PlanCard }) {
       </Button>
     );
   }
-  if (SIGN_UP_READY) {
+  if (BUYING_READY) {
     return (
       <Button href="/sign-up?plan=plus" className="w-full">
         Get Plus
       </Button>
     );
   }
+  // Not a disabled button (Tab would skip it, and its reason with it): a plain status.
   return (
-    <div className="flex w-full flex-col items-center gap-2">
-      <Button disabled aria-describedby="landing-plus-soon" className="w-full">
-        Get Plus
-      </Button>
-      <p id="landing-plus-soon" className="text-small text-muted">
-        Plus opens with accounts, soon.
-      </p>
-    </div>
+    <p className="w-full rounded-xl bg-surface-2 px-5 py-3.5 text-center text-label text-muted">
+      Plus is coming with accounts
+    </p>
   );
 }
 

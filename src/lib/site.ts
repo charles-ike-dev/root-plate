@@ -29,6 +29,12 @@ export const MEALS_HISTORY_READY = false;
 export const SIGN_UP_READY = false;
 
 /**
+ * Buying (Plus, credit packs) waits for checkout (tickets 48 and 49) as well as sign-up,
+ * so nothing offers a purchase that can't be paid for.
+ */
+export const CHECKOUT_READY = false;
+
+/**
  * The footer's links to the legal pages wait for the pages themselves (ROO-112 · 57),
  * which turns this on, so the footer never links to a page that isn't there.
  */
