@@ -31,7 +31,7 @@ export type PlanCard = {
   name: string;
   /** "$0" or "$4.99". */
   price: string;
-  /** "for ever" or "a month". */
+  /** What follows the price: "a month", "for ever", or before accounts "to try" or "with an account". */
   per: string;
   /** "5 credits every month". */
   credits: string;
@@ -65,23 +65,33 @@ const history = (plan: Plan) =>
           : `My meals keeps your last ${plan.historyLimit} meals`,
       ];
 
-/** What each plan gives, beyond its credits, from its rules where billing.ts has them. */
+/**
+ * What each plan gives, beyond its credits, from its rules where billing.ts has them.
+ * `guestOnly`: Free is shown as a guest's offer (no accounts yet), which changes both
+ * cards: Free loses what needs an account, and Plus names what it shares with Free
+ * rather than "Everything in Free" (which would take in Free's "coming soon" credits).
+ */
 function benefits(plan: Plan, guestOnly = false): string[] {
+  const shared = [
+    "Photo and question analysis",
+    "Health score, compatibility and pairings",
+    // Only once results can be emailed and shared (44.1, 45.1).
+    ...(RESULTS_SHARING_READY ? ["Email and share your results"] : []),
+  ];
   if (plan.id === "free") {
     return [
-      "Photo and question analysis",
-      "Health score, compatibility and pairings",
-      // Only once results can be emailed and shared (44.1, 45.1).
-      ...(RESULTS_SHARING_READY ? ["Email and share your results"] : []),
-      ...history(plan),
+      ...shared,
+      // A guest saves nothing and has no monthly credits: no history, nothing rolls over.
+      ...(guestOnly ? [] : history(plan)),
       // Every plan's monthly credits roll over (the terms say so too); Figma had it on Plus.
-      // A guest has no monthly credits, so nothing rolls over.
       ...(guestOnly ? [] : rollover()),
     ];
   }
   return [
-    "Everything in Free",
+    ...(guestOnly ? shared : ["Everything in Free"]),
     ...history(plan),
+    // While Free shows the guest's offer, "Everything in Free" doesn't carry the rollover.
+    ...(guestOnly ? rollover() : []),
     ...(WEEKLY_SUMMARY_READY ? ["Weekly summary of what you eat"] : []),
   ];
 }
@@ -95,24 +105,33 @@ const credits = (n: number) => `${n} credit${n === 1 ? "" : "s"} every month`;
 export function planCards(accounts = SIGN_UP_READY): PlanCard[] {
   return [PLANS.free, PLANS.plus].map((plan) => {
     const guest = CREDIT_RULES.guestFreeAnalyses;
-    // Without accounts, and with a free try to offer.
-    const guestOnly = plan.id === "free" && !accounts && guest > 0;
+    // Without accounts, Free offers only what a guest gets (if anything).
+    const guestOnly = plan.id === "free" && !accounts;
+    const comingCredits = `${credits(plan.monthlyCredits)} with a free account, coming soon`;
     return {
       id: plan.id,
       name: plan.name,
       // A free plan reads "$0", not "$0.00".
       price: plan.monthlyPrice === null ? wholeAmount.format(0) : formatPrice(plan.monthlyPrice),
       // A guest gets a try, not free use for ever.
-      per: plan.monthlyPrice === null ? (guestOnly ? "to try" : "for ever") : "a month",
-      credits: guestOnly
-        ? `${guest === 1 ? "Your first meal" : `Your first ${guest} meals`} free, no account needed`
-        : credits(plan.monthlyCredits),
+      per:
+        plan.monthlyPrice !== null
+          ? "a month"
+          : !guestOnly
+            ? "for ever"
+            : guest > 0
+              ? "to try"
+              : "with an account",
+      credits: !guestOnly
+        ? credits(plan.monthlyCredits)
+        : guest > 0
+          ? `${guest === 1 ? "Your first meal" : `Your first ${guest} meals`} free, no account needed`
+          : comingCredits,
       benefits: guestOnly
-        ? [
-            ...benefits(plan, true),
-            `${credits(plan.monthlyCredits)} with a free account, coming soon`,
-          ]
-        : benefits(plan),
+        ? // The account's monthly credits, said once: here, or (with no free try) above.
+          [...benefits(plan, true), ...(guest > 0 ? [comingCredits] : [])]
+        : // Plus states the rollover itself while Free is shown as a guest's offer.
+          benefits(plan, plan.id === "plus" && !accounts),
       ...(plan.id === "plus" ? { badge: "Most popular" } : {}),
     };
   });

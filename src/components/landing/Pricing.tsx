@@ -2,6 +2,7 @@ import { Button } from "@/components/Button";
 import { CheckIcon, Icon } from "@/components/icons";
 import { LandingBlock } from "@/components/landing/LandingBlock";
 import { START_HREF } from "@/components/landing/sections";
+import { CREDIT_RULES } from "@/lib/billing";
 import { BUYING_READY, packsNote, planCards, pricingIntro, type PlanCard } from "@/lib/plans";
 import { SIGN_UP_READY } from "@/lib/site";
 
@@ -12,6 +13,14 @@ import { SIGN_UP_READY } from "@/lib/site";
  */
 function PlanButton({ plan }: { plan: PlanCard }) {
   if (plan.id === "free") {
+    // No accounts and no free try: nothing to start yet, so a plain status.
+    if (!SIGN_UP_READY && CREDIT_RULES.guestFreeAnalyses < 1) {
+      return (
+        <p className="w-full rounded-xl bg-surface-2 px-5 py-3.5 text-center text-label text-muted">
+          Free accounts are coming
+        </p>
+      );
+    }
     return SIGN_UP_READY ? (
       <Button href="/sign-up" variant="secondary" className="w-full">
         Create a free account
@@ -56,7 +65,11 @@ export function Pricing() {
         </h2>
         <p className="text-body text-muted">{pricingIntro()}</p>
       </div>
-      <ul className="flex w-full max-w-220 flex-col gap-3 lg:flex-row lg:items-start lg:gap-6">
+      {/* role="list": Safari drops a list's semantics when its markers are hidden. */}
+      <ul
+        role="list"
+        className="flex w-full max-w-220 flex-col gap-3 lg:flex-row lg:items-start lg:gap-6"
+      >
         {planCards().map((plan) => (
           <li
             key={plan.id}
@@ -76,15 +89,15 @@ export function Pricing() {
                 </span>
               )}
             </div>
-            <p className="flex items-end gap-1.5">
+            <p className="flex items-baseline gap-1.5">
               <span className="text-h1 text-ink">{plan.price}</span>{" "}
               <span className="text-small text-muted">{plan.per}</span>
             </p>
             <p className="flex w-full items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-small-b text-ink">
-              <Icon name="sparkle" className="size-4 text-brand-strong" />
+              <Icon name="sparkle" className="size-4 shrink-0 text-brand-strong" />
               {plan.credits}
             </p>
-            <ul className="flex w-full flex-col gap-2">
+            <ul role="list" className="flex w-full flex-col gap-2">
               {plan.benefits.map((line) => (
                 <li key={line} className="flex items-start gap-2 text-small text-ink">
                   {/* A list marker drawn as Figma does (a plain tick), not a status report. */}

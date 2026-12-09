@@ -50,6 +50,12 @@ describe("before accounts exist", () => {
     expect(free.per).toBe("to try");
     expect(free.benefits).toContain("5 credits every month with a free account, coming soon");
     expect(free.benefits.join(" ")).not.toMatch(/roll over/);
+    // Plus names what it shares and the rollover itself, as "Everything in Free" would take
+    // in Free's coming-soon credits.
+    const plus = planCards(false)[1].benefits;
+    expect(plus).toContain("Unused credits roll over for one month");
+    expect(plus).toContain("Photo and question analysis");
+    expect(plus).not.toContain("Everything in Free");
   });
 });
 
