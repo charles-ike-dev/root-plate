@@ -31,10 +31,10 @@ function PlanButton({ plan }: { plan: PlanCard }) {
   }
   return (
     <div className="flex w-full flex-col items-center gap-2">
-      <Button disabled aria-describedby="plus-soon" className="w-full">
+      <Button disabled aria-describedby="landing-plus-soon" className="w-full">
         Get Plus
       </Button>
-      <p id="plus-soon" className="text-small text-muted">
+      <p id="landing-plus-soon" className="text-small text-muted">
         Plus opens with accounts, soon.
       </p>
     </div>
@@ -62,13 +62,13 @@ export function Pricing() {
         {planCards().map((plan) => (
           <li
             key={plan.id}
-            aria-labelledby={`plan-${plan.id}`}
+            aria-labelledby={`landing-plan-${plan.id}`}
             className={`flex flex-1 flex-col items-start gap-4 rounded-3xl bg-surface p-6 shadow-card ${
               plan.badge ? "border-2 border-brand" : "border border-line"
             }`}
           >
             <div className="flex w-full items-center gap-2">
-              <h3 id={`plan-${plan.id}`} className="flex-1 text-h3 text-ink">
+              <h3 id={`landing-plan-${plan.id}`} className="flex-1 text-h3 text-ink">
                 {plan.name}
               </h3>
               {plan.badge && (
@@ -98,7 +98,7 @@ export function Pricing() {
           </li>
         ))}
       </ul>
-      <p className="text-center text-small text-muted">{packsNote()}</p>
+      {packsNote() && <p className="text-center text-small text-muted">{packsNote()}</p>}
     </LandingBlock>
   );
 }

@@ -4,11 +4,12 @@ import {
   PAYMENT_METHODS,
   PLANS,
   formatPrice,
+  methodsFor,
   type PaymentMethod,
   type Plan,
   type PlanId,
 } from "./billing";
-import { RESULTS_SHARING_READY } from "./site";
+import { RESULTS_SHARING_READY, WEEKLY_SUMMARY_READY } from "./site";
 
 /**
  * The plans as people read them (ROO-116 · 56.3): name, price, credits and benefits, built
@@ -31,6 +32,12 @@ export type PlanCard = {
 
 const months = (n: number) => (n === 1 ? "one month" : `${n} months`);
 
+/** The rollover line, if unused credits roll over at all. */
+const rollover = () => {
+  const n = CREDIT_RULES.planCreditRolloverMonths;
+  return n > 0 ? [`Unused credits roll over for ${months(n)}`] : [];
+};
+
 /** What each plan gives, beyond its credits, from its rules where billing.ts has them. */
 function benefits(plan: Plan): string[] {
   if (plan.id === "free") {
@@ -39,6 +46,8 @@ function benefits(plan: Plan): string[] {
       "Health score, compatibility and pairings",
       // Only once results can be emailed and shared (44.1, 45.1).
       ...(RESULTS_SHARING_READY ? ["Email and share your results"] : []),
+      // Every plan's monthly credits roll over (the terms say so too); Figma had it on Plus.
+      ...rollover(),
     ];
   }
   return [
@@ -46,8 +55,7 @@ function benefits(plan: Plan): string[] {
     plan.historyLimit === null
       ? "Unlimited My meals history"
       : `My meals keeps your last ${plan.historyLimit} meals`,
-    "Weekly summary of what you eat",
-    `Unused credits roll over for ${months(CREDIT_RULES.planCreditRolloverMonths)}`,
+    ...(WEEKLY_SUMMARY_READY ? ["Weekly summary of what you eat"] : []),
   ];
 }
 
@@ -71,26 +79,28 @@ const METHOD_NAMES: Record<PaymentMethod, string> = {
 };
 
 /** "card, PayPal or crypto": the ways to pay checkout offers today. */
-export function paymentMethodsText(methods = PAYMENT_METHODS): string {
+export function paymentMethodsText(methods: readonly PaymentMethod[] = PAYMENT_METHODS): string {
   const names = methods.map((m) => METHOD_NAMES[m]);
   return names.length < 2
     ? names.join("")
     : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
 }
 
-/** The line under the plans: the cheapest credit pack, and how to pay. */
+/** The line under the plans: the cheapest credit pack, and how to pay for one ("" if none). */
 export function packsNote(): string {
+  const methods = methodsFor("pack");
+  if (!CREDIT_PACKS.length || !methods.length) return "";
   const cheapest = Math.min(...CREDIT_PACKS.map((p) => p.price));
   const expiry = CREDIT_RULES.packCreditsExpire ? "" : " and never expire";
-  return `Need a few more? Credit packs start at ${formatPrice(cheapest)}${expiry}. Pay by ${paymentMethodsText()}.`;
+  return `Need a few more? Credit packs start at ${formatPrice(cheapest)}${expiry}. Pay by ${paymentMethodsText(methods)}.`;
 }
 
 /** The line under the heading: what an analysis costs, and the free try. */
 export function pricingIntro(): string {
   const n = CREDIT_RULES.perAnalysis;
-  const free =
-    CREDIT_RULES.guestFreeAnalyses === 1
-      ? "your first meal"
-      : `your first ${CREDIT_RULES.guestFreeAnalyses} meals`;
-  return `Each meal analysis uses ${n} credit${n === 1 ? "" : "s"}. Try ${free} free, with no account.`;
+  const cost = `Each meal analysis uses ${n} credit${n === 1 ? "" : "s"}.`;
+  const guest = CREDIT_RULES.guestFreeAnalyses;
+  if (guest < 1) return cost;
+  const free = guest === 1 ? "your first meal" : `your first ${guest} meals`;
+  return `${cost} Try ${free} free, with no account.`;
 }

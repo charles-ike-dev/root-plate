@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CREDIT_PACKS, CREDIT_RULES, PLANS, formatPrice } from "@/lib/billing";
 import { packsNote, paymentMethodsText, planCards, pricingIntro } from "@/lib/plans";
+import { RESULTS_SHARING_READY, WEEKLY_SUMMARY_READY } from "@/lib/site";
 
 /* The plans as people read them (ROO-116): every number comes from billing.ts. */
 
@@ -25,16 +26,20 @@ describe("plan cards", () => {
     expect(plus.price).toBe("$4.99"); // in US dollars
   });
 
-  it("take Plus's history and rollover from its rules", () => {
-    const plus = planCards()[1];
+  it("take Plus's history from its rules, and the rollover (every plan's) from the credit rules", () => {
+    const [free, plus] = planCards();
     expect(PLANS.plus.historyLimit).toBe(null);
     expect(plus.benefits).toContain("Unlimited My meals history");
     expect(CREDIT_RULES.planCreditRolloverMonths).toBe(1);
-    expect(plus.benefits).toContain("Unused credits roll over for one month");
+    // On Free, which Plus's "Everything in Free" carries over.
+    expect(free.benefits).toContain("Unused credits roll over for one month");
+    expect(plus.benefits).toContain("Everything in Free");
   });
 
-  it("promise emailing and sharing only once they exist", () => {
-    expect(planCards()[0].benefits.join(" ")).not.toMatch(/share/i);
+  it("promise emailing, sharing and the weekly summary only once they exist", () => {
+    const [free, plus] = planCards();
+    expect(free.benefits.includes("Email and share your results")).toBe(RESULTS_SHARING_READY);
+    expect(plus.benefits.includes("Weekly summary of what you eat")).toBe(WEEKLY_SUMMARY_READY);
   });
 });
 

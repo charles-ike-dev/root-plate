@@ -16,6 +16,9 @@ export const SIGN_IN_READY = false;
  */
 export const RESULTS_SHARING_READY = false;
 
+/** Plus's weekly summary waits for its own ticket, which turns this on. */
+export const WEEKLY_SUMMARY_READY = false;
+
 /**
  * The footer's links to the legal pages wait for the pages themselves (ROO-112 · 57),
  * which turns this on, so the footer never links to a page that isn't there.
