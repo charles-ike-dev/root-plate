@@ -22,9 +22,21 @@ export type SignedInUser = {
   isAdmin: boolean;
 };
 
-/** The person these request headers are signed in as, or null for a guest. */
-export async function userFrom(requestHeaders: Headers): Promise<SignedInUser | null> {
-  const session = await (await auth()).api.getSession({ headers: requestHeaders });
+/**
+ * The person these request headers are signed in as, or null for a guest.
+ *
+ * A session is renewed (at most daily, lib/auth.ts) where its cookie can be written too:
+ * in API routes (`renew`, signedInOnly) and /api/auth/get-session. A page can't set a
+ * cookie, so it reads without renewing: renewing only the database row would leave the
+ * cookie to expire on its first date while the row said it was still valid.
+ */
+export async function userFrom(
+  requestHeaders: Headers,
+  { renew = false }: { renew?: boolean } = {},
+): Promise<SignedInUser | null> {
+  const session = await (
+    await auth()
+  ).api.getSession({ headers: requestHeaders, query: { disableRefresh: !renew } });
   if (!session) return null;
   const { user } = session;
   return {
@@ -70,7 +82,7 @@ export async function signedInOnly(
   { user: SignedInUser; denied?: undefined } | { user?: undefined; denied: NextResponse }
 > {
   try {
-    const user = await userFrom(req.headers);
+    const user = await userFrom(req.headers, { renew: true });
     if (user) return { user };
     return { denied: NextResponse.json({ error: SIGN_IN_FIRST }, { status: 401 }) };
   } catch (err) {

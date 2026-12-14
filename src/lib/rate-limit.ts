@@ -54,9 +54,9 @@ const ALL_CORRECTIONS_PER_HOUR = num(process.env.RATE_LIMIT_ALL_CORRECTIONS_PER_
 const ALL_ADMIN_FAILURES_PER_HOUR = 300;
 
 /**
- * Sign-in, sign-up and password requests (ROO-65 · 32), per hour: per address, per email
- * address they name (so guessing one person's password from many addresses, or filling
- * their inbox with links, is slow too), and from everyone (bounding the table, as above).
+ * Sign-in, sign-up and password requests (ROO-65 · 32), per hour (see authRateLimit):
+ * per address; per email address named (with the address, for signing in); and, for the
+ * requests that send email, from everyone together (bounding the table and the emails).
  */
 export const AUTH_LIMITS = {
   perAddress: num(process.env.RATE_LIMIT_AUTH_PER_HOUR, 20),
@@ -453,12 +453,31 @@ export async function rateLimit(
 }
 
 /**
- * For sign-in, sign-up and password requests (ROO-65 · 32, app/api/auth): a 429 when this
- * address, the email address the request names (if any) or everyone together is over
- * AUTH_LIMITS, else null. Every attempt counts, right or wrong: a failed sign-in can't be
- * told apart from a request in progress without holding the limit's lock across it.
+ * What an auth request does, for its limits: `sign-in` checks a password or a token
+ * (signing in, resetting or changing a password); `send` emails someone or makes an
+ * account (sign-up, a reset link, a confirmation link).
  */
-export async function authRateLimit(req: Request, email?: string): Promise<NextResponse | null> {
+export type AuthRequestKind = "sign-in" | "send";
+
+/**
+ * For sign-in, sign-up and password requests (ROO-65 · 32, app/api/auth): a 429 when the
+ * request is over AUTH_LIMITS, else null. Every attempt counts, right or wrong (a failed
+ * sign-in can't be told apart from one in progress without holding the limit's lock).
+ *
+ * - Always per address.
+ * - Signing in, also per email address and address together: guessing one person's
+ *   password is slow from any one address, but nobody elsewhere can use up the person's
+ *   own attempts (a count per email alone would let anyone lock them out).
+ * - Sending, per email address from anywhere (no inbox is filled with links), and from
+ *   everyone together. Signing in is never in that app-wide cap, so a flood can't stop
+ *   people signing in; a flood of made-up addresses (until ROO-132) can only stop new
+ *   sign-ups and reset emails for the hour, which also bounds the email bill.
+ */
+export async function authRateLimit(
+  req: Request,
+  kind: AuthRequestKind,
+  email?: string,
+): Promise<NextResponse | null> {
   const address: Limit = {
     key: `auth:${ipKey(req)}`,
     limit: AUTH_LIMITS.perAddress,
@@ -469,20 +488,23 @@ export async function authRateLimit(req: Request, email?: string): Promise<NextR
   const named = email?.trim().toLowerCase();
   if (named) {
     limits.push({
-      key: `auth:email:${hmacKey(named)}`,
+      key:
+        kind === "sign-in"
+          ? `auth:email-ip:${hmacKey(`${named}\n${clientId(req)}`)}`
+          : `auth:email:${hmacKey(named)}`,
       limit: AUTH_LIMITS.perEmail,
       windowMs: HOUR,
       counts: visitors,
     });
   }
   const all: Limit = {
-    key: "auth-all",
+    key: "auth-send-all",
     limit: AUTH_LIMITS.all,
     windowMs: HOUR,
     counts: appWide,
     appWide: true,
   };
-  limits.push(all);
+  if (kind === "send") limits.push(all);
   const refusal = await take(limits);
   if (!refusal) return null;
   if (refusal.busy) {
@@ -494,10 +516,10 @@ export async function authRateLimit(req: Request, email?: string): Promise<NextR
   if (refusal.limit === all) {
     if (Date.now() - lastAuthCapLog > HOUR) {
       lastAuthCapLog = Date.now();
-      console.error("[rate-limit] The app-wide sign-in cap was reached: an attack?");
+      console.error("[rate-limit] The app-wide sign-up and email cap was reached: an attack?");
     }
     return tooMany(
-      "Lots of sign-in attempts are arriving right now. Try again later.",
+      "Lots of requests like this are arriving right now. Try again later.",
       refusal.retryAfter,
     );
   }

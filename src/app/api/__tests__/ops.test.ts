@@ -4,7 +4,7 @@ import path from "path";
 import { asc } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/db";
-import { aiUsage, rateLimitHits } from "@/db/schema";
+import { aiUsage, rateLimitHits, sessions, users, verifications } from "@/db/schema";
 
 /* The routes the host uses (ROO-122): the hourly prune job and the health check. */
 
@@ -80,6 +80,33 @@ describe("the hourly prune job", () => {
     expect(hits).toEqual([{ key: "analyze:ip:new" }]);
     const kept = await database.select({ at: aiUsage.at }).from(aiUsage).orderBy(asc(aiUsage.at));
     expect(kept.map((r) => Math.round((now - r.at.getTime()) / DAY))).toEqual([89]);
+  });
+
+  it("deletes expired sessions and email links, nothing still valid", async () => {
+    const now = Date.now();
+    const database = await db();
+    await database.delete(users);
+    const [user] = await database
+      .insert(users)
+      .values({ email: "prune@example.com" })
+      .returning({ id: users.id });
+    await database.insert(sessions).values([
+      { token: "old", userId: user.id, expiresAt: new Date(now - 60_000) },
+      { token: "live", userId: user.id, expiresAt: new Date(now + DAY) },
+    ]);
+    await database.insert(verifications).values([
+      { identifier: "reset", value: "old", expiresAt: new Date(now - 60_000) },
+      { identifier: "reset", value: "live", expiresAt: new Date(now + DAY) },
+    ]);
+    const res = await prune({ authorization: `Bearer ${SECRET}` });
+    expect(await res.json()).toEqual({ ok: true, failed: [], more: [] });
+    expect(await database.select({ token: sessions.token }).from(sessions)).toEqual([
+      { token: "live" },
+    ]);
+    expect(await database.select({ value: verifications.value }).from(verifications)).toEqual([
+      { value: "live" },
+    ]);
+    await database.delete(users);
   });
 
   it("refuses anyone without the secret, before touching the database", async () => {

@@ -352,8 +352,9 @@ export const subscriptions = pgTable(
  * Rate limits (ROO-23 · 14.3): one row per counted request, so a limit is a count over
  * the last hour or day, the same on every server and across restarts. `key` is the limit
  * and who it counts: "<route>:ip:<HMAC of the address>", "<route>:account:<id>",
- * "admin-fail:ip:<HMAC>", and the app-wide "ai-daily", "corrections-all" and
- * "admin-fail-all". Rows a day old are deleted (lib/rate-limit.ts).
+ * "admin-fail:ip:<HMAC>", sign-in's "auth:ip:<HMAC>", "auth:email-ip:<HMAC>" and
+ * "auth:email:<HMAC>", and the app-wide "ai-daily", "corrections-all", "admin-fail-all"
+ * and "auth-send-all". Rows a day old are deleted (lib/rate-limit.ts).
  */
 export const rateLimitHits = pgTable(
   "rate_limit_hits",

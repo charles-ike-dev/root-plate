@@ -1,3 +1,4 @@
+import { and, eq, isNull } from "drizzle-orm";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
@@ -90,11 +91,23 @@ function createAuth(database: Db) {
           }),
         },
         update: {
-          // Confirming the address (its link) sets emailVerified: note when.
-          before: async (data) =>
-            data.emailVerified === true
-              ? { data: { ...data, emailVerifiedAt: new Date() } }
-              : undefined,
+          // Keeps emailVerifiedAt in step with emailVerified: the first confirmation's
+          // time (a later update repeating the flag keeps it), cleared if a new address
+          // isn't confirmed yet.
+          after: async (user) => {
+            const at = (user as { emailVerifiedAt?: Date | null }).emailVerifiedAt;
+            if (user.emailVerified && !at) {
+              await database
+                .update(users)
+                .set({ emailVerifiedAt: new Date() })
+                .where(and(eq(users.id, user.id), isNull(users.emailVerifiedAt)));
+            } else if (!user.emailVerified && at) {
+              await database
+                .update(users)
+                .set({ emailVerifiedAt: null })
+                .where(eq(users.id, user.id));
+            }
+          },
         },
       },
       session: {

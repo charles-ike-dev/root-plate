@@ -151,9 +151,29 @@ describe("signing up and in", () => {
     const [user] = await (await db()).select().from(users);
     const context = await (await auth()).$context;
     await context.internalAdapter.updateUser(user.id, { emailVerified: true });
-    const [after] = await (await db()).select().from(users).where(eq(users.id, user.id));
+    const read = async () =>
+      (await (await db()).select().from(users).where(eq(users.id, user.id)))[0];
+    const after = await read();
     expect(after.emailVerified).toBe(true);
     expect(after.emailVerifiedAt).toBeInstanceOf(Date);
+    // A later update repeating the flag keeps the first date.
+    const first = new Date("2026-01-01T00:00:00Z");
+    await (await db()).update(users).set({ emailVerifiedAt: first });
+    await context.internalAdapter.updateUser(user.id, { emailVerified: true, name: "Ada L" });
+    expect((await read()).emailVerifiedAt).toEqual(first);
+    // A new address not confirmed yet clears it.
+    await context.internalAdapter.updateUser(user.id, { emailVerified: false });
+    expect((await read()).emailVerifiedAt).toBeNull();
+  });
+
+  it("doesn't renew a session from a page, which can't set the cookie", async () => {
+    const { route, session } = await load();
+    const cookie = cookieFrom(await signUp(route.POST));
+    const soon = new Date(Date.now() + 60_000);
+    await (await db()).update(sessions).set({ expiresAt: soon });
+    expect(await session.userFrom(new Headers({ cookie }))).not.toBeNull();
+    const [row] = await (await db()).select().from(sessions);
+    expect(row.expiresAt).toEqual(soon);
   });
 
   it("keeps the session token in its HttpOnly cookie, out of every answer's body", async () => {
@@ -238,32 +258,75 @@ describe("reading the signed-in person", () => {
 });
 
 describe("rate limits", () => {
+  const signIn = (
+    POST: (req: Request) => Promise<Response>,
+    ip: string,
+    email = "ada@example.com",
+    password = "guess",
+    path = "/sign-in/email",
+  ) => POST(post(path, { email, password }, ip));
+
   it("limits attempts per address", async () => {
     const { route } = await load({ RATE_LIMIT_AUTH_PER_HOUR: "2" });
-    const attempt = (email: string) =>
-      route.POST(post("/sign-in/email", { email, password: "guess" }, "9.9.9.9"));
-    expect((await attempt("a@example.com")).status).toBe(401);
-    expect((await attempt("b@example.com")).status).toBe(401);
-    const third = await attempt("c@example.com");
+    expect((await signIn(route.POST, "9.9.9.9", "a@example.com")).status).toBe(401);
+    expect((await signIn(route.POST, "9.9.9.9", "b@example.com")).status).toBe(401);
+    const third = await signIn(route.POST, "9.9.9.9", "c@example.com");
     expect(third.status).toBe(429);
     expect(third.headers.get("Retry-After")).toBeTruthy();
     expect((await third.json()).error).toMatch(/too many attempts/i);
   });
 
-  it("limits attempts on one email address from many addresses", async () => {
+  it("limits guesses at one person's password from one address, in any case", async () => {
     const { route } = await load({ RATE_LIMIT_AUTH_PER_EMAIL_PER_HOUR: "2" });
-    const attempt = (ip: string, email = "ada@example.com") =>
-      route.POST(post("/sign-in/email", { email, password: "guess" }, ip));
-    expect((await attempt("1.1.1.1")).status).toBe(401);
-    expect((await attempt("2.2.2.2", "Ada@Example.com")).status).toBe(401);
-    expect((await attempt("3.3.3.3")).status).toBe(429);
-    expect((await attempt("3.3.3.3", "someone@example.com")).status).toBe(401);
+    expect((await signIn(route.POST, "1.1.1.1")).status).toBe(401);
+    expect((await signIn(route.POST, "1.1.1.1", "Ada@Example.com")).status).toBe(401);
+    expect((await signIn(route.POST, "1.1.1.1")).status).toBe(429);
+    // Another person from the same address isn't held up by it.
+    expect((await signIn(route.POST, "1.1.1.1", "bob@example.com")).status).toBe(401);
   });
 
-  it("counts sign-ups too, and not signing out", async () => {
+  it("never lets someone elsewhere lock the person out", async () => {
+    const { route } = await load({ RATE_LIMIT_AUTH_PER_EMAIL_PER_HOUR: "2" });
+    await signUp(route.POST, "ada@example.com", "7.7.7.7");
+    for (const ip of ["1.1.1.1", "1.1.1.1", "1.1.1.1", "2.2.2.2", "2.2.2.2", "2.2.2.2"]) {
+      await signIn(route.POST, ip);
+    }
+    const own = await signIn(route.POST, "8.8.8.8", "ada@example.com", PASSWORD);
+    expect(own.status).toBe(200);
+  });
+
+  it("counts however the path is written", async () => {
+    const { route } = await load({ RATE_LIMIT_AUTH_PER_HOUR: "1" });
+    await signIn(route.POST, "4.4.4.4");
+    for (const path of ["/sign-in/email/", "//sign-in//email", "/Sign-In/Email"]) {
+      expect((await signIn(route.POST, "4.4.4.4", undefined, undefined, path)).status).toBe(429);
+    }
+  });
+
+  it("limits emails to one address from anywhere, and sending from everyone", async () => {
+    const { route } = await load({
+      RATE_LIMIT_AUTH_PER_EMAIL_PER_HOUR: "2",
+      RATE_LIMIT_ALL_AUTH_PER_HOUR: "3",
+    });
+    const reset = (ip: string, email = "ada@example.com") =>
+      route.POST(post("/request-password-reset", { email, redirectTo: "/reset" }, ip));
+    expect((await reset("1.1.1.1")).status).not.toBe(429);
+    expect((await reset("2.2.2.2")).status).not.toBe(429);
+    expect((await reset("3.3.3.3")).status).toBe(429); // the same inbox
+    expect((await reset("3.3.3.3", "bob@example.com")).status).not.toBe(429);
+    const flood = await reset("4.4.4.4", "carol@example.com"); // the app-wide cap of 3
+    expect(flood.status).toBe(429);
+    expect((await flood.json()).error).toMatch(/lots of requests/i);
+    // Signing in is never in that cap.
+    expect((await signIn(route.POST, "5.5.5.5")).status).toBe(401);
+  });
+
+  it("counts sign-ups, and not signing out or signed-in account changes", async () => {
     const { route } = await load({ RATE_LIMIT_AUTH_PER_HOUR: "1" });
     const cookie = cookieFrom(await signUp(route.POST, "ada@example.com", "5.5.5.5"));
     expect((await signUp(route.POST, "bob@example.com", "5.5.5.5")).status).toBe(429);
+    const update = await route.POST(post("/update-user", { name: "Ada L" }, "5.5.5.5", { cookie }));
+    expect(update.status).toBe(200);
     const out = await route.POST(post("/sign-out", {}, "5.5.5.5", { cookie }));
     expect(out.status).toBe(200);
   });
