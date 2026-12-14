@@ -113,6 +113,16 @@ export function warnSettings() {
   // Before a feature sends email, its setup is only a warning (EMAIL_REQUIRED).
   const email = emailProblem();
   if (email && !EMAIL_REQUIRED) console.warn(`[setup] ${email}`);
+  const google = googleSignInProblem();
+  if (google) console.warn(`[setup] ${google}`);
+}
+
+/** Half a Google client (lib/auth.ts turns Google sign-in on only with both), or null. */
+export function googleSignInProblem(): string | null {
+  const id = Boolean(process.env.GOOGLE_CLIENT_ID?.trim());
+  const secret = Boolean(process.env.GOOGLE_CLIENT_SECRET?.trim());
+  if (id === secret) return null;
+  return `Google sign-in stays off: ${id ? "GOOGLE_CLIENT_SECRET" : "GOOGLE_CLIENT_ID"} is not set (README: Sign-in).`;
 }
 
 /**

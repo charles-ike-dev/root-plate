@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { checkDatabase, checkPhotoStorage, warnOldUsageFiles } from "@/lib/startup-checks";
+import {
+  checkDatabase,
+  checkPhotoStorage,
+  googleSignInProblem,
+  warnOldUsageFiles,
+} from "@/lib/startup-checks";
 
 describe("the database check at startup", () => {
   let exit: ReturnType<typeof vi.spyOn>;
@@ -147,5 +152,19 @@ describe("the site address at startup", () => {
       expect(said, url || "(unset)").toBe(warns);
       warn.mockRestore();
     }
+  });
+});
+
+describe("Google sign-in's settings", () => {
+  it("is fine with both or neither, and names the one missing", () => {
+    vi.stubEnv("GOOGLE_CLIENT_ID", "");
+    vi.stubEnv("GOOGLE_CLIENT_SECRET", "");
+    expect(googleSignInProblem()).toBeNull();
+    vi.stubEnv("GOOGLE_CLIENT_ID", "id.apps.googleusercontent.com");
+    expect(googleSignInProblem()).toMatch(/GOOGLE_CLIENT_SECRET is not set/);
+    vi.stubEnv("GOOGLE_CLIENT_SECRET", "secret");
+    expect(googleSignInProblem()).toBeNull();
+    vi.stubEnv("GOOGLE_CLIENT_ID", " ");
+    expect(googleSignInProblem()).toMatch(/GOOGLE_CLIENT_ID is not set/);
   });
 });

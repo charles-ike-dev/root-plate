@@ -54,6 +54,17 @@ const ALL_CORRECTIONS_PER_HOUR = num(process.env.RATE_LIMIT_ALL_CORRECTIONS_PER_
 const ALL_ADMIN_FAILURES_PER_HOUR = 300;
 
 /**
+ * Sign-in, sign-up and password requests (ROO-65 · 32), per hour: per address, per email
+ * address they name (so guessing one person's password from many addresses, or filling
+ * their inbox with links, is slow too), and from everyone (bounding the table, as above).
+ */
+export const AUTH_LIMITS = {
+  perAddress: num(process.env.RATE_LIMIT_AUTH_PER_HOUR, 20),
+  perEmail: num(process.env.RATE_LIMIT_AUTH_PER_EMAIL_PER_HOUR, 10),
+  all: num(process.env.RATE_LIMIT_ALL_AUTH_PER_HOUR, 5000),
+};
+
+/**
  * The count for a request with no address. `next start` fills x-forwarded-for from the
  * connection when it's missing, so only a request that sent an empty one lands here.
  */
@@ -69,8 +80,11 @@ export function clientId(req: Request): string {
  * copy of the database can't be turned back into addresses), so a made-up header of any
  * length is a short, fixed key; prefixed, so no header can pass for an account.
  */
-const ipKey = (req: Request) =>
-  `ip:${createHmac("sha256", serverKey("rate-limit")).update(clientId(req)).digest("hex").slice(0, 32)}`;
+const ipKey = (req: Request) => `ip:${hmacKey(clientId(req))}`;
+
+/** A short, fixed key for a value no copy of the database should show (an address). */
+const hmacKey = (value: string) =>
+  createHmac("sha256", serverKey("rate-limit")).update(value).digest("hex").slice(0, 32);
 
 /** One limit to check: the key, how many hits in how long, its memory counts, and whether
  * it's a visitor's (locked) or the whole app's (not locked; a tenth in memory). */
@@ -238,6 +252,7 @@ let memoryUntil = 0;
 let warned = false;
 let lastQueryErrorLog = 0;
 let lastCapLog = 0;
+let lastAuthCapLog = 0;
 
 const hitsIn = (counts: Counts, key: string, windowMs: number, now: number) =>
   (counts.get(key) ?? []).filter((t) => now - t < windowMs);
@@ -433,6 +448,62 @@ export async function rateLimit(
   const minutes = Math.max(1, Math.ceil(refusal.retryAfter / 60));
   return tooMany(
     `You've reached the limit for now. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+    refusal.retryAfter,
+  );
+}
+
+/**
+ * For sign-in, sign-up and password requests (ROO-65 · 32, app/api/auth): a 429 when this
+ * address, the email address the request names (if any) or everyone together is over
+ * AUTH_LIMITS, else null. Every attempt counts, right or wrong: a failed sign-in can't be
+ * told apart from a request in progress without holding the limit's lock across it.
+ */
+export async function authRateLimit(req: Request, email?: string): Promise<NextResponse | null> {
+  const address: Limit = {
+    key: `auth:${ipKey(req)}`,
+    limit: AUTH_LIMITS.perAddress,
+    windowMs: HOUR,
+    counts: visitors,
+  };
+  const limits: Limit[] = [address];
+  const named = email?.trim().toLowerCase();
+  if (named) {
+    limits.push({
+      key: `auth:email:${hmacKey(named)}`,
+      limit: AUTH_LIMITS.perEmail,
+      windowMs: HOUR,
+      counts: visitors,
+    });
+  }
+  const all: Limit = {
+    key: "auth-all",
+    limit: AUTH_LIMITS.all,
+    windowMs: HOUR,
+    counts: appWide,
+    appWide: true,
+  };
+  limits.push(all);
+  const refusal = await take(limits);
+  if (!refusal) return null;
+  if (refusal.busy) {
+    return tooMany(
+      "Lots of requests are arriving at once. Try again in a few seconds.",
+      refusal.retryAfter,
+    );
+  }
+  if (refusal.limit === all) {
+    if (Date.now() - lastAuthCapLog > HOUR) {
+      lastAuthCapLog = Date.now();
+      console.error("[rate-limit] The app-wide sign-in cap was reached: an attack?");
+    }
+    return tooMany(
+      "Lots of sign-in attempts are arriving right now. Try again later.",
+      refusal.retryAfter,
+    );
+  }
+  const minutes = Math.max(1, Math.ceil(refusal.retryAfter / 60));
+  return tooMany(
+    `Too many attempts. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`,
     refusal.retryAfter,
   );
 }
