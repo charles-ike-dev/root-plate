@@ -198,6 +198,19 @@ describe("signing up and in", () => {
     for (const s of list) expect(s).not.toHaveProperty("token");
   });
 
+  it("signs out a request with no body at all", async () => {
+    const { route, session } = await load();
+    const cookie = cookieFrom(await signUp(route.POST));
+    const out = await route.POST(
+      new Request(`${ORIGIN}/api/auth/sign-out`, {
+        method: "POST",
+        headers: { cookie, origin: ORIGIN },
+      }),
+    );
+    expect(out.status).toBe(200);
+    expect(await session.userFrom(new Headers({ cookie }))).toBeNull();
+  });
+
   it("stops the cookie working once signed out", async () => {
     const { route, session } = await load();
     const cookie = cookieFrom(await signUp(route.POST));
@@ -348,6 +361,11 @@ describe("rate limits", () => {
     expect((await change("1.1.1.1")).status).not.toBe(429);
     expect((await change("2.2.2.2")).status).not.toBe(429);
     expect((await change("3.3.3.3")).status).toBe(429);
+    // Checking the password shares the count: the same guess by another way.
+    const verify = await route.POST(
+      post("/verify-password", { password: "guess" }, "4.4.4.4", { cookie }),
+    );
+    expect(verify.status).toBe(429);
   });
   it("refuses an oversized body on any POST, counted or not", async () => {
     const { route } = await load();

@@ -3,6 +3,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { db, type Db } from "@/db";
+import { limited } from "@/db/limited";
 import { accounts, sessions, users, verifications } from "@/db/schema";
 import { siteUrl } from "@/lib/seo";
 import { serverKey } from "@/lib/server-key";
@@ -112,18 +113,25 @@ function createAuth(database: Db) {
           // Keeps emailVerifiedAt in step with emailVerified: the first confirmation's
           // time (a later update repeating the flag keeps it), cleared if a new address
           // isn't confirmed yet.
+          // Bounded like the app's other writes (limited); a failure is logged, never
+          // failing the request whose change is already saved.
           after: async (user) => {
             const at = (user as { emailVerifiedAt?: Date | null }).emailVerifiedAt;
-            if (user.emailVerified && !at) {
-              await database
-                .update(users)
-                .set({ emailVerifiedAt: new Date() })
-                .where(and(eq(users.id, user.id), isNull(users.emailVerifiedAt)));
-            } else if (!user.emailVerified && at) {
-              await database
-                .update(users)
-                .set({ emailVerifiedAt: null })
-                .where(eq(users.id, user.id));
+            try {
+              if (user.emailVerified && !at) {
+                await limited((tx) =>
+                  tx
+                    .update(users)
+                    .set({ emailVerifiedAt: new Date() })
+                    .where(and(eq(users.id, user.id), isNull(users.emailVerifiedAt))),
+                );
+              } else if (!user.emailVerified && at) {
+                await limited((tx) =>
+                  tx.update(users).set({ emailVerifiedAt: null }).where(eq(users.id, user.id)),
+                );
+              }
+            } catch (err) {
+              console.error("[auth] Could not note when an address was confirmed.", err);
             }
           },
         },

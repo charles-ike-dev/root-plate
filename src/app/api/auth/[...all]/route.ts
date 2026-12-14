@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { errorResponse, readBody } from "@/lib/api-helpers";
 import { auth } from "@/lib/auth";
 import { authRateLimit, countInboxEmail, inboxFull, type AuthRequestKind } from "@/lib/rate-limit";
-import { userFrom } from "@/lib/session";
+import { userFrom, type SignedInUser } from "@/lib/session";
 
 /**
  * Better Auth's endpoints (ROO-65 · 32, lib/auth.ts): /api/auth/sign-up/email,
@@ -31,6 +31,8 @@ type Counted = {
    * Better Auth's own for a sent link, and nothing is sent.
    */
   inbox?: Record<string, unknown>;
+  /** It may email the signed-in person's current address instead: that inbox counts too. */
+  inboxCurrent?: true;
 };
 
 /** The counted POSTs (see the top of this file). */
@@ -40,6 +42,9 @@ const COUNTED: Record<string, Counted> = {
   "/sign-in/social": { kind: "sign-in" },
   "/reset-password": { kind: "sign-in" },
   "/change-password": { kind: "sign-in", perAccount: true },
+  // Both answer whether a password is right: guessable with a stolen session otherwise.
+  "/verify-password": { kind: "sign-in", perAccount: true },
+  "/delete-user": { kind: "sign-in", perAccount: true },
   // Not per email: once the account exists, signing up with its address again fails.
   "/sign-up/email": { kind: "send" },
   "/request-password-reset": {
@@ -51,7 +56,13 @@ const COUNTED: Record<string, Counted> = {
     },
   },
   "/send-verification-email": { kind: "send", emailField: "email", inbox: { status: true } },
-  "/change-email": { kind: "send", emailField: "newEmail", inbox: { status: true } },
+  // A confirmed account's change is confirmed from its current address.
+  "/change-email": {
+    kind: "send",
+    emailField: "newEmail",
+    inbox: { status: true },
+    inboxCurrent: true,
+  },
 };
 
 async function handle(req: Request): Promise<Response> {
@@ -116,7 +127,12 @@ export async function POST(req: Request) {
   // request back, rebuilt from those bytes.
   const read = await readBody(req);
   if (!read.ok) return read.response;
-  const forwarded = new Request(req.url, { method: "POST", headers: req.headers, body: read.body });
+  // No body stays no body: an empty one would reach Better Auth as "" and fail its checks.
+  const forwarded = new Request(req.url, {
+    method: "POST",
+    headers: req.headers,
+    body: read.body.length ? read.body : undefined,
+  });
   const counted = COUNTED[endpoint(req)];
   if (!counted) return handle(forwarded);
   const type = req.headers.get("content-type") ?? "";
@@ -124,21 +140,25 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request." }, { status: 415 });
   }
   const email = counted.emailField ? stringField(read.body, counted.emailField) : undefined;
-  let account: string | undefined;
-  if (counted.perAccount) {
+  let user: SignedInUser | null = null;
+  if (counted.perAccount || counted.inboxCurrent) {
     try {
-      account = (await userFrom(req.headers))?.id;
+      user = await userFrom(req.headers);
     } catch (err) {
       return errorResponse(err);
     }
   }
+  const account = counted.perAccount ? user?.id : undefined;
   const limited = await authRateLimit(req, counted.kind, { email, account });
   if (limited) return limited;
-  if (counted.inbox && email && (await inboxFull(email))) {
-    return NextResponse.json(counted.inbox);
+  const inboxes = counted.inbox
+    ? [email, counted.inboxCurrent ? user?.email : undefined].filter((e): e is string => !!e)
+    : [];
+  for (const inbox of inboxes) {
+    if (await inboxFull(inbox)) return NextResponse.json(counted.inbox);
   }
   const res = await handle(forwarded);
   // Only a link actually sent counts against the inbox.
-  if (counted.inbox && email && res.ok) await countInboxEmail(email);
+  if (res.ok) for (const inbox of inboxes) await countInboxEmail(inbox);
   return res;
 }
