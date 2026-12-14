@@ -28,6 +28,8 @@ export function safeReturnPath(value: string | null | undefined): string {
     return HOME_PATH;
   }
   if (url.origin !== "https://rootplate.invalid") return HOME_PATH;
+  // Checked again after the URL is resolved: "/.//evil.example" resolves to "//evil...".
+  if (/^\/[/\\]/.test(url.pathname)) return HOME_PATH;
   if (url.pathname === SIGN_IN_PATH || url.pathname.startsWith(`${SIGN_IN_PATH}/`)) {
     return HOME_PATH;
   }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { errorResponse, readJson } from "@/lib/api-helpers";
+import { errorResponse, readBody } from "@/lib/api-helpers";
 import { auth } from "@/lib/auth";
-import { authRateLimit, type AuthRequestKind } from "@/lib/rate-limit";
+import { authRateLimit, inboxFull, type AuthRequestKind } from "@/lib/rate-limit";
 
 /**
  * Better Auth's endpoints (ROO-65 · 32, lib/auth.ts): /api/auth/sign-up/email,
@@ -19,17 +19,22 @@ import { authRateLimit, type AuthRequestKind } from "@/lib/rate-limit";
 
 const AUTH_BASE = "/api/auth";
 
-/** The counted POSTs: what each does, and the body field naming an email address. */
-const COUNTED: Record<string, { kind: AuthRequestKind; emailField?: string }> = {
+/**
+ * The counted POSTs: what each does, and the body field naming an email address. An
+ * `inbox` one emails that address a link, limited per inbox too (inboxFull): past it, it
+ * answers as Better Auth does ({ status: true }) and sends nothing.
+ */
+const COUNTED: Record<string, { kind: AuthRequestKind; emailField?: string; inbox?: true }> = {
   "/sign-in/email": { kind: "sign-in", emailField: "email" },
   // Starts Google's sign-in: no password, but each one stores a short-lived state row.
   "/sign-in/social": { kind: "sign-in" },
   "/reset-password": { kind: "sign-in" },
   "/change-password": { kind: "sign-in" },
-  "/sign-up/email": { kind: "send", emailField: "email" },
-  "/request-password-reset": { kind: "send", emailField: "email" },
-  "/send-verification-email": { kind: "send", emailField: "email" },
-  "/change-email": { kind: "send", emailField: "newEmail" },
+  // Not per email: once the account exists, signing up with its address again fails.
+  "/sign-up/email": { kind: "send" },
+  "/request-password-reset": { kind: "send", emailField: "email", inbox: true },
+  "/send-verification-email": { kind: "send", emailField: "email", inbox: true },
+  "/change-email": { kind: "send", emailField: "newEmail", inbox: true },
 };
 
 async function handle(req: Request): Promise<Response> {
@@ -76,23 +81,36 @@ function endpoint(req: Request): string {
   return `/${path.split("/").filter(Boolean).join("/")}`.toLowerCase();
 }
 
+/** A JSON body's field, if the body is JSON and the field a string. */
+function stringField(body: Uint8Array, field: string): string | undefined {
+  try {
+    const value = (JSON.parse(new TextDecoder().decode(body)) as Record<string, unknown> | null)?.[
+      field
+    ];
+    return typeof value === "string" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function POST(req: Request) {
+  // Every body is read only up to MAX_JSON_BYTES (a larger one gets a 413 before it is
+  // held in memory), counted or not: Better Auth would read any size. It gets the same
+  // request back, rebuilt from those bytes.
+  const read = await readBody(req);
+  if (!read.ok) return read.response;
+  const forwarded = new Request(req.url, { method: "POST", headers: req.headers, body: read.body });
   const counted = COUNTED[endpoint(req)];
-  if (!counted) return handle(req);
+  if (!counted) return handle(forwarded);
   const type = req.headers.get("content-type") ?? "";
   if (!/^application\/json\b/i.test(type.trim())) {
     return NextResponse.json({ error: "Invalid request." }, { status: 415 });
   }
-  const read = await readJson(req.clone());
-  if (!read.ok) return read.response;
-  const email = counted.emailField
-    ? (read.json as Record<string, unknown> | null)?.[counted.emailField]
-    : undefined;
-  const limited = await authRateLimit(
-    req,
-    counted.kind,
-    typeof email === "string" ? email : undefined,
-  );
+  const email = counted.emailField ? stringField(read.body, counted.emailField) : undefined;
+  const limited = await authRateLimit(req, counted.kind, email);
   if (limited) return limited;
-  return handle(req);
+  if (counted.inbox && email && (await inboxFull(email))) {
+    return NextResponse.json({ status: true });
+  }
+  return handle(forwarded);
 }

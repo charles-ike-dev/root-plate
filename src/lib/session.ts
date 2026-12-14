@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
+import { isAPIError } from "better-auth/api";
 import { errorResponse } from "@/lib/api-helpers";
 import { auth } from "@/lib/auth";
 import { safeReturnPath, signInHref } from "@/lib/auth-paths";
@@ -72,6 +73,8 @@ export async function redirectIfSignedIn(next?: string | null): Promise<void> {
 /** The answer to a guest calling a signed-in API. */
 export const SIGN_IN_FIRST = "Please sign in first.";
 
+const signInFirst = () => NextResponse.json({ error: SIGN_IN_FIRST }, { status: 401 });
+
 /**
  * For a signed-in API route: `{ user }`, or `{ denied }`, a response to return as it is
  * (401 for a guest; the usual error answer if the database can't say).
@@ -84,8 +87,10 @@ export async function signedInOnly(
   try {
     const user = await userFrom(req.headers, { renew: true });
     if (user) return { user };
-    return { denied: NextResponse.json({ error: SIGN_IN_FIRST }, { status: 401 }) };
+    return { denied: signInFirst() };
   } catch (err) {
+    // A session ended just as it was being renewed (signed out in another tab): a guest.
+    if (isAPIError(err) && err.statusCode === 401) return { denied: signInFirst() };
     return { denied: errorResponse(err) };
   }
 }

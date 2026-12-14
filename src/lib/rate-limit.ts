@@ -54,13 +54,15 @@ const ALL_CORRECTIONS_PER_HOUR = num(process.env.RATE_LIMIT_ALL_CORRECTIONS_PER_
 const ALL_ADMIN_FAILURES_PER_HOUR = 300;
 
 /**
- * Sign-in, sign-up and password requests (ROO-65 · 32), per hour (see authRateLimit):
- * per address; per email address named (with the address, for signing in); and, for the
- * requests that send email, from everyone together (bounding the table and the emails).
+ * Sign-in, sign-up and password requests (ROO-65 · 32), per hour (see authRateLimit and
+ * inboxFull): per address; signing in, per email address with the address and (far
+ * higher) from anywhere; emails, per inbox; and sign-ups and emails from everyone
+ * together (bounding the table and the emails).
  */
 export const AUTH_LIMITS = {
   perAddress: num(process.env.RATE_LIMIT_AUTH_PER_HOUR, 20),
   perEmail: num(process.env.RATE_LIMIT_AUTH_PER_EMAIL_PER_HOUR, 10),
+  perEmailAnywhere: num(process.env.RATE_LIMIT_AUTH_PER_EMAIL_ANYWHERE_PER_HOUR, 100),
   all: num(process.env.RATE_LIMIT_ALL_AUTH_PER_HOUR, 5000),
 };
 
@@ -465,13 +467,15 @@ export type AuthRequestKind = "sign-in" | "send";
  * sign-in can't be told apart from one in progress without holding the limit's lock).
  *
  * - Always per address.
- * - Signing in, also per email address and address together: guessing one person's
- *   password is slow from any one address, but nobody elsewhere can use up the person's
- *   own attempts (a count per email alone would let anyone lock them out).
- * - Sending, per email address from anywhere (no inbox is filled with links), and from
- *   everyone together. Signing in is never in that app-wide cap, so a flood can't stop
- *   people signing in; a flood of made-up addresses (until ROO-132) can only stop new
- *   sign-ups and reset emails for the hour, which also bounds the email bill.
+ * - Signing in, also per email address and address together (perEmail): guessing one
+ *   person's password is slow from any one address, and nobody elsewhere uses up the
+ *   person's own attempts. And per email address from anywhere, far higher
+ *   (perEmailAnywhere): while addresses can be made up (until ROO-132) the others don't
+ *   bound guessing, this does; locking someone out takes a flood naming them all hour.
+ * - Sending (sign-ups, email links), from everyone together. Signing in is never in that
+ *   app-wide cap, so a flood can't stop people signing in; a flood of made-up addresses
+ *   can only stop new sign-ups and reset emails for the hour (bounding the email bill).
+ *   Each inbox has its own quiet limit (inboxFull).
  */
 export async function authRateLimit(
   req: Request,
@@ -486,16 +490,21 @@ export async function authRateLimit(
   };
   const limits: Limit[] = [address];
   const named = email?.trim().toLowerCase();
-  if (named) {
-    limits.push({
-      key:
-        kind === "sign-in"
-          ? `auth:email-ip:${hmacKey(`${named}\n${clientId(req)}`)}`
-          : `auth:email:${hmacKey(named)}`,
-      limit: AUTH_LIMITS.perEmail,
-      windowMs: HOUR,
-      counts: visitors,
-    });
+  if (named && kind === "sign-in") {
+    limits.push(
+      {
+        key: `auth:email-ip:${hmacKey(`${named}\n${clientId(req)}`)}`,
+        limit: AUTH_LIMITS.perEmail,
+        windowMs: HOUR,
+        counts: visitors,
+      },
+      {
+        key: `auth:email:${hmacKey(named)}`,
+        limit: AUTH_LIMITS.perEmailAnywhere,
+        windowMs: HOUR,
+        counts: visitors,
+      },
+    );
   }
   const all: Limit = {
     key: "auth-send-all",
@@ -528,4 +537,22 @@ export async function authRateLimit(
     `Too many attempts. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`,
     refusal.retryAfter,
   );
+}
+
+/**
+ * Whether one email address has had its AUTH_LIMITS.perEmail emails (reset or confirmation
+ * links) this hour, counting this one; true then. The caller then answers as if it had
+ * sent the email and sends nothing: no inbox is flooded, and nobody who floods one can
+ * stop its owner being told "check your email" (the earlier links are there to use).
+ */
+export async function inboxFull(email: string): Promise<boolean> {
+  const refusal = await take([
+    {
+      key: `auth:inbox:${hmacKey(email.trim().toLowerCase())}`,
+      limit: AUTH_LIMITS.perEmail,
+      windowMs: HOUR,
+      counts: visitors,
+    },
+  ]);
+  return refusal !== null;
 }

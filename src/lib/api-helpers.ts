@@ -85,6 +85,20 @@ export async function readForm(req: Request): Promise<{ ok: true; form: FormData
   }
 }
 
+/**
+ * A body's bytes, whatever its type, refused (413) past `max`: for a route that passes
+ * the request on (app/api/auth), rebuilt from these bytes. Read the request itself, never
+ * a clone: cancelling one branch of a cloned body waits for the other.
+ */
+export async function readBody(
+  req: Request,
+  max = MAX_JSON_BYTES,
+): Promise<{ ok: true; body: Uint8Array<ArrayBuffer> } | Refused> {
+  const body = await readCapped(req, max);
+  if (!body) return tooLarge("That request is too large.");
+  return { ok: true, body };
+}
+
 /** A JSON body (null when it isn't JSON), refused (413) past MAX_JSON_BYTES. */
 export async function readJson(req: Request): Promise<{ ok: true; json: unknown } | Refused> {
   const body = await readCapped(req, MAX_JSON_BYTES);

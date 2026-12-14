@@ -5,6 +5,10 @@ describe("safeReturnPath", () => {
   it("keeps a path on this site, with its query and fragment", () => {
     expect(safeReturnPath("/meals")).toBe("/meals");
     expect(safeReturnPath("/meals/abc?tab=photo#top")).toBe("/meals/abc?tab=photo#top");
+    // Whatever it says, the result is never another site.
+    for (const tricky of ["/./meals", "/a/../meals", "/meals?next=//evil.example"]) {
+      expect(safeReturnPath(tricky)).toMatch(/^\/(?![/\\])/);
+    }
   });
 
   it.each([
@@ -14,6 +18,10 @@ describe("safeReturnPath", () => {
     "meals",
     "//evil.example",
     "/\\evil.example",
+    "/.//evil.example",
+    "/..//evil.example",
+    "/%2e//evil.example",
+    "/a/..//evil.example",
     "/\t/evil.example",
     "https://evil.example/meals",
     "javascript:alert(1)",
