@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { errorResponse, readBody } from "@/lib/api-helpers";
 import { auth } from "@/lib/auth";
-import { authRateLimit, countInboxEmail, inboxFull, type AuthRequestKind } from "@/lib/rate-limit";
-import { userFrom, type SignedInUser } from "@/lib/session";
+import { authRateLimit, type AuthRequestKind } from "@/lib/rate-limit";
+import { userFrom } from "@/lib/session";
 
 /**
  * Better Auth's endpoints (ROO-65 · 32, lib/auth.ts): /api/auth/sign-up/email,
@@ -13,7 +13,8 @@ import { userFrom, type SignedInUser } from "@/lib/session";
  * email address they name, so no other body type can slip past that count. Everything
  * else needs a session already (Better Auth checks) or only reads: reading the session,
  * Google's return and email links aren't counted, nor are signed-in account changes
- * (each feature limits its own, per account).
+ * (each feature limits its own, per account). Emailed links are limited per inbox where
+ * they are sent (mayEmailLink, in the email callbacks), not here.
  *
  * No answer's body carries the session token (withoutTokens).
  */
@@ -26,13 +27,6 @@ type Counted = {
   emailField?: string;
   /** Counted per signed-in account too (it checks that person's password). */
   perAccount?: true;
-  /**
-   * It emails that address a link, limited per inbox (inboxFull): past it, this answer,
-   * Better Auth's own for a sent link, and nothing is sent.
-   */
-  inbox?: Record<string, unknown>;
-  /** It may email the signed-in person's current address instead: that inbox counts too. */
-  inboxCurrent?: true;
 };
 
 /** The counted POSTs (see the top of this file). */
@@ -47,22 +41,9 @@ const COUNTED: Record<string, Counted> = {
   "/delete-user": { kind: "sign-in", perAccount: true },
   // Not per email: once the account exists, signing up with its address again fails.
   "/sign-up/email": { kind: "send" },
-  "/request-password-reset": {
-    kind: "send",
-    emailField: "email",
-    inbox: {
-      status: true,
-      message: "If this email exists in our system, check your email for the reset link",
-    },
-  },
-  "/send-verification-email": { kind: "send", emailField: "email", inbox: { status: true } },
-  // A confirmed account's change is confirmed from its current address.
-  "/change-email": {
-    kind: "send",
-    emailField: "newEmail",
-    inbox: { status: true },
-    inboxCurrent: true,
-  },
+  "/request-password-reset": { kind: "send" },
+  "/send-verification-email": { kind: "send" },
+  "/change-email": { kind: "send" },
 };
 
 async function handle(req: Request): Promise<Response> {
@@ -140,25 +121,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request." }, { status: 415 });
   }
   const email = counted.emailField ? stringField(read.body, counted.emailField) : undefined;
-  let user: SignedInUser | null = null;
-  if (counted.perAccount || counted.inboxCurrent) {
+  let account: string | undefined;
+  // Only with a session cookie: without one Better Auth refuses anyway, and a flood
+  // without one never reaches the database before its limit.
+  if (counted.perAccount && /session_token=/.test(req.headers.get("cookie") ?? "")) {
     try {
-      user = await userFrom(req.headers);
+      account = (await userFrom(req.headers))?.id;
     } catch (err) {
       return errorResponse(err);
     }
   }
-  const account = counted.perAccount ? user?.id : undefined;
   const limited = await authRateLimit(req, counted.kind, { email, account });
   if (limited) return limited;
-  const inboxes = counted.inbox
-    ? [email, counted.inboxCurrent ? user?.email : undefined].filter((e): e is string => !!e)
-    : [];
-  for (const inbox of inboxes) {
-    if (await inboxFull(inbox)) return NextResponse.json(counted.inbox);
-  }
-  const res = await handle(forwarded);
-  // Only a link actually sent counts against the inbox.
-  if (res.ok) for (const inbox of inboxes) await countInboxEmail(inbox);
-  return res;
+  return handle(forwarded);
 }

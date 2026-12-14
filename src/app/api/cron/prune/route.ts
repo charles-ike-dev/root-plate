@@ -20,10 +20,15 @@ export async function GET(req: Request) {
   if (denied) return denied;
   // Stops starting batches well before maxDuration, so the answer (and its log) is ours.
   const until = Date.now() + DEADLINE_MS;
-  const [usage, hits, signIns] = await Promise.allSettled([
-    pruneUsage(until),
-    pruneOldHits(until),
-    pruneExpiredSignIns(until),
+  // Two at a time at most (the AI cost records, then the hits followed by sign-in's
+  // expired rows), so a stalled database never takes more of the pool than before.
+  const settle = <T>(work: () => Promise<T>) => Promise.allSettled([work()]).then(([r]) => r);
+  const [usage, [hits, signIns]] = await Promise.all([
+    settle(() => pruneUsage(until)),
+    (async () => [
+      await settle(() => pruneOldHits(until)),
+      await settle(() => pruneExpiredSignIns(until)),
+    ])(),
   ]);
   const failed: string[] = [];
   const more: string[] = [];

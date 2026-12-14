@@ -31,16 +31,12 @@ export async function register() {
   const { pruneSoon } = await import("@/lib/ai-usage");
   // Old rate limit hits go the same way, so the table never grows on a quiet server.
   const { pruneSoon: pruneRateLimits } = await import("@/lib/rate-limit");
-  // And expired sessions and email links (sign-in, ROO-65).
-  const { pruneExpiredSignIns } = await import("@/lib/auth-prune");
+  // (It also deletes expired sessions and email links, sign-in's, after the hits.)
   const timers = globalThis as { rootplateUsagePrune?: ReturnType<typeof setInterval> };
   clearInterval(timers.rootplateUsagePrune);
   const prune = () => {
     pruneSoon();
     pruneRateLimits();
-    pruneExpiredSignIns().catch((err) =>
-      console.error("[auth] Could not delete expired sessions and links.", err),
-    );
   };
   prune();
   timers.rootplateUsagePrune = setInterval(prune, 60 * 60 * 1000);

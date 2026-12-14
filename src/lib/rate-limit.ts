@@ -3,6 +3,7 @@ import { and, asc, count, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { after, NextResponse } from "next/server";
 import { isConnectionError, isTimeoutError, limited, type Tx } from "@/db/limited";
 import { rateLimitHits } from "@/db/schema";
+import { pruneExpiredSignIns } from "@/lib/auth-prune";
 import { serverKey } from "@/lib/server-key";
 
 /**
@@ -60,7 +61,8 @@ const ALL_ADMIN_FAILURES_PER_HOUR = 300;
  * together (bounding the table and the emails).
  */
 export const AUTH_LIMITS = {
-  perAddress: num(process.env.RATE_LIMIT_AUTH_PER_HOUR, 20),
+  // Room for people sharing one address (an office, a campus, a mobile carrier).
+  perAddress: num(process.env.RATE_LIMIT_AUTH_PER_HOUR, 50),
   perEmail: num(process.env.RATE_LIMIT_AUTH_PER_EMAIL_PER_HOUR, 10),
   all: num(process.env.RATE_LIMIT_ALL_AUTH_PER_HOUR, 5000),
 };
@@ -221,10 +223,14 @@ export async function pruneOldHits(until = Infinity): Promise<boolean> {
 export function pruneSoon() {
   if (Date.now() - P.last < HOUR) return;
   P.last = Date.now();
-  const pruning = pruneOldHits().catch((err) => {
-    // A prune that keeps failing lets the table grow: said, at most hourly (it runs hourly).
-    console.error("[rate-limit] Could not delete old rate limit hits.", err);
-  });
+  // Then expired sessions and email links (sign-in, ROO-65), on the same connection slot
+  // and clock: one hourly prune of this kind at a time, never two side by side.
+  const pruning = pruneOldHits()
+    .then(() => pruneExpiredSignIns())
+    .catch((err) => {
+      // A prune that keeps failing lets a table grow: said, at most hourly (it runs hourly).
+      console.error("[rate-limit] Could not delete old rate limit hits or sessions.", err);
+    });
   // A serverless function stays alive for it, but never past PRUNE_WAIT_MS: a stalled
   // database or a long backlog mustn't keep a person's request running (and billed).
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -542,48 +548,24 @@ ${clientId(req)}`)}`,
   );
 }
 
-/** One inbox's count of emailed links (reset, confirmation, a new address's). */
-const inboxLimit = (email: string): Limit => ({
-  key: `auth:inbox:${hmacKey(email.trim().toLowerCase())}`,
-  limit: AUTH_LIMITS.perEmail,
-  windowMs: HOUR,
-  counts: visitors,
-});
-
 /**
- * Whether one email address has been sent its AUTH_LIMITS.perEmail links this hour. The
- * caller then answers as if it had sent another and sends nothing: no inbox is flooded,
- * and a flood can't make the owner's own request fail (the links sent still work). Only
- * links actually sent count (countInboxEmail, after the request succeeds), so refused
- * requests can't fill it. Read without a lock: two at once may send one over.
+ * For the code that emails a sign-in link (reset, confirmation, a change of address: the
+ * Better Auth callbacks ROO-66 and ROO-68 write), called just before sending: true when
+ * this inbox may be sent another link this hour (and counts it), false when it has had
+ * AUTH_LIMITS.perEmail. On false the callback sends nothing and returns as if it had, so
+ * Better Auth answers as usual: no inbox is flooded, a flood can't make the owner's own
+ * request fail, and the links already sent still work. Counted here, where an email is
+ * really sent, never from an answer that may not have sent one.
  */
-export async function inboxFull(email: string): Promise<boolean> {
-  const l = inboxLimit(email);
-  if (Date.now() >= memoryUntil) {
-    try {
-      const since = new Date(Date.now() - l.windowMs);
-      const [{ hits }] = await limited((tx) =>
-        tx
-          .select({ hits: count() })
-          .from(rateLimitHits)
-          .where(and(eq(rateLimitHits.key, l.key), gt(rateLimitHits.at, since))),
-      );
-      return hits >= l.limit;
-    } catch {
-      // Counted in memory below (take logs a database that keeps failing).
-    }
-  }
-  return hitsIn(l.counts, l.key, l.windowMs, Date.now()).length >= l.limit;
-}
-
-/** Counts a link sent to this inbox (after the request that sent it succeeded). */
-export async function countInboxEmail(email: string): Promise<void> {
-  const l = inboxLimit(email);
-  memoryRecord([l]);
-  if (Date.now() < memoryUntil) return;
-  try {
-    await limited((tx) => tx.insert(rateLimitHits).values({ key: l.key, at: new Date() }));
-  } catch (err) {
-    console.error("[rate-limit] Could not count an emailed link.", err);
-  }
+export async function mayEmailLink(email: string): Promise<boolean> {
+  const refusal = await take([
+    {
+      key: `auth:inbox:${hmacKey(email.trim().toLowerCase())}`,
+      limit: AUTH_LIMITS.perEmail,
+      windowMs: HOUR,
+      counts: visitors,
+    },
+  ]);
+  // Busy (another link to this inbox at the same moment): sent, rather than lost.
+  return !refusal || Boolean(refusal.busy);
 }

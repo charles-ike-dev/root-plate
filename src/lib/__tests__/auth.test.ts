@@ -316,25 +316,23 @@ describe("rate limits", () => {
     }
   });
 
-  it("sends at most 10 links an hour to one inbox, then answers quietly", async () => {
-    const { route } = await load({ RATE_LIMIT_AUTH_PER_EMAIL_PER_HOUR: "2" });
-    const { countInboxEmail } = await import("@/lib/rate-limit");
-    const reset = (ip: string, email = "ada@example.com") =>
-      route.POST(post("/request-password-reset", { email, redirectTo: "/reset" }, ip));
-    // Reset emails come with ROO-68: until then Better Auth refuses, and a refused
-    // request never counts against the inbox.
-    for (const ip of ["1.1.1.1", "2.2.2.2", "3.3.3.3"]) expect((await reset(ip)).status).toBe(400);
-    // Two links sent: the inbox is full, answered as Better Auth does, and nothing sent.
-    await countInboxEmail("ada@example.com");
-    await countInboxEmail("ADA@example.com");
-    const quiet = await reset("4.4.4.4");
-    expect(quiet.status).toBe(200);
-    expect(await quiet.json()).toEqual({
-      status: true,
-      message: "If this email exists in our system, check your email for the reset link",
-    });
-    expect((await reset("4.4.4.4", "bob@example.com")).status).toBe(400);
+  it("lets the email code send at most 10 links an hour to one inbox", async () => {
+    await load({ RATE_LIMIT_AUTH_PER_EMAIL_PER_HOUR: "2" });
+    const { mayEmailLink } = await import("@/lib/rate-limit");
+    expect(await mayEmailLink("ada@example.com")).toBe(true);
+    expect(await mayEmailLink("ADA@example.com ")).toBe(true);
+    expect(await mayEmailLink("ada@example.com")).toBe(false);
+    expect(await mayEmailLink("bob@example.com")).toBe(true);
   });
+
+  it("doesn't count reset requests per inbox at the door (the email code does)", async () => {
+    const { route } = await load({ RATE_LIMIT_AUTH_PER_EMAIL_PER_HOUR: "1" });
+    const reset = (ip: string) =>
+      route.POST(post("/request-password-reset", { email: "ada@example.com" }, ip));
+    // Reset emails come with ROO-68: until then Better Auth refuses, never a 429 here.
+    for (const ip of ["1.1.1.1", "2.2.2.2", "3.3.3.3"]) expect((await reset(ip)).status).toBe(400);
+  });
+
   it("stops sign-ups and emails from everyone past the app-wide cap, never signing in", async () => {
     const { route } = await load({ RATE_LIMIT_ALL_AUTH_PER_HOUR: "2" });
     await signUp(route.POST, "ada@example.com", "1.1.1.1");
