@@ -98,7 +98,11 @@ export const users = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex("users_email_unique").on(sql`lower(${t.email})`)],
+  (t) => [
+    uniqueIndex("users_email_unique").on(sql`lower(${t.email})`),
+    // Better Auth looks people up by `email = $1` (it stores them in lower case).
+    index("users_email").on(t.email),
+  ],
 ).enableRLS();
 
 /**
@@ -352,9 +356,9 @@ export const subscriptions = pgTable(
  * Rate limits (ROO-23 · 14.3): one row per counted request, so a limit is a count over
  * the last hour or day, the same on every server and across restarts. `key` is the limit
  * and who it counts: "<route>:ip:<HMAC of the address>", "<route>:account:<id>",
- * "admin-fail:ip:<HMAC>", sign-in's "auth:ip:<HMAC>", "auth:email-ip:<HMAC>" and
- * "auth:email:<HMAC>", and the app-wide "ai-daily", "corrections-all", "admin-fail-all"
- * and "auth-send-all". Rows a day old are deleted (lib/rate-limit.ts).
+ * "admin-fail:ip:<HMAC>", sign-in's "auth:ip:<HMAC>", "auth:email-ip:<HMAC>",
+ * "auth:account:<id>" and "auth:inbox:<HMAC>" (links emailed), and the app-wide
+ * "ai-daily", "corrections-all", "admin-fail-all" and "auth-send-all". Rows a day old are deleted (lib/rate-limit.ts).
  */
 export const rateLimitHits = pgTable(
   "rate_limit_hits",

@@ -303,20 +303,25 @@ describe("rate limits", () => {
     }
   });
 
-  it("sends at most 10 links an hour to one inbox, quietly, from anywhere", async () => {
+  it("sends at most 10 links an hour to one inbox, then answers quietly", async () => {
     const { route } = await load({ RATE_LIMIT_AUTH_PER_EMAIL_PER_HOUR: "2" });
+    const { countInboxEmail } = await import("@/lib/rate-limit");
     const reset = (ip: string, email = "ada@example.com") =>
       route.POST(post("/request-password-reset", { email, redirectTo: "/reset" }, ip));
-    // Reset emails come with ROO-68: until then Better Auth refuses (not our answer).
-    expect((await reset("1.1.1.1")).status).toBe(400);
-    expect((await reset("2.2.2.2")).status).toBe(400);
-    // The inbox has had its links: answered as Better Auth would, and nothing sent.
-    const quiet = await reset("3.3.3.3");
+    // Reset emails come with ROO-68: until then Better Auth refuses, and a refused
+    // request never counts against the inbox.
+    for (const ip of ["1.1.1.1", "2.2.2.2", "3.3.3.3"]) expect((await reset(ip)).status).toBe(400);
+    // Two links sent: the inbox is full, answered as Better Auth does, and nothing sent.
+    await countInboxEmail("ada@example.com");
+    await countInboxEmail("ADA@example.com");
+    const quiet = await reset("4.4.4.4");
     expect(quiet.status).toBe(200);
-    expect(await quiet.json()).toEqual({ status: true });
-    expect((await reset("3.3.3.3", "bob@example.com")).status).toBe(400);
+    expect(await quiet.json()).toEqual({
+      status: true,
+      message: "If this email exists in our system, check your email for the reset link",
+    });
+    expect((await reset("4.4.4.4", "bob@example.com")).status).toBe(400);
   });
-
   it("stops sign-ups and emails from everyone past the app-wide cap, never signing in", async () => {
     const { route } = await load({ RATE_LIMIT_ALL_AUTH_PER_HOUR: "2" });
     await signUp(route.POST, "ada@example.com", "1.1.1.1");
@@ -328,14 +333,22 @@ describe("rate limits", () => {
     expect(own.status).toBe(200);
   });
 
-  it("bounds guessing at one password from many made-up addresses", async () => {
-    const { route } = await load({ RATE_LIMIT_AUTH_PER_EMAIL_ANYWHERE_PER_HOUR: "3" });
-    for (const ip of ["1.1.1.1", "2.2.2.2", "3.3.3.3"]) {
-      expect((await signIn(route.POST, ip)).status).toBe(401);
-    }
-    expect((await signIn(route.POST, "4.4.4.4")).status).toBe(429);
+  it("counts password changes per account, wherever they come from", async () => {
+    const { route } = await load({ RATE_LIMIT_AUTH_PER_EMAIL_PER_HOUR: "2" });
+    const cookie = cookieFrom(await signUp(route.POST, "ada@example.com", "7.7.7.7"));
+    const change = (ip: string) =>
+      route.POST(
+        post(
+          "/change-password",
+          { currentPassword: "guess", newPassword: "another password" },
+          ip,
+          { cookie },
+        ),
+      );
+    expect((await change("1.1.1.1")).status).not.toBe(429);
+    expect((await change("2.2.2.2")).status).not.toBe(429);
+    expect((await change("3.3.3.3")).status).toBe(429);
   });
-
   it("refuses an oversized body on any POST, counted or not", async () => {
     const { route } = await load();
     const cookie = cookieFrom(await signUp(route.POST));

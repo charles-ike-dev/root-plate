@@ -1,5 +1,5 @@
 {
-  "id": "f73fee0b-db86-463d-b848-c1285658e9e8",
+  "id": "97fe241d-d190-4e12-955c-2ca69199ebd8",
   "prevId": "43fbaff9-0c53-4ace-a90e-b59cdc3ced38",
   "version": "7",
   "dialect": "postgresql",
@@ -1315,6 +1315,21 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "users_email": {
+          "name": "users_email",
+          "columns": [
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}

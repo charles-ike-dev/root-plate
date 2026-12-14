@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { errorResponse, readBody } from "@/lib/api-helpers";
 import { auth } from "@/lib/auth";
-import { authRateLimit, inboxFull, type AuthRequestKind } from "@/lib/rate-limit";
+import { authRateLimit, countInboxEmail, inboxFull, type AuthRequestKind } from "@/lib/rate-limit";
+import { userFrom } from "@/lib/session";
 
 /**
  * Better Auth's endpoints (ROO-65 · 32, lib/auth.ts): /api/auth/sign-up/email,
@@ -19,22 +20,38 @@ import { authRateLimit, inboxFull, type AuthRequestKind } from "@/lib/rate-limit
 
 const AUTH_BASE = "/api/auth";
 
-/**
- * The counted POSTs: what each does, and the body field naming an email address. An
- * `inbox` one emails that address a link, limited per inbox too (inboxFull): past it, it
- * answers as Better Auth does ({ status: true }) and sends nothing.
- */
-const COUNTED: Record<string, { kind: AuthRequestKind; emailField?: string; inbox?: true }> = {
+type Counted = {
+  kind: AuthRequestKind;
+  /** The body field naming an email address. */
+  emailField?: string;
+  /** Counted per signed-in account too (it checks that person's password). */
+  perAccount?: true;
+  /**
+   * It emails that address a link, limited per inbox (inboxFull): past it, this answer,
+   * Better Auth's own for a sent link, and nothing is sent.
+   */
+  inbox?: Record<string, unknown>;
+};
+
+/** The counted POSTs (see the top of this file). */
+const COUNTED: Record<string, Counted> = {
   "/sign-in/email": { kind: "sign-in", emailField: "email" },
   // Starts Google's sign-in: no password, but each one stores a short-lived state row.
   "/sign-in/social": { kind: "sign-in" },
   "/reset-password": { kind: "sign-in" },
-  "/change-password": { kind: "sign-in" },
+  "/change-password": { kind: "sign-in", perAccount: true },
   // Not per email: once the account exists, signing up with its address again fails.
   "/sign-up/email": { kind: "send" },
-  "/request-password-reset": { kind: "send", emailField: "email", inbox: true },
-  "/send-verification-email": { kind: "send", emailField: "email", inbox: true },
-  "/change-email": { kind: "send", emailField: "newEmail", inbox: true },
+  "/request-password-reset": {
+    kind: "send",
+    emailField: "email",
+    inbox: {
+      status: true,
+      message: "If this email exists in our system, check your email for the reset link",
+    },
+  },
+  "/send-verification-email": { kind: "send", emailField: "email", inbox: { status: true } },
+  "/change-email": { kind: "send", emailField: "newEmail", inbox: { status: true } },
 };
 
 async function handle(req: Request): Promise<Response> {
@@ -107,10 +124,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request." }, { status: 415 });
   }
   const email = counted.emailField ? stringField(read.body, counted.emailField) : undefined;
-  const limited = await authRateLimit(req, counted.kind, email);
+  let account: string | undefined;
+  if (counted.perAccount) {
+    try {
+      account = (await userFrom(req.headers))?.id;
+    } catch (err) {
+      return errorResponse(err);
+    }
+  }
+  const limited = await authRateLimit(req, counted.kind, { email, account });
   if (limited) return limited;
   if (counted.inbox && email && (await inboxFull(email))) {
-    return NextResponse.json({ status: true });
+    return NextResponse.json(counted.inbox);
   }
-  return handle(forwarded);
+  const res = await handle(forwarded);
+  // Only a link actually sent counts against the inbox.
+  if (counted.inbox && email && res.ok) await countInboxEmail(email);
+  return res;
 }

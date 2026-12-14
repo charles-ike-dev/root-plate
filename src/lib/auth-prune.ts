@@ -5,59 +5,60 @@ import { sessions, verifications } from "@/db/schema";
 /** Rows deleted per statement, so one prune never runs into the statement time limit. */
 const BATCH = 5000;
 
+/** One batch of expired sessions; the ids deleted. */
+const sessionBatch = (now: Date) =>
+  limited((tx) =>
+    tx
+      .delete(sessions)
+      .where(
+        inArray(
+          sessions.id,
+          tx
+            .select({ id: sessions.id })
+            .from(sessions)
+            .where(lt(sessions.expiresAt, now))
+            .limit(BATCH)
+            // Rows another prune is deleting are skipped, never waited for.
+            .for("update", { skipLocked: true }),
+        ),
+      )
+      .returning({ id: sessions.id }),
+  );
+
+/** One batch of expired one-time values (email and reset links); the ids deleted. */
+const verificationBatch = (now: Date) =>
+  limited((tx) =>
+    tx
+      .delete(verifications)
+      .where(
+        inArray(
+          verifications.id,
+          tx
+            .select({ id: verifications.id })
+            .from(verifications)
+            .where(lt(verifications.expiresAt, now))
+            .limit(BATCH)
+            .for("update", { skipLocked: true }),
+        ),
+      )
+      .returning({ id: verifications.id }),
+  );
+
 /**
  * Deletes expired sessions and one-time values (email and reset links) of sign-in
  * (ROO-65 · 32). Better Auth deletes an expired session only when its cookie comes back,
- * so a browser that never returns would leave its row for good. In batches, skipping rows
- * another prune holds: true when done, false if `until` (a time) came first. Throws when
- * the database fails. Hourly: /api/cron/prune, and the server's own timer.
+ * so a browser that never returns would leave its row for good. In batches, taking turns
+ * between the two tables (a backlog in one never holds up the other), and no batch starts
+ * after `until` (a time): true when done, false when that came first. Throws when the
+ * database fails. Hourly: /api/cron/prune, and the server's own timer.
  */
 export async function pruneExpiredSignIns(until = Infinity): Promise<boolean> {
-  const batches = [
-    (now: Date) =>
-      limited((tx) =>
-        tx
-          .delete(sessions)
-          .where(
-            inArray(
-              sessions.id,
-              tx
-                .select({ id: sessions.id })
-                .from(sessions)
-                .where(lt(sessions.expiresAt, now))
-                .limit(BATCH)
-                .for("update", { skipLocked: true }),
-            ),
-          )
-          .returning({ id: sessions.id }),
-      ),
-    (now: Date) =>
-      limited((tx) =>
-        tx
-          .delete(verifications)
-          .where(
-            inArray(
-              verifications.id,
-              tx
-                .select({ id: verifications.id })
-                .from(verifications)
-                .where(lt(verifications.expiresAt, now))
-                .limit(BATCH)
-                .for("update", { skipLocked: true }),
-            ),
-          )
-          .returning({ id: verifications.id }),
-      ),
-  ];
-  for (const batch of batches) {
-    for (;;) {
-      const gone = await batch(new Date());
-      if (!gone.length) break;
-      // Past the deadline, only a full batch means more is left.
-      if (Date.now() > until) {
-        if (gone.length >= BATCH) return false;
-        break;
-      }
+  const left = new Set([sessionBatch, verificationBatch]);
+  while (left.size) {
+    for (const batch of left) {
+      if (Date.now() > until) return false;
+      // A short batch took the last ones (any skipped are another prune's to delete).
+      if ((await batch(new Date())).length < BATCH) left.delete(batch);
     }
   }
   return true;

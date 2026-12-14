@@ -31,7 +31,13 @@ const DAY_SECONDS = 24 * 60 * 60;
 function baseUrl() {
   const site = siteUrl();
   const allowedHosts = [site.host];
-  // A preview is also reached at its branch's address.
+  // The site's www. or bare twin, whichever it isn't (a domain often answers on both).
+  if (!["localhost", "127.0.0.1"].includes(site.hostname)) {
+    allowedHosts.push(site.host.startsWith("www.") ? site.host.slice(4) : `www.${site.host}`);
+  }
+  // Vercel's own addresses for the deployment: production's, and a preview's branch's.
+  const production = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (process.env.VERCEL_ENV === "production" && production) allowedHosts.push(production);
   const branch = process.env.VERCEL_BRANCH_URL?.trim();
   if (process.env.VERCEL_ENV === "preview" && branch) allowedHosts.push(branch);
   // Without a real address (development, the browser tests' build): this machine, any port.

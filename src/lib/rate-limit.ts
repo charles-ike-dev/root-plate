@@ -55,14 +55,13 @@ const ALL_ADMIN_FAILURES_PER_HOUR = 300;
 
 /**
  * Sign-in, sign-up and password requests (ROO-65 · 32), per hour (see authRateLimit and
- * inboxFull): per address; signing in, per email address with the address and (far
- * higher) from anywhere; emails, per inbox; and sign-ups and emails from everyone
+ * inboxFull): per address; signing in, per email address with the address; changing a
+ * password, per account; emails, per inbox; and sign-ups and emails from everyone
  * together (bounding the table and the emails).
  */
 export const AUTH_LIMITS = {
   perAddress: num(process.env.RATE_LIMIT_AUTH_PER_HOUR, 20),
   perEmail: num(process.env.RATE_LIMIT_AUTH_PER_EMAIL_PER_HOUR, 10),
-  perEmailAnywhere: num(process.env.RATE_LIMIT_AUTH_PER_EMAIL_ANYWHERE_PER_HOUR, 100),
   all: num(process.env.RATE_LIMIT_ALL_AUTH_PER_HOUR, 5000),
 };
 
@@ -469,9 +468,12 @@ export type AuthRequestKind = "sign-in" | "send";
  * - Always per address.
  * - Signing in, also per email address and address together (perEmail): guessing one
  *   person's password is slow from any one address, and nobody elsewhere uses up the
- *   person's own attempts. And per email address from anywhere, far higher
- *   (perEmailAnywhere): while addresses can be made up (until ROO-132) the others don't
- *   bound guessing, this does; locking someone out takes a flood naming them all hour.
+ *   person's own attempts. Never per email alone: any count low enough to stop guessing
+ *   would let anyone lock the person out, and one too high to do that stops nothing.
+ *   Until addresses can be trusted (ROO-132, which the sign-in page waits for), made-up
+ *   ones get round the per-address counts; after it, they hold.
+ * - Changing a password (`account`, the signed-in person): per account too, so a stolen
+ *   session can't guess the current password from many addresses.
  * - Sending (sign-ups, email links), from everyone together. Signing in is never in that
  *   app-wide cap, so a flood can't stop people signing in; a flood of made-up addresses
  *   can only stop new sign-ups and reset emails for the hour (bounding the email bill).
@@ -480,7 +482,7 @@ export type AuthRequestKind = "sign-in" | "send";
 export async function authRateLimit(
   req: Request,
   kind: AuthRequestKind,
-  email?: string,
+  { email, account }: { email?: string; account?: string } = {},
 ): Promise<NextResponse | null> {
   const address: Limit = {
     key: `auth:${ipKey(req)}`,
@@ -491,20 +493,21 @@ export async function authRateLimit(
   const limits: Limit[] = [address];
   const named = email?.trim().toLowerCase();
   if (named && kind === "sign-in") {
-    limits.push(
-      {
-        key: `auth:email-ip:${hmacKey(`${named}\n${clientId(req)}`)}`,
-        limit: AUTH_LIMITS.perEmail,
-        windowMs: HOUR,
-        counts: visitors,
-      },
-      {
-        key: `auth:email:${hmacKey(named)}`,
-        limit: AUTH_LIMITS.perEmailAnywhere,
-        windowMs: HOUR,
-        counts: visitors,
-      },
-    );
+    limits.push({
+      key: `auth:email-ip:${hmacKey(`${named}
+${clientId(req)}`)}`,
+      limit: AUTH_LIMITS.perEmail,
+      windowMs: HOUR,
+      counts: visitors,
+    });
+  }
+  if (account) {
+    limits.push({
+      key: `auth:account:${account}`,
+      limit: AUTH_LIMITS.perEmail,
+      windowMs: HOUR,
+      counts: visitors,
+    });
   }
   const all: Limit = {
     key: "auth-send-all",
@@ -539,20 +542,48 @@ export async function authRateLimit(
   );
 }
 
+/** One inbox's count of emailed links (reset, confirmation, a new address's). */
+const inboxLimit = (email: string): Limit => ({
+  key: `auth:inbox:${hmacKey(email.trim().toLowerCase())}`,
+  limit: AUTH_LIMITS.perEmail,
+  windowMs: HOUR,
+  counts: visitors,
+});
+
 /**
- * Whether one email address has had its AUTH_LIMITS.perEmail emails (reset or confirmation
- * links) this hour, counting this one; true then. The caller then answers as if it had
- * sent the email and sends nothing: no inbox is flooded, and nobody who floods one can
- * stop its owner being told "check your email" (the earlier links are there to use).
+ * Whether one email address has been sent its AUTH_LIMITS.perEmail links this hour. The
+ * caller then answers as if it had sent another and sends nothing: no inbox is flooded,
+ * and a flood can't make the owner's own request fail (the links sent still work). Only
+ * links actually sent count (countInboxEmail, after the request succeeds), so refused
+ * requests can't fill it. Read without a lock: two at once may send one over.
  */
 export async function inboxFull(email: string): Promise<boolean> {
-  const refusal = await take([
-    {
-      key: `auth:inbox:${hmacKey(email.trim().toLowerCase())}`,
-      limit: AUTH_LIMITS.perEmail,
-      windowMs: HOUR,
-      counts: visitors,
-    },
-  ]);
-  return refusal !== null;
+  const l = inboxLimit(email);
+  if (Date.now() >= memoryUntil) {
+    try {
+      const since = new Date(Date.now() - l.windowMs);
+      const [{ hits }] = await limited((tx) =>
+        tx
+          .select({ hits: count() })
+          .from(rateLimitHits)
+          .where(and(eq(rateLimitHits.key, l.key), gt(rateLimitHits.at, since))),
+      );
+      return hits >= l.limit;
+    } catch {
+      // Counted in memory below (take logs a database that keeps failing).
+    }
+  }
+  return hitsIn(l.counts, l.key, l.windowMs, Date.now()).length >= l.limit;
+}
+
+/** Counts a link sent to this inbox (after the request that sent it succeeded). */
+export async function countInboxEmail(email: string): Promise<void> {
+  const l = inboxLimit(email);
+  memoryRecord([l]);
+  if (Date.now() < memoryUntil) return;
+  try {
+    await limited((tx) => tx.insert(rateLimitHits).values({ key: l.key, at: new Date() }));
+  } catch (err) {
+    console.error("[rate-limit] Could not count an emailed link.", err);
+  }
 }
