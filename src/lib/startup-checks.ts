@@ -3,6 +3,7 @@ import path from "path";
 import { databaseUrl } from "@/db";
 import { describeDatabase } from "@/db/url";
 import { adminKeyProblem } from "./admin";
+import { GOOGLE_SIGN_IN_READY } from "@/lib/site";
 import { cronSecretProblem } from "./cron";
 import { EMAIL_REQUIRED, emailProblem } from "@/lib/email";
 import { siteUrl } from "@/lib/seo";
@@ -113,6 +114,22 @@ export function warnSettings() {
   // Before a feature sends email, its setup is only a warning (EMAIL_REQUIRED).
   const email = emailProblem();
   if (email && !EMAIL_REQUIRED) console.warn(`[setup] ${email}`);
+  const google = googleSignInProblem();
+  if (google) console.warn(`[setup] ${google}`);
+}
+
+/**
+ * Half a Google client (lib/auth.ts turns Google sign-in on only with both), or a whole
+ * one while the code still keeps Google off (GOOGLE_SIGN_IN_READY, ROO-67), or null.
+ */
+export function googleSignInProblem(ready = GOOGLE_SIGN_IN_READY): string | null {
+  const id = Boolean(process.env.GOOGLE_CLIENT_ID?.trim());
+  const secret = Boolean(process.env.GOOGLE_CLIENT_SECRET?.trim());
+  if (id && secret && !ready) {
+    return "Google sign-in stays off until the sign-in page ships (GOOGLE_SIGN_IN_READY in src/lib/site.ts, ROO-67), though its keys are set.";
+  }
+  if (id === secret) return null;
+  return `Google sign-in stays off: ${id ? "GOOGLE_CLIENT_SECRET" : "GOOGLE_CLIENT_ID"} is not set (README: Sign-in).`;
 }
 
 /**

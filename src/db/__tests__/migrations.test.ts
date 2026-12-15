@@ -29,15 +29,18 @@ describe("database migrations", () => {
 
   it("build every table from an empty database, all with Row Level Security on", async () => {
     const expected = [
+      "accounts",
       "ai_usage",
       "corrections",
       "credit_ledger",
       "meals",
       "payments",
       "rate_limit_hits",
+      "sessions",
       "share_links",
       "subscriptions",
       "users",
+      "verifications",
     ];
     expect(
       await names(
@@ -62,7 +65,7 @@ describe("database migrations", () => {
     const snapshot = JSON.parse(readFileSync(`drizzle/meta/${last}_snapshot.json`, "utf8"));
     const pending = await generateMigration(snapshot, generateDrizzleJson({ ...schema }));
     expect(pending, "Run npm run db:generate and commit drizzle/").toEqual([]);
-    expect(Object.values(schema).filter((v) => is(v, PgTable))).toHaveLength(9);
+    expect(Object.values(schema).filter((v) => is(v, PgTable))).toHaveLength(12);
   });
 
   it("deletes a person's meals with the account, and keeps their payments", async () => {

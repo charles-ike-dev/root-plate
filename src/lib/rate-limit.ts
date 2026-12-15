@@ -3,6 +3,7 @@ import { and, asc, count, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { after, NextResponse } from "next/server";
 import { isConnectionError, isTimeoutError, limited, type Tx } from "@/db/limited";
 import { rateLimitHits } from "@/db/schema";
+import { pruneExpiredSignIns } from "@/lib/auth-prune";
 import { serverKey } from "@/lib/server-key";
 
 /**
@@ -54,6 +55,19 @@ const ALL_CORRECTIONS_PER_HOUR = num(process.env.RATE_LIMIT_ALL_CORRECTIONS_PER_
 const ALL_ADMIN_FAILURES_PER_HOUR = 300;
 
 /**
+ * Sign-in, sign-up and password requests (ROO-65 · 32), per hour (see authRateLimit and
+ * inboxFull): per address; signing in, per email address with the address; changing a
+ * password, per account; emails, per inbox; and sign-ups and emails from everyone
+ * together (bounding the table and the emails).
+ */
+export const AUTH_LIMITS = {
+  // Room for people sharing one address (an office, a campus, a mobile carrier).
+  perAddress: num(process.env.RATE_LIMIT_AUTH_PER_HOUR, 50),
+  perEmail: num(process.env.RATE_LIMIT_AUTH_PER_EMAIL_PER_HOUR, 10),
+  all: num(process.env.RATE_LIMIT_ALL_AUTH_PER_HOUR, 5000),
+};
+
+/**
  * The count for a request with no address. `next start` fills x-forwarded-for from the
  * connection when it's missing, so only a request that sent an empty one lands here.
  */
@@ -69,8 +83,11 @@ export function clientId(req: Request): string {
  * copy of the database can't be turned back into addresses), so a made-up header of any
  * length is a short, fixed key; prefixed, so no header can pass for an account.
  */
-const ipKey = (req: Request) =>
-  `ip:${createHmac("sha256", serverKey("rate-limit")).update(clientId(req)).digest("hex").slice(0, 32)}`;
+const ipKey = (req: Request) => `ip:${hmacKey(clientId(req))}`;
+
+/** A short, fixed key for a value no copy of the database should show (an address). */
+const hmacKey = (value: string) =>
+  createHmac("sha256", serverKey("rate-limit")).update(value).digest("hex").slice(0, 32);
 
 /** One limit to check: the key, how many hits in how long, its memory counts, and whether
  * it's a visitor's (locked) or the whole app's (not locked; a tenth in memory). */
@@ -206,10 +223,14 @@ export async function pruneOldHits(until = Infinity): Promise<boolean> {
 export function pruneSoon() {
   if (Date.now() - P.last < HOUR) return;
   P.last = Date.now();
-  const pruning = pruneOldHits().catch((err) => {
-    // A prune that keeps failing lets the table grow: said, at most hourly (it runs hourly).
-    console.error("[rate-limit] Could not delete old rate limit hits.", err);
-  });
+  // Then expired sessions and email links (sign-in, ROO-65), on the same connection slot
+  // and clock: one hourly prune of this kind at a time, never two side by side.
+  // A prune that keeps failing lets a table grow: each said, at most hourly (it runs hourly),
+  // and the second runs whatever became of the first.
+  const pruning = pruneOldHits()
+    .catch((err) => console.error("[rate-limit] Could not delete old rate limit hits.", err))
+    .then(() => pruneExpiredSignIns())
+    .catch((err) => console.error("[auth] Could not delete expired sessions and links.", err));
   // A serverless function stays alive for it, but never past PRUNE_WAIT_MS: a stalled
   // database or a long backlog mustn't keep a person's request running (and billed).
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -238,6 +259,7 @@ let memoryUntil = 0;
 let warned = false;
 let lastQueryErrorLog = 0;
 let lastCapLog = 0;
+let lastAuthCapLog = 0;
 
 const hitsIn = (counts: Counts, key: string, windowMs: number, now: number) =>
   (counts.get(key) ?? []).filter((t) => now - t < windowMs);
@@ -435,4 +457,115 @@ export async function rateLimit(
     `You've reached the limit for now. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`,
     refusal.retryAfter,
   );
+}
+
+/**
+ * What an auth request does, for its limits: `sign-in` checks a password or a token
+ * (signing in, resetting or changing a password); `send` emails someone or makes an
+ * account (sign-up, a reset link, a confirmation link).
+ */
+export type AuthRequestKind = "sign-in" | "send";
+
+/**
+ * For sign-in, sign-up and password requests (ROO-65 · 32, app/api/auth): a 429 when the
+ * request is over AUTH_LIMITS, else null. Every attempt counts, right or wrong (a failed
+ * sign-in can't be told apart from one in progress without holding the limit's lock).
+ *
+ * - Always per address.
+ * - Signing in, also per email address and address together (perEmail): guessing one
+ *   person's password is slow from any one address, and nobody elsewhere uses up the
+ *   person's own attempts. Never per email alone: any count low enough to stop guessing
+ *   would let anyone lock the person out, and one too high to do that stops nothing.
+ *   Until addresses can be trusted (ROO-132, which the sign-in page waits for), made-up
+ *   ones get round the per-address counts; after it, they hold.
+ * - Changing a password (`account`, the signed-in person): per account too, so a stolen
+ *   session can't guess the current password from many addresses.
+ * - Sending (sign-ups, email links), from everyone together. Signing in is never in that
+ *   app-wide cap, so a flood can't stop people signing in; a flood of made-up addresses
+ *   can only stop new sign-ups and reset emails for the hour (bounding the email bill).
+ *   Each inbox has its own quiet limit (inboxFull).
+ */
+export async function authRateLimit(
+  req: Request,
+  kind: AuthRequestKind,
+  { email, account }: { email?: string; account?: string } = {},
+): Promise<NextResponse | null> {
+  const address: Limit = {
+    key: `auth:${ipKey(req)}`,
+    limit: AUTH_LIMITS.perAddress,
+    windowMs: HOUR,
+    counts: visitors,
+  };
+  const limits: Limit[] = [address];
+  const named = email?.trim().toLowerCase();
+  if (named && kind === "sign-in") {
+    limits.push({
+      key: `auth:email-ip:${hmacKey(`${named}
+${clientId(req)}`)}`,
+      limit: AUTH_LIMITS.perEmail,
+      windowMs: HOUR,
+      counts: visitors,
+    });
+  }
+  if (account) {
+    limits.push({
+      key: `auth:account:${account}`,
+      limit: AUTH_LIMITS.perEmail,
+      windowMs: HOUR,
+      counts: visitors,
+    });
+  }
+  const all: Limit = {
+    key: "auth-send-all",
+    limit: AUTH_LIMITS.all,
+    windowMs: HOUR,
+    counts: appWide,
+    appWide: true,
+  };
+  if (kind === "send") limits.push(all);
+  const refusal = await take(limits);
+  if (!refusal) return null;
+  if (refusal.busy) {
+    return tooMany(
+      "Lots of requests are arriving at once. Try again in a few seconds.",
+      refusal.retryAfter,
+    );
+  }
+  if (refusal.limit === all) {
+    if (Date.now() - lastAuthCapLog > HOUR) {
+      lastAuthCapLog = Date.now();
+      console.error("[rate-limit] The app-wide sign-up and email cap was reached: an attack?");
+    }
+    return tooMany(
+      "Lots of requests like this are arriving right now. Try again later.",
+      refusal.retryAfter,
+    );
+  }
+  const minutes = Math.max(1, Math.ceil(refusal.retryAfter / 60));
+  return tooMany(
+    `Too many attempts. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+    refusal.retryAfter,
+  );
+}
+
+/**
+ * For the code that emails a sign-in link (reset, confirmation, a change of address: the
+ * Better Auth callbacks ROO-66 and ROO-68 write), called just before sending: true when
+ * this inbox may be sent another link this hour (and counts it), false when it has had
+ * AUTH_LIMITS.perEmail. On false the callback sends nothing and returns as if it had, so
+ * Better Auth answers as usual: no inbox is flooded, a flood can't make the owner's own
+ * request fail, and the links already sent still work. Counted here, where an email is
+ * really sent, never from an answer that may not have sent one.
+ */
+export async function mayEmailLink(email: string): Promise<boolean> {
+  const refusal = await take([
+    {
+      key: `auth:inbox:${hmacKey(email.trim().toLowerCase())}`,
+      limit: AUTH_LIMITS.perEmail,
+      windowMs: HOUR,
+      counts: visitors,
+    },
+  ]);
+  // Busy too (many links to this inbox at the same moment): that is the flood this stops.
+  return !refusal;
 }

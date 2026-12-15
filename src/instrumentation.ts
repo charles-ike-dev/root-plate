@@ -31,6 +31,7 @@ export async function register() {
   const { pruneSoon } = await import("@/lib/ai-usage");
   // Old rate limit hits go the same way, so the table never grows on a quiet server.
   const { pruneSoon: pruneRateLimits } = await import("@/lib/rate-limit");
+  // (It also deletes expired sessions and email links, sign-in's, after the hits.)
   const timers = globalThis as { rootplateUsagePrune?: ReturnType<typeof setInterval> };
   clearInterval(timers.rootplateUsagePrune);
   const prune = () => {
