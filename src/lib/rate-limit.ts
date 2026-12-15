@@ -566,6 +566,6 @@ export async function mayEmailLink(email: string): Promise<boolean> {
       counts: visitors,
     },
   ]);
-  // Busy (another link to this inbox at the same moment): sent, rather than lost.
-  return !refusal || Boolean(refusal.busy);
+  // Busy too (many links to this inbox at the same moment): that is the flood this stops.
+  return !refusal;
 }

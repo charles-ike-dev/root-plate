@@ -11,6 +11,18 @@ export const TITLE_SUFFIX = " · Rootplate";
 export const SIGN_IN_READY = false;
 
 /**
+ * Google sign-in waits for the sign-in page (ROO-67 · 34), which turns this on; until
+ * then it stays off even with GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET set (lib/auth.ts).
+ * ROO-67 must first decide what happens when an unconfirmed email-and-password account
+ * already holds the Google user's address (someone may have signed up with it): Better
+ * Auth won't link Google to an unconfirmed account, so the owner would be shut out, and
+ * linking it anyway would let whoever set that password in. The usual answer: confirmed
+ * by Google, the address is the owner's, so remove that password and its sessions, then
+ * link.
+ */
+export const GOOGLE_SIGN_IN_READY = false;
+
+/**
  * Emailing and sharing results wait for their tickets (ROO-60 · 44.1, ROO-62 · 45.1),
  * which turn this on, so the landing page never promises what the app can't do yet.
  */

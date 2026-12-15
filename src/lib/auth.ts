@@ -6,6 +6,7 @@ import { db, type Db } from "@/db";
 import { limited } from "@/db/limited";
 import { accounts, sessions, users, verifications } from "@/db/schema";
 import { siteUrl } from "@/lib/seo";
+import { GOOGLE_SIGN_IN_READY } from "@/lib/site";
 import { serverKey } from "@/lib/server-key";
 
 /**
@@ -51,17 +52,9 @@ function baseUrl() {
 }
 
 /**
- * Google sign-in waits for its ticket (ROO-67 · 34), which turns this on. Before then it
- * stays off even with the keys set: ROO-67 must first decide what happens when an
- * unconfirmed email-and-password account already holds the Google user's address (someone
- * may have signed up with it). Better Auth won't link Google to an unconfirmed account,
- * so the owner would be shut out; linking it anyway would let whoever set the password in.
- * The usual answer: confirmed by Google, the address is the owner's, so remove that
- * password and its sessions, then link.
+ * Google, when ready (GOOGLE_SIGN_IN_READY in lib/site.ts, ROO-67) and its client is set
+ * (Google Cloud: an OAuth client, README: Sign-in).
  */
-export const GOOGLE_SIGN_IN_READY = false;
-
-/** Google, when ready and its client is set (Google Cloud: an OAuth client, README: Sign-in). */
 function googleProvider() {
   if (!GOOGLE_SIGN_IN_READY) return undefined;
   const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
@@ -148,6 +141,8 @@ function createAuth(database: Db) {
     },
     rateLimit: { enabled: false },
     telemetry: { enabled: false },
+    // They hand a page Google's own tokens (decrypted): the app never calls Google's APIs.
+    disabledPaths: ["/get-access-token", "/refresh-token"],
     advanced: {
       cookiePrefix: "rootplate",
       useSecureCookies: process.env.NODE_ENV === "production",

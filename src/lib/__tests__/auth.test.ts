@@ -198,6 +198,15 @@ describe("signing up and in", () => {
     for (const s of list) expect(s).not.toHaveProperty("token");
   });
 
+  it("never hands a page Google's own tokens", async () => {
+    const { route } = await load();
+    const cookie = cookieFrom(await signUp(route.POST));
+    for (const path of ["/get-access-token", "/refresh-token"]) {
+      const res = await route.POST(post(path, { providerId: "google" }, "1.2.3.4", { cookie }));
+      expect(res.status).toBe(404);
+    }
+  });
+
   it("signs out a request with no body at all", async () => {
     const { route, session } = await load();
     const cookie = cookieFrom(await signUp(route.POST));

@@ -163,7 +163,9 @@ describe("Google sign-in's settings", () => {
     vi.stubEnv("GOOGLE_CLIENT_ID", "id.apps.googleusercontent.com");
     expect(googleSignInProblem()).toMatch(/GOOGLE_CLIENT_SECRET is not set/);
     vi.stubEnv("GOOGLE_CLIENT_SECRET", "secret");
-    expect(googleSignInProblem()).toBeNull();
+    expect(googleSignInProblem(true)).toBeNull();
+    // Both set while the code still keeps Google off (until ROO-67): said, not silent.
+    expect(googleSignInProblem(false)).toMatch(/stays off until the sign-in page/);
     vi.stubEnv("GOOGLE_CLIENT_ID", " ");
     expect(googleSignInProblem()).toMatch(/GOOGLE_CLIENT_ID is not set/);
   });
