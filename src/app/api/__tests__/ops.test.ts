@@ -23,6 +23,8 @@ beforeEach(async () => {
   const database = await db(); // opened before cwd is faked (it finds drizzle/ from it)
   await database.delete(rateLimitHits);
   await database.delete(aiUsage);
+  await database.delete(users); // and their sessions
+  await database.delete(verifications);
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "rootplate-ops-"));
   vi.spyOn(process, "cwd").mockReturnValue(dir);
   vi.stubEnv("ADMIN_TOKEN", ADMIN);
@@ -85,7 +87,6 @@ describe("the hourly prune job", () => {
   it("deletes expired sessions and email links, nothing still valid", async () => {
     const now = Date.now();
     const database = await db();
-    await database.delete(users);
     const [user] = await database
       .insert(users)
       .values({ email: "prune@example.com" })
@@ -106,7 +107,6 @@ describe("the hourly prune job", () => {
     expect(await database.select({ value: verifications.value }).from(verifications)).toEqual([
       { value: "live" },
     ]);
-    await database.delete(users);
   });
 
   it("refuses anyone without the secret, before touching the database", async () => {

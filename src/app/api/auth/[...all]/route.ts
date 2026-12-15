@@ -3,6 +3,7 @@ import { errorResponse, readBody } from "@/lib/api-helpers";
 import { auth } from "@/lib/auth";
 import { authRateLimit, type AuthRequestKind } from "@/lib/rate-limit";
 import { userFrom } from "@/lib/session";
+import { SIGN_IN_READY, SIGN_UP_READY } from "@/lib/site";
 
 /**
  * Better Auth's endpoints (ROO-65 · 32, lib/auth.ts): /api/auth/sign-up/email,
@@ -80,7 +81,25 @@ async function withoutTokens(res: Response): Promise<Response> {
   return new Response(JSON.stringify(body), { status: res.status, headers });
 }
 
+/**
+ * In production, the endpoints answer only once the sign-up or sign-in page is live
+ * (SIGN_UP_READY, SIGN_IN_READY in lib/site.ts): until then nobody could take an address
+ * before its owner, nor try passwords while addresses can still be faked (ROO-132, which
+ * the sign-in page waits for). Development and the browser tests' build have them always.
+ */
+function authLive(): boolean {
+  return (
+    SIGN_IN_READY ||
+    SIGN_UP_READY ||
+    process.env.NODE_ENV !== "production" ||
+    process.env.E2E_DEV_PAGES === "1"
+  );
+}
+
+const notYet = () => NextResponse.json({ error: "Not found." }, { status: 404 });
+
 export function GET(req: Request) {
+  if (!authLive()) return notYet();
   return handle(req);
 }
 
@@ -103,6 +122,7 @@ function stringField(body: Uint8Array, field: string): string | undefined {
 }
 
 export async function POST(req: Request) {
+  if (!authLive()) return notYet();
   // Every body is read only up to MAX_JSON_BYTES (a larger one gets a 413 before it is
   // held in memory), counted or not: Better Auth would read any size. It gets the same
   // request back, rebuilt from those bytes.

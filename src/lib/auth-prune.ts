@@ -54,12 +54,16 @@ const verificationBatch = (now: Date) =>
  */
 export async function pruneExpiredSignIns(until = Infinity): Promise<boolean> {
   const left = new Set([sessionBatch, verificationBatch]);
+  // One batch of each first, even past the deadline (after another prune ran long): no
+  // backlog is reported that a batch would have shown isn't there.
+  let first = true;
   while (left.size) {
     for (const batch of left) {
-      if (Date.now() > until) return false;
+      if (!first && Date.now() > until) return false;
       // A short batch took the last ones (any skipped are another prune's to delete).
       if ((await batch(new Date())).length < BATCH) left.delete(batch);
     }
+    first = false;
   }
   return true;
 }

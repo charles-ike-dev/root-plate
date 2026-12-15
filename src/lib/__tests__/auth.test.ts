@@ -103,7 +103,8 @@ describe("signing up and in", () => {
   });
 
   it("makes the cookie Secure (with the __Secure- prefix) in production", async () => {
-    const { route } = await load({ NODE_ENV: "production" });
+    // The browser tests' production build, where the endpoints answer before the pages ship.
+    const { route } = await load({ NODE_ENV: "production", E2E_DEV_PAGES: "1" });
     const res = await signUp(route.POST);
     const set = res.headers.getSetCookie().find((c) => c.includes("session_token"))!;
     expect(set).toMatch(/^__Secure-rootplate\.session_token=/);
@@ -111,9 +112,16 @@ describe("signing up and in", () => {
     expect(set).toMatch(/; HttpOnly/i);
     expect(set).toMatch(/; SameSite=Lax/i);
     // And it is read back.
-    const { session } = await load({ NODE_ENV: "production" });
+    const { session } = await load({ NODE_ENV: "production", E2E_DEV_PAGES: "1" });
     const cookie = set.split(";")[0];
     expect(await session.userFrom(new Headers({ cookie }))).toMatchObject({ name: "Ada" });
+  });
+
+  it("stays off in production until the sign-up or sign-in page ships", async () => {
+    const { route } = await load({ NODE_ENV: "production", E2E_DEV_PAGES: "" });
+    expect((await signUp(route.POST)).status).toBe(404);
+    expect((await route.GET(new Request(`${ORIGIN}/api/auth/get-session`))).status).toBe(404);
+    expect(await (await db()).select().from(users)).toHaveLength(0);
   });
 
   it("refuses a wrong password and accepts the right one", async () => {
@@ -164,13 +172,13 @@ describe("signing up and in", () => {
     // A new address not confirmed yet clears it.
     await context.internalAdapter.updateUser(user.id, { emailVerified: false });
     expect((await read()).emailVerifiedAt).toBeNull();
-    // A new address that comes confirmed gets its own time, not the old address's.
+    // Signing in with Google repeats the address and the flag: the time stays.
     await (await db()).update(users).set({ emailVerified: true, emailVerifiedAt: first });
     await context.internalAdapter.updateUser(user.id, {
-      email: "ada.l@example.com",
+      email: "ada@example.com",
       emailVerified: true,
     });
-    expect((await read()).emailVerifiedAt!.getTime()).toBeGreaterThan(first.getTime());
+    expect((await read()).emailVerifiedAt).toEqual(first);
   });
 
   it("doesn't renew a session from a page, which can't set the cookie", async () => {

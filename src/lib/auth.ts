@@ -110,15 +110,10 @@ function createAuth(database: Db) {
           }),
         },
         update: {
-          // A new address: its own confirmation time (now if it comes confirmed), never
-          // the old address's.
-          before: async (data) =>
-            typeof data.email === "string" && typeof data.emailVerified === "boolean"
-              ? { data: { ...data, emailVerifiedAt: data.emailVerified ? new Date() : null } }
-              : undefined,
-          // Keeps emailVerifiedAt in step with emailVerified: the first confirmation's
-          // time (a later update repeating the flag keeps it), cleared if a new address
-          // isn't confirmed yet.
+          // Keeps emailVerifiedAt in step with emailVerified: when the account first had a
+          // confirmed address (a later update repeating the flag, a Google sign-in or a
+          // change to another confirmed address keeps it), cleared while an address isn't
+          // confirmed.
           // Bounded like the app's other writes (limited); a failure is logged, never
           // failing the request whose change is already saved.
           after: async (user) => {
