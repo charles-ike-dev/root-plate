@@ -86,7 +86,8 @@ export const users = pgTable(
     /**
      * When the account's address was first confirmed (set by lib/auth.ts), or null while
      * it isn't: a change to an address that needs confirming clears it, and its
-     * confirmation sets it again; a change confirmed from the old address keeps it.
+     * confirmation sets it again; a change confirmed from the old address keeps it. Set
+     * just after the update, so read it from the row, not from that update's answer.
      */
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
     /** A picture's address (Google gives one); the app shows initials. */
@@ -134,8 +135,8 @@ export const sessions = pgTable(
 
 /**
  * How a person signs in (Better Auth's): `credential` holds the password's hash (scrypt,
- * never the password), `google` the Google account's id (`account_id`) and its tokens,
- * encrypted with the server's key.
+ * never the password), `google` the Google account's id (`account_id`) and its access and
+ * refresh tokens, encrypted with the server's key (its ID token isn't kept).
  */
 export const accounts = pgTable(
   "accounts",

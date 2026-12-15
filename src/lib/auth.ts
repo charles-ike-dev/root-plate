@@ -132,6 +132,15 @@ function createAuth(database: Db) {
           },
         },
       },
+      account: {
+        // Google's ID token isn't kept: encryptOAuthTokens covers only the access and
+        // refresh tokens, and the app never reads it.
+        create: { before: async (account) => ({ data: { ...account, idToken: null } }) },
+        update: {
+          before: async (data) =>
+            "idToken" in data ? { data: { ...data, idToken: null } } : undefined,
+        },
+      },
       session: {
         create: {
           // No address or browser name with a session (the privacy policy keeps addresses

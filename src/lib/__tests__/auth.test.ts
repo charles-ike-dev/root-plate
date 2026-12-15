@@ -1,4 +1,4 @@
-import { readFile } from "fs/promises";
+import { readdir, readFile } from "fs/promises";
 import path from "path";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -144,10 +144,16 @@ describe("signing up and in", () => {
   });
 
   it("never lets email code ship without the per-inbox limit", async () => {
-    // The callbacks that email links (ROO-66, ROO-68) must call mayEmailLink first.
-    const source = await readFile(path.join(process.cwd(), "src/lib/auth.ts"), "utf8");
-    if (/sendResetPassword|sendVerificationEmail|sendChangeEmail/.test(source)) {
-      expect(source).toMatch(/mayEmailLink\(/);
+    // The callbacks that email links (ROO-66, ROO-68) must call mayEmailLink first, in
+    // whichever file of src/lib they live.
+    const dir = path.join(process.cwd(), "src/lib");
+    for (const name of (await readdir(dir)).filter((n) => n.endsWith(".ts"))) {
+      const source = await readFile(path.join(dir, name), "utf8");
+      if (
+        /send(ResetPassword|VerificationEmail|ChangeEmail\w*|DeleteAccount\w*)\s*[:(]/.test(source)
+      ) {
+        expect(source, name).toMatch(/mayEmailLink\(/);
+      }
     }
   });
 
