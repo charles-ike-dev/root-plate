@@ -84,8 +84,9 @@ export const users = pgTable(
     /** Better Auth's: whether the address was confirmed (by its link, or by Google). */
     emailVerified: boolean("email_verified").notNull().default(false),
     /**
-     * When the address was confirmed (set by lib/auth.ts; a change to another address
-     * that needs confirming clears it), or null while it isn't.
+     * When the account's address was first confirmed (set by lib/auth.ts), or null while
+     * it isn't: a change to an address that needs confirming clears it, and its
+     * confirmation sets it again; a change confirmed from the old address keeps it.
      */
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
     /** A picture's address (Google gives one); the app shows initials. */

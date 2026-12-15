@@ -27,7 +27,8 @@ export async function GET(req: Request) {
     settle(() => pruneUsage(until)),
     (async () => [
       await settle(() => pruneOldHits(until)),
-      await settle(() => pruneExpiredSignIns(until)),
+      // Not started past the deadline (left for the next hour, in `more`).
+      await settle(async () => Date.now() <= until && pruneExpiredSignIns(until)),
     ])(),
   ]);
   const failed: string[] = [];

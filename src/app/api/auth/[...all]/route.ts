@@ -102,7 +102,9 @@ function authLive(counted?: Counted): boolean {
 const notYet = () => NextResponse.json({ error: "Not found." }, { status: 404 });
 
 export function GET(req: Request) {
-  if (!authLive()) return notYet();
+  // A reset link's own page opens with the rest of the reset.
+  const reset = endpoint(req).startsWith("/reset-password/");
+  if (!authLive(reset ? COUNTED["/reset-password"] : undefined)) return notYet();
   return handle(req);
 }
 
