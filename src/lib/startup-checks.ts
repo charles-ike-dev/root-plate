@@ -3,7 +3,7 @@ import path from "path";
 import { databaseUrl } from "@/db";
 import { describeDatabase } from "@/db/url";
 import { adminKeyProblem } from "./admin";
-import { GOOGLE_SIGN_IN_READY } from "./site";
+import { GOOGLE_SIGN_IN_READY } from "@/lib/site";
 import { cronSecretProblem } from "./cron";
 import { EMAIL_REQUIRED, emailProblem } from "@/lib/email";
 import { siteUrl } from "@/lib/seo";

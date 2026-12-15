@@ -43,8 +43,9 @@ function baseUrl() {
   if (process.env.VERCEL_ENV === "production" && production) allowedHosts.push(production);
   const deployment = process.env.VERCEL_URL?.trim();
   if (process.env.VERCEL_ENV === "production" && deployment) allowedHosts.push(deployment);
+  // A branch's own alias (production's branch has one too).
   const branch = process.env.VERCEL_BRANCH_URL?.trim();
-  if (process.env.VERCEL_ENV === "preview" && branch) allowedHosts.push(branch);
+  if (process.env.VERCEL_ENV && branch) allowedHosts.push(branch);
   // Without a real address (development, the browser tests' build): this machine, any port.
   if (site.hostname === "localhost") allowedHosts.push("localhost:*", "127.0.0.1:*");
   return {
@@ -84,6 +85,9 @@ function createAuth(database: Db) {
       minPasswordLength: 8,
       maxPasswordLength: 128,
       // A new account may analyse at once and confirm its address later (ROO-66 · 33).
+      // So sign-up says when an address already has an account (Better Auth answers 422),
+      // as most sign-up forms do: hiding it would mean confirming before signing in, or
+      // not signing in at sign-up. Limited per address and app-wide; ROO-66 may revisit.
       requireEmailVerification: false,
       revokeSessionsOnPasswordReset: true,
     },
