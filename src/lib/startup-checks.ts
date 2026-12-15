@@ -126,7 +126,7 @@ export function googleSignInProblem(ready = GOOGLE_SIGN_IN_READY): string | null
   const id = Boolean(process.env.GOOGLE_CLIENT_ID?.trim());
   const secret = Boolean(process.env.GOOGLE_CLIENT_SECRET?.trim());
   if (id && secret && !ready) {
-    return "Google sign-in stays off until the sign-in page ships (GOOGLE_SIGN_IN_READY in src/lib/auth.ts, ROO-67), though its keys are set.";
+    return "Google sign-in stays off until the sign-in page ships (GOOGLE_SIGN_IN_READY in src/lib/site.ts, ROO-67), though its keys are set.";
   }
   if (id === secret) return null;
   return `Google sign-in stays off: ${id ? "GOOGLE_CLIENT_SECRET" : "GOOGLE_CLIENT_ID"} is not set (README: Sign-in).`;

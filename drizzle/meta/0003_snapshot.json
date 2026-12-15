@@ -1,5 +1,5 @@
 {
-  "id": "97fe241d-d190-4e12-955c-2ca69199ebd8",
+  "id": "e0770782-0974-41a8-9f86-a6a27571b5c2",
   "prevId": "43fbaff9-0c53-4ace-a90e-b59cdc3ced38",
   "version": "7",
   "dialect": "postgresql",
@@ -1392,6 +1392,21 @@
           "columns": [
             {
               "expression": "identifier",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "verifications_expires": {
+          "name": "verifications_expires",
+          "columns": [
+            {
+              "expression": "expires_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

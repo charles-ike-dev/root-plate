@@ -169,7 +169,10 @@ export const verifications = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("verifications_identifier").on(t.identifier)],
+  (t) => [
+    index("verifications_identifier").on(t.identifier),
+    index("verifications_expires").on(t.expiresAt),
+  ],
 ).enableRLS();
 
 /** A saved analysis (My meals): the result as the AI gave it, plus what the list shows. */

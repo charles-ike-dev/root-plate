@@ -164,6 +164,13 @@ describe("signing up and in", () => {
     // A new address not confirmed yet clears it.
     await context.internalAdapter.updateUser(user.id, { emailVerified: false });
     expect((await read()).emailVerifiedAt).toBeNull();
+    // A new address that comes confirmed gets its own time, not the old address's.
+    await (await db()).update(users).set({ emailVerified: true, emailVerifiedAt: first });
+    await context.internalAdapter.updateUser(user.id, {
+      email: "ada.l@example.com",
+      emailVerified: true,
+    });
+    expect((await read()).emailVerifiedAt!.getTime()).toBeGreaterThan(first.getTime());
   });
 
   it("doesn't renew a session from a page, which can't set the cookie", async () => {

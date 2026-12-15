@@ -225,12 +225,12 @@ export function pruneSoon() {
   P.last = Date.now();
   // Then expired sessions and email links (sign-in, ROO-65), on the same connection slot
   // and clock: one hourly prune of this kind at a time, never two side by side.
+  // A prune that keeps failing lets a table grow: each said, at most hourly (it runs hourly),
+  // and the second runs whatever became of the first.
   const pruning = pruneOldHits()
+    .catch((err) => console.error("[rate-limit] Could not delete old rate limit hits.", err))
     .then(() => pruneExpiredSignIns())
-    .catch((err) => {
-      // A prune that keeps failing lets a table grow: said, at most hourly (it runs hourly).
-      console.error("[rate-limit] Could not delete old rate limit hits or sessions.", err);
-    });
+    .catch((err) => console.error("[auth] Could not delete expired sessions and links.", err));
   // A serverless function stays alive for it, but never past PRUNE_WAIT_MS: a stalled
   // database or a long backlog mustn't keep a person's request running (and billed).
   let timer: ReturnType<typeof setTimeout> | undefined;

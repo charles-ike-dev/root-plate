@@ -37,9 +37,12 @@ function baseUrl() {
   if (!["localhost", "127.0.0.1"].includes(site.hostname)) {
     allowedHosts.push(site.host.startsWith("www.") ? site.host.slice(4) : `www.${site.host}`);
   }
-  // Vercel's own addresses for the deployment: production's, and a preview's branch's.
+  // Vercel's own addresses for the deployment: production's, this deployment's (checked
+  // before promoting or rolling back), and a preview's branch's.
   const production = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
   if (process.env.VERCEL_ENV === "production" && production) allowedHosts.push(production);
+  const deployment = process.env.VERCEL_URL?.trim();
+  if (process.env.VERCEL_ENV === "production" && deployment) allowedHosts.push(deployment);
   const branch = process.env.VERCEL_BRANCH_URL?.trim();
   if (process.env.VERCEL_ENV === "preview" && branch) allowedHosts.push(branch);
   // Without a real address (development, the browser tests' build): this machine, any port.
@@ -103,6 +106,12 @@ function createAuth(database: Db) {
           }),
         },
         update: {
+          // A new address: its own confirmation time (now if it comes confirmed), never
+          // the old address's.
+          before: async (data) =>
+            typeof data.email === "string" && typeof data.emailVerified === "boolean"
+              ? { data: { ...data, emailVerifiedAt: data.emailVerified ? new Date() : null } }
+              : undefined,
           // Keeps emailVerifiedAt in step with emailVerified: the first confirmation's
           // time (a later update repeating the flag keeps it), cleared if a new address
           // isn't confirmed yet.
