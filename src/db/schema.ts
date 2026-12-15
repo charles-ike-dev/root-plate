@@ -83,7 +83,10 @@ export const users = pgTable(
     name: text("name"),
     /** Better Auth's: whether the address was confirmed (by its link, or by Google). */
     emailVerified: boolean("email_verified").notNull().default(false),
-    /** When the account first had a confirmed address (set by lib/auth.ts), or null. */
+    /**
+     * When the address was confirmed (set by lib/auth.ts; a change to another address
+     * that needs confirming clears it), or null while it isn't.
+     */
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
     /** A picture's address (Google gives one); the app shows initials. */
     image: text("image"),

@@ -1,3 +1,5 @@
+import { readFile } from "fs/promises";
+import path from "path";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/db";
@@ -122,6 +124,31 @@ describe("signing up and in", () => {
     expect((await signUp(route.POST)).status).toBe(404);
     expect((await route.GET(new Request(`${ORIGIN}/api/auth/get-session`))).status).toBe(404);
     expect(await (await db()).select().from(users)).toHaveLength(0);
+  });
+
+  it("opens sign-up with its page, and password checks only with the sign-in page", async () => {
+    vi.doMock("@/lib/site", async (real) => ({
+      ...(await real<typeof import("@/lib/site")>()),
+      SIGN_UP_READY: true,
+    }));
+    try {
+      const { route } = await load({ NODE_ENV: "production", E2E_DEV_PAGES: "" });
+      expect((await signUp(route.POST)).status).toBe(200);
+      const signIn = await route.POST(
+        post("/sign-in/email", { email: "ada@example.com", password: PASSWORD }),
+      );
+      expect(signIn.status).toBe(404);
+    } finally {
+      vi.doUnmock("@/lib/site");
+    }
+  });
+
+  it("never lets email code ship without the per-inbox limit", async () => {
+    // The callbacks that email links (ROO-66, ROO-68) must call mayEmailLink first.
+    const source = await readFile(path.join(process.cwd(), "src/lib/auth.ts"), "utf8");
+    if (/sendResetPassword|sendVerificationEmail|sendChangeEmail/.test(source)) {
+      expect(source).toMatch(/mayEmailLink\(/);
+    }
   });
 
   it("refuses a wrong password and accepts the right one", async () => {

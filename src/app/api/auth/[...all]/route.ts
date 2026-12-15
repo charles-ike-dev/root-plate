@@ -82,18 +82,18 @@ async function withoutTokens(res: Response): Promise<Response> {
 }
 
 /**
- * In production, the endpoints answer only once the sign-up or sign-in page is live
- * (SIGN_UP_READY, SIGN_IN_READY in lib/site.ts): until then nobody could take an address
- * before its owner, nor try passwords while addresses can still be faked (ROO-132, which
- * the sign-in page waits for). Development and the browser tests' build have them always.
+ * In production, the endpoints answer only once their page is live (lib/site.ts): those
+ * that check a password or token (`sign-in`) with SIGN_IN_READY, as no password may be
+ * tried while addresses can still be faked (ROO-132, which the sign-in page waits for);
+ * sign-up and email links (`send`) with SIGN_UP_READY, so nobody takes an address before
+ * its owner; the rest (reading the session, signing out) with either. Development and the
+ * browser tests' build have them all.
  */
-function authLive(): boolean {
-  return (
-    SIGN_IN_READY ||
-    SIGN_UP_READY ||
-    process.env.NODE_ENV !== "production" ||
-    process.env.E2E_DEV_PAGES === "1"
-  );
+function authLive(kind?: AuthRequestKind): boolean {
+  if (process.env.NODE_ENV !== "production" || process.env.E2E_DEV_PAGES === "1") return true;
+  if (kind === "sign-in") return SIGN_IN_READY;
+  if (kind === "send") return SIGN_UP_READY;
+  return SIGN_IN_READY || SIGN_UP_READY;
 }
 
 const notYet = () => NextResponse.json({ error: "Not found." }, { status: 404 });
@@ -122,7 +122,8 @@ function stringField(body: Uint8Array, field: string): string | undefined {
 }
 
 export async function POST(req: Request) {
-  if (!authLive()) return notYet();
+  const counted = COUNTED[endpoint(req)];
+  if (!authLive(counted?.kind)) return notYet();
   // Every body is read only up to MAX_JSON_BYTES (a larger one gets a 413 before it is
   // held in memory), counted or not: Better Auth would read any size. It gets the same
   // request back, rebuilt from those bytes.
@@ -134,7 +135,6 @@ export async function POST(req: Request) {
     headers: req.headers,
     body: read.body.length ? read.body : undefined,
   });
-  const counted = COUNTED[endpoint(req)];
   if (!counted) return handle(forwarded);
   const type = req.headers.get("content-type") ?? "";
   if (!/^application\/json\b/i.test(type.trim())) {
@@ -142,9 +142,9 @@ export async function POST(req: Request) {
   }
   const email = counted.emailField ? stringField(read.body, counted.emailField) : undefined;
   let account: string | undefined;
-  // Only with a session cookie: without one Better Auth refuses anyway, and a flood
-  // without one never reaches the database before its limit.
-  if (counted.perAccount && /session_token=/.test(req.headers.get("cookie") ?? "")) {
+  // Read as Better Auth reads it (never guessed from the cookie's spelling): it checks the
+  // cookie's signature before it asks the database.
+  if (counted.perAccount) {
     try {
       account = (await userFrom(req.headers))?.id;
     } catch (err) {

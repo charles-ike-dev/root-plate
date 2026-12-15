@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
@@ -110,27 +110,22 @@ function createAuth(database: Db) {
           }),
         },
         update: {
-          // Keeps emailVerifiedAt in step with emailVerified: when the account first had a
-          // confirmed address (a later update repeating the flag, a Google sign-in or a
-          // change to another confirmed address keeps it), cleared while an address isn't
-          // confirmed.
-          // Bounded like the app's other writes (limited); a failure is logged, never
-          // failing the request whose change is already saved.
+          // Keeps emailVerifiedAt in step with emailVerified: set when the address is
+          // confirmed (kept by later updates that repeat the flag, such as a Google
+          // sign-in), cleared while it isn't. One statement deciding from the row as it is
+          // now, so updates that overlap can't leave it out of step. Bounded like the app's
+          // other writes (limited); a failure is logged, never failing the request whose
+          // change is already saved.
           after: async (user) => {
-            const at = (user as { emailVerifiedAt?: Date | null }).emailVerifiedAt;
             try {
-              if (user.emailVerified && !at) {
-                await limited((tx) =>
-                  tx
-                    .update(users)
-                    .set({ emailVerifiedAt: new Date() })
-                    .where(and(eq(users.id, user.id), isNull(users.emailVerifiedAt))),
-                );
-              } else if (!user.emailVerified && at) {
-                await limited((tx) =>
-                  tx.update(users).set({ emailVerifiedAt: null }).where(eq(users.id, user.id)),
-                );
-              }
+              await limited((tx) =>
+                tx
+                  .update(users)
+                  .set({
+                    emailVerifiedAt: sql`case when ${users.emailVerified} then coalesce(${users.emailVerifiedAt}, now()) else null end`,
+                  })
+                  .where(eq(users.id, user.id)),
+              );
             } catch (err) {
               console.error("[auth] Could not note when an address was confirmed.", err);
             }
