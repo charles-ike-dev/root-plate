@@ -28,6 +28,8 @@ type Counted = {
   emailField?: string;
   /** Counted per signed-in account too (it checks that person's password). */
   perAccount?: true;
+  /** The page whose flag opens it in production, if not its kind's (see authLive). */
+  page?: "sign-in";
 };
 
 /** The counted POSTs (see the top of this file). */
@@ -42,7 +44,8 @@ const COUNTED: Record<string, Counted> = {
   "/delete-user": { kind: "sign-in", perAccount: true },
   // Not per email: once the account exists, signing up with its address again fails.
   "/sign-up/email": { kind: "send" },
-  "/request-password-reset": { kind: "send" },
+  // Asked for from the sign-in page, so it opens with the reset itself (SIGN_IN_READY).
+  "/request-password-reset": { kind: "send", page: "sign-in" },
   "/send-verification-email": { kind: "send" },
   "/change-email": { kind: "send" },
 };
@@ -89,10 +92,10 @@ async function withoutTokens(res: Response): Promise<Response> {
  * its owner; the rest (reading the session, signing out) with either. Development and the
  * browser tests' build have them all.
  */
-function authLive(kind?: AuthRequestKind): boolean {
+function authLive(counted?: Counted): boolean {
   if (process.env.NODE_ENV !== "production" || process.env.E2E_DEV_PAGES === "1") return true;
-  if (kind === "sign-in") return SIGN_IN_READY;
-  if (kind === "send") return SIGN_UP_READY;
+  if (counted?.page === "sign-in" || counted?.kind === "sign-in") return SIGN_IN_READY;
+  if (counted?.kind === "send") return SIGN_UP_READY;
   return SIGN_IN_READY || SIGN_UP_READY;
 }
 
@@ -123,7 +126,7 @@ function stringField(body: Uint8Array, field: string): string | undefined {
 
 export async function POST(req: Request) {
   const counted = COUNTED[endpoint(req)];
-  if (!authLive(counted?.kind)) return notYet();
+  if (!authLive(counted)) return notYet();
   // Every body is read only up to MAX_JSON_BYTES (a larger one gets a 413 before it is
   // held in memory), counted or not: Better Auth would read any size. It gets the same
   // request back, rebuilt from those bytes.
