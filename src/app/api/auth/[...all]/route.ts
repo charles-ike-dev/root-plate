@@ -102,9 +102,15 @@ function authLive(counted?: Counted): boolean {
 const notYet = () => NextResponse.json({ error: "Not found." }, { status: 404 });
 
 export function GET(req: Request) {
-  // A reset link's own page opens with the rest of the reset.
-  const reset = endpoint(req).startsWith("/reset-password/");
-  if (!authLive(reset ? COUNTED["/reset-password"] : undefined)) return notYet();
+  // An emailed link opens with the request that sends it: a reset's with the reset, a
+  // confirmation's with sign-up.
+  const path = endpoint(req);
+  const opens = path.startsWith("/reset-password/")
+    ? COUNTED["/reset-password"]
+    : path === "/verify-email"
+      ? COUNTED["/send-verification-email"]
+      : undefined;
+  if (!authLive(opens)) return notYet();
   return handle(req);
 }
 
@@ -132,7 +138,13 @@ export async function POST(req: Request) {
   // Every body is read only up to MAX_JSON_BYTES (a larger one gets a 413 before it is
   // held in memory), counted or not: Better Auth would read any size. It gets the same
   // request back, rebuilt from those bytes.
-  const read = await readBody(req);
+  let read: Awaited<ReturnType<typeof readBody>>;
+  try {
+    read = await readBody(req);
+  } catch {
+    // The connection dropped while sending the body.
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
   if (!read.ok) return read.response;
   // No body stays no body: an empty one would reach Better Auth as "" and fail its checks.
   const forwarded = new Request(req.url, {
